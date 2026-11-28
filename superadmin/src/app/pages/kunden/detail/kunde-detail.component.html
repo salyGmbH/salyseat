@@ -115,14 +115,20 @@
           </div>
         </div>
 
-        <!-- Endsumme (abhängig von der gewählten Vertragsdauer) -->
-        <div class="field field--readonly">
+        <!-- Endsumme (Plan + separat gebuchte Add-ons, abhängig von der Vertragsdauer) -->
+        <div class="field field--readonly field--full">
           <span>Endsumme, die der Kunde zahlt</span>
           <div class="field__value">
             @if (endsumme()) {
-              {{ endsumme() }}
+              <div>{{ endsumme() }}</div>
+              @if (planPrice()) {
+                <div class="field__hint">{{ planLabel() }}: {{ planPrice() }}</div>
+              }
+              @for (a of purchasedAddonsWithPrice(); track a.key) {
+                <div class="field__hint">+ {{ a.label }}: {{ formatPrice(a.priceCents) }} / Monat</div>
+              }
               @if (contractDuration === 'monthly') {
-                <span class="field__hint">+10% Aufpreis bei monatlicher Zahlweise</span>
+                <div class="field__hint">+10% Aufpreis bei monatlicher Zahlweise</div>
               }
             } @else { <span class="no-val">—</span> }
           </div>
@@ -161,11 +167,14 @@
           <input type="date" [(ngModel)]="contractStart">
         </label>
 
-        <!-- Vertragsende (berechnet) -->
-        <div class="field">
-          <span>Vertragsende (berechnet)</span>
+        <!-- Nächste Fälligkeit — serverseitig aus Vertragsbeginn + -dauer berechnet
+             (rollt über bereits vergangene Perioden vor, nicht nur der erste Termin
+             nach Vertragsbeginn — war vorher als "Vertragsende" hier fehlerhaft
+             berechnet und lag bei älteren Verträgen in der Vergangenheit). -->
+        <div class="field field--readonly">
+          <span>Nächste Fälligkeit (berechnet)</span>
           <div class="field__value">
-            @if (contractEndDate()) { {{ contractEndDate() }} }
+            @if (nextDueDateLabel()) { {{ nextDueDateLabel() }} }
             @else { <span class="no-val">—</span> }
           </div>
         </div>
@@ -235,6 +244,33 @@
           <span>Land</span>
           <input type="text" [(ngModel)]="billCountry" placeholder="Deutschland">
         </label>
+      </div>
+
+      <!-- Kontodaten für SEPA-Lastschrift — geteilte Quelle mit dem Tenant-eigenen
+           Admin (Einstellungen → Allgemein), kein separater Sync nötig. -->
+      <div class="form-grid" style="margin-top:20px;padding-top:20px;border-top:1px solid #f1f5f9;">
+        <div class="field field--full">
+          <span>Kontodaten (SEPA-Lastschrift Abo)</span>
+        </div>
+        <label class="field">
+          <span>Kontoinhaber</span>
+          <input type="text" [(ngModel)]="bankKontoinhaber" placeholder="z.B. Restaurant Muster GmbH">
+        </label>
+        <label class="field">
+          <span>IBAN</span>
+          <input type="text" [(ngModel)]="bankIban" placeholder="DE00 0000 0000 0000 0000 00" spellcheck="false">
+        </label>
+        <label class="field field--full">
+          <span>BIC (optional)</span>
+          <input type="text" [(ngModel)]="bankBic" placeholder="z.B. GENODEF1XXX" spellcheck="false">
+        </label>
+        <div class="field field--full field--readonly">
+          <span>SEPA-Mandat</span>
+          <div class="field__value">
+            {{ bankMandatLabel() }}
+            <span class="field__hint">Erteilung/Widerruf erfolgt ausschließlich durch den Kunden selbst in dessen Einstellungen.</span>
+          </div>
+        </div>
       </div>
     }
 

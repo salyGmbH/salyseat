@@ -7,7 +7,7 @@
       <p class="page-hero__sub">{{ 'stripe_settings.subtitle' | translate }}</p>
     </div>
     <button class="info-button" [class.active]="infoHeader()" (click)="infoHeader.set(!infoHeader())">
-      <mat-icon>info</mat-icon>
+      <mat-icon class="icon-info">info</mat-icon>
     </button>
   </div>
   <div class="info-box" [class.open]="infoHeader()">
@@ -21,7 +21,7 @@
     <mat-icon>vpn_key</mat-icon>
     <h3 class="section-title">{{ 'stripe_settings.stripe_title' | translate }}</h3>
     <button class="info-button" [class.active]="infoStripe()" (click)="infoStripe.set(!infoStripe())">
-      <mat-icon>info</mat-icon>
+      <mat-icon class="icon-info">info</mat-icon>
     </button>
   </div>
   <div class="info-box" [class.open]="infoStripe()">
@@ -57,7 +57,7 @@
         <mat-icon>science</mat-icon>
         {{ 'stripe_settings.stripe_key_hint_test' | translate }}
       } @else {
-        <mat-icon>info_outline</mat-icon>
+        <mat-icon class="icon-info">info_outline</mat-icon>
         {{ 'stripe_settings.stripe_key_hint_empty' | translate }}
       }
     </div>
@@ -75,7 +75,7 @@
     <mat-icon>person_off</mat-icon>
     <h3 class="section-title">{{ 'stripe_settings.noshow_title' | translate }}</h3>
     <button class="info-button" [class.active]="infoNoshow()" (click)="infoNoshow.set(!infoNoshow())">
-      <mat-icon>info</mat-icon>
+      <mat-icon class="icon-info">info</mat-icon>
     </button>
   </div>
   <div class="info-box" [class.open]="infoNoshow()">
@@ -103,6 +103,64 @@
 
   @if (noShowSchutzAktiv()) {
     <div class="noshow-fields">
+      <div class="noshow-field">
+        <label class="noshow-field__label">{{ 'stripe_settings.noshow_mode_label' | translate }}</label>
+        <div class="noshow-mode-picker">
+          <button type="button" class="noshow-mode-card" [class.noshow-mode-card--active]="noShowMode() === 'always'"
+                  (click)="noShowMode.set('always')">
+            <mat-icon>groups</mat-icon>
+            <strong>{{ 'stripe_settings.noshow_mode_always' | translate }}</strong>
+            <span>{{ 'stripe_settings.noshow_mode_always_desc' | translate }}</span>
+          </button>
+          <button type="button" class="noshow-mode-card" [class.noshow-mode-card--active]="noShowMode() === 'risk_based'"
+                  (click)="noShowMode.set('risk_based')">
+            <mat-icon>insights</mat-icon>
+            <strong>{{ 'stripe_settings.noshow_mode_risk' | translate }}</strong>
+            <span>{{ 'stripe_settings.noshow_mode_risk_desc' | translate }}</span>
+          </button>
+        </div>
+      </div>
+
+      @if (noShowMode() === 'risk_based') {
+        <div class="noshow-field">
+          <label class="noshow-field__label">{{ 'stripe_settings.noshow_threshold_label' | translate }}</label>
+          <div class="noshow-field__input-wrap">
+            <input
+              class="noshow-field__input"
+              type="number"
+              min="1" max="100"
+              [(ngModel)]="noShowRiskThreshold" />
+            <span class="noshow-field__currency noshow-field__currency--suffix">/ 100</span>
+          </div>
+          <p class="noshow-field__hint">{{ 'stripe_settings.noshow_threshold_hint' | translate }}</p>
+        </div>
+
+        <div class="noshow-field">
+          <label class="noshow-field__label">{{ 'stripe_settings.noshow_examples_title' | translate }}</label>
+          <p class="noshow-field__hint" style="margin-bottom: 8px;">{{ 'stripe_settings.noshow_examples_hint' | translate }}</p>
+
+          <div class="risk-examples">
+            @for (ex of riskExamples(); track ex.labelKey) {
+              <div class="risk-example" [class.risk-example--flagged]="ex.requiresDeposit">
+                <div class="risk-example__text">
+                  <strong>{{ ex.labelKey | translate }}</strong>
+                  <span>{{ 'stripe_settings.noshow_example_score' | translate:{ score: ex.score } }}</span>
+                </div>
+                <div class="risk-example__result">
+                  @if (ex.requiresDeposit) {
+                    <mat-icon>credit_card</mat-icon>
+                    <span>{{ 'stripe_settings.noshow_example_required' | translate }}</span>
+                  } @else {
+                    <mat-icon>check_circle</mat-icon>
+                    <span>{{ 'stripe_settings.noshow_example_not_required' | translate }}</span>
+                  }
+                </div>
+              </div>
+            }
+          </div>
+        </div>
+      }
+
       <div class="noshow-field">
         <label class="noshow-field__label">{{ 'stripe_settings.noshow_betrag_label' | translate }}</label>
         <div class="noshow-field__input-wrap">

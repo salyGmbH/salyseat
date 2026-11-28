@@ -210,7 +210,7 @@ export class SpeisekarteComponent implements OnInit, OnDestroy {
       const target = this.menuDownloadUrl();
       if (target) {
         const dataUrl = await QRCode.toDataURL(target, {
-          width: 320, margin: 1, color: { dark: '#111111', light: '#ffffff' },
+          width: 320, margin: 1, color: { dark: '#111111', light: '#f0f0f0' },
         });
         this.qrDataUrl.set(dataUrl);
       }
@@ -282,7 +282,7 @@ export class SpeisekarteComponent implements OnInit, OnDestroy {
         if (pdfPath) {
           const target = this.menuDownloadUrl();
           if (target) {
-            QRCode.toDataURL(target, { width: 320, margin: 1, color: { dark: '#111111', light: '#ffffff' } })
+            QRCode.toDataURL(target, { width: 320, margin: 1, color: { dark: '#111111', light: '#f0f0f0' } })
               .then(dataUrl => this.qrDataUrl.set(dataUrl))
               .catch(() => {});
           }

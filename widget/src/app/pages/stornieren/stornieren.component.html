@@ -1,0 +1,68 @@
+<div class="st">
+
+  @if (state() === 'loading') {
+    <div class="st-card st-card--center">
+      <div class="st-spinner"></div>
+      <p>Wird geladen …</p>
+    </div>
+  }
+
+  @if (state() === 'invalid') {
+    <div class="st-card st-card--center">
+      <span class="st-icon">⚠️</span>
+      <h1>Link ungültig</h1>
+      <p>Dieser Storno-Link ist nicht (mehr) gültig.</p>
+    </div>
+  }
+
+  @if (state() === 'already') {
+    <div class="st-card st-card--center">
+      <span class="st-icon">✓</span>
+      <h1>Bereits storniert</h1>
+      <p>Diese Reservierung wurde bereits storniert.</p>
+    </div>
+  }
+
+  @if (state() === 'success') {
+    <div class="st-card st-card--center">
+      <span class="st-icon">✓</span>
+      <h1>Reservierung storniert</h1>
+      <p>Deine Reservierung bei {{ venueName() }} wurde erfolgreich storniert.</p>
+    </div>
+  }
+
+  @if (state() === 'confirm' || state() === 'cancelling' || state() === 'error') {
+    <div class="st-card">
+      <h1>Reservierung stornieren</h1>
+      <p class="st-sub">Möchtest du deine Reservierung wirklich stornieren?</p>
+
+      <div class="st-details">
+        <div class="st-details__row">
+          <span class="st-details__label">Restaurant</span>
+          <span class="st-details__value">{{ venueName() }}</span>
+        </div>
+        <div class="st-details__row">
+          <span class="st-details__label">Datum &amp; Uhrzeit</span>
+          <span class="st-details__value">{{ formattedDate() }}</span>
+        </div>
+        <div class="st-details__row">
+          <span class="st-details__label">Personen</span>
+          <span class="st-details__value">{{ partySize() }}</span>
+        </div>
+      </div>
+
+      @if (state() === 'error') {
+        <p class="st-error">{{ errorMessage() }}</p>
+      }
+
+      <button type="button" class="st-cancel-btn" [disabled]="state() === 'cancelling'" (click)="confirmCancel()">
+        @if (state() === 'cancelling') {
+          Wird storniert …
+        } @else {
+          Ja, stornieren
+        }
+      </button>
+    </div>
+  }
+
+</div>

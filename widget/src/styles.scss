@@ -30,6 +30,25 @@
   --w-shadow:               0 4px 20px rgba(0, 0, 0, 0.06);
 
   --w-font:                 Roboto, "Helvetica Neue", system-ui, -apple-system, sans-serif;
+
+  // Signalfarbe ausschließlich für Warteliste-Markierungen (gestrichelte Ränder,
+  // "WARTELISTE"-Label). Bewusst NICHT von --preview-primary abgeleitet: die
+  // Primärfarbe ist pro Tenant frei konfigurierbar (applyDesign()) und könnte
+  // selbst orange sein — Warteliste muss sich in jedem Design vom normalen
+  // Auswahl-Zustand abheben.
+  //
+  // MUSS hier global stehen, nicht im :root-Block von start.component.scss:
+  // Angular scoped Komponenten-Styles (emulated encapsulation) zu
+  // `:root[_ngcontent-…]`, was nie matcht. Die übrigen --preview-*-Variablen
+  // fallen das nur deshalb nicht auf, weil applyDesign() sie zur Laufzeit
+  // per style.setProperty() auf documentElement setzt.
+  --preview-waitlist:       #d97706;
+
+  // SALY-Gold aus dem Logo. Feste Zweitfarbe, keine Tenant-Einstellung — wird
+  // dort eingesetzt, wo die frei wählbare Primärfarbe allein zu monoton wirkt
+  // (z. B. Sidebar-Hintergrund, solange kein Bild hochgeladen wurde). Muss aus
+  // demselben Grund wie --preview-waitlist global stehen.
+  --preview-accent:         #ffc107;
 }
 
 * {

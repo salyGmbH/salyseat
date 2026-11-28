@@ -2,6 +2,8 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import { FormsModule } from '@angular/forms';
 import { TranslateModule } from '@ngx-translate/core';
+import { forkJoin, of, Observable } from 'rxjs';
+import { catchError, tap } from 'rxjs/operators';
 import { ReservationsService } from '../../../services/reservations.service';
 import { RoomsService } from '../../../services/rooms.service';
 import { Reservation, ReservationStatus, STATUS_LABELS } from '../../../services/reservation.types';
@@ -76,13 +78,13 @@ export class ReservierungslisteComponent implements OnInit {
   labelForBooking(s: ReservationStatus): string { return this.statusColors.labelFor(this.bookingStatusToKey[s]); }
 
   textColorFor(hex: string): string {
-    if (!hex || !hex.startsWith('#')) return '#fff';
+    if (!hex || !hex.startsWith('#')) return '#f0f0f0';
     const c = hex.substring(1);
     const rgb = parseInt(c.length === 3 ? c.split('').map(x => x + x).join('') : c, 16);
     const r = (rgb >> 16) & 0xff;
     const g = (rgb >>  8) & 0xff;
     const b =  rgb        & 0xff;
-    return (r * 299 + g * 587 + b * 114) / 1000 > 150 ? '#000' : '#fff';
+    return (r * 299 + g * 587 + b * 114) / 1000 > 150 ? '#000' : '#f0f0f0';
   }
 
   // ── Filter ────────────────────────────────────────────────────────────
@@ -196,6 +198,9 @@ export class ReservierungslisteComponent implements OnInit {
       .toISOString().split('T')[0];
   }
 
+  /** Venue-ids, deren Tischplan bereits nachgeladen wurde (Cache gegen Mehrfach-Requests). */
+  private readonly loadedRoomLayoutIds = new Set<string>();
+
   load(): void {
     this.actionError.set(null);
     const hasRange = this.filterFrom && this.filterTo;
@@ -203,7 +208,43 @@ export class ReservierungslisteComponent implements OnInit {
       date:     !hasRange && this.filterFrom ? this.filterFrom : undefined,
       dateFrom: hasRange ? this.filterFrom : undefined,
       dateTo:   hasRange ? this.filterTo   : undefined,
-    }).subscribe();
+    }).subscribe(res => {
+      // Tischpläne der betroffenen Räume nachladen, damit statt der rohen
+      // technischen Tisch-id die vom Betreiber vergebene Anzeigenummer
+      // (displayNumber) angezeigt werden kann (siehe getTableDisplay()).
+      const venueIds = [...new Set(
+        res.reservations.filter(r => r.table_number != null).map(r => r.venue_id),
+      )];
+      this.ensureRoomLayouts(venueIds).subscribe();
+    });
+  }
+
+  /** Lädt den Tischplan jedes noch nicht gecachten Raums nach (parallel). */
+  private ensureRoomLayouts(venueIds: string[]): Observable<unknown> {
+    const toLoad = venueIds.filter(id => !this.loadedRoomLayoutIds.has(id));
+    if (toLoad.length === 0) return of(null);
+    return forkJoin(
+      toLoad.map(id =>
+        this.roomsService.loadRoomLayout(id).pipe(
+          tap(() => this.loadedRoomLayoutIds.add(id)),
+          catchError(() => of(null)),
+        ),
+      ),
+    );
+  }
+
+  /**
+   * Anzeigenummer für den Tisch einer Reservierung — löst `table_number`
+   * (rohe technische id) über den (ggf. nachgeladenen) Tischplan des
+   * jeweiligen Raums zur vom Betreiber vergebenen Nummer auf. Fallback: die
+   * rohe id, solange der Tischplan noch lädt oder keine eigene Nummer gesetzt
+   * ist.
+   */
+  getTableDisplay(r: Reservation): string {
+    if (r.table_number === null || r.table_number === undefined) return '';
+    const table = this.roomsService.getRoom(r.venue_id)?.tables?.find(t => t.id === r.table_number);
+    const custom = table?.displayNumber?.trim();
+    return custom ? custom : String(r.table_number);
   }
 
   /** Reservierungen gefiltert (Status + Raum) und sortiert */

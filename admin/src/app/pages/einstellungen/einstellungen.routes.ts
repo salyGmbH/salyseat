@@ -24,7 +24,6 @@ import { HotelAutomatischComponent } from './hotel-automatisch/hotel-automatisch
 
 // 🔥 Neu
 import { RechteComponent } from './rechte/rechte.component';
-import { NotificationsComponent } from './notifications/notifications.component';
 import { OeffnungszeitenComponent } from './oeffnungszeiten/oeffnungszeiten.component';
 import { IntegrationenComponent } from './integrationen/integrationen.component';
 import { BackupComponent } from './backup/backup.component';
@@ -68,7 +67,6 @@ export const EINSTELLUNGEN_ROUTES: Routes = [
       { path: 'hotel-automatisch', component: HotelAutomatischComponent },
 
       // Neue Bereiche
-      { path: 'notifications',   component: NotificationsComponent },
       { path: 'oeffnungszeiten', component: OeffnungszeitenComponent },
       { path: 'integrationen',   component: IntegrationenComponent },
       { path: 'backup',          component: BackupComponent },

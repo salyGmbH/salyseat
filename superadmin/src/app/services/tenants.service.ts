@@ -13,6 +13,21 @@ export interface BillingAddress extends Address {
   vatId:       string;
 }
 
+/**
+ * Kontodaten für den SEPA-Lastschrift-Einzug der Abo-Gebühr. Geteilte Quelle
+ * mit dem Tenant-eigenen Admin (Einstellungen → Allgemein) — dieselbe
+ * Tenant-Spalte, kein separater Sync-Mechanismus nötig. Kontoinhaber/IBAN/BIC
+ * sind hier editierbar (Support-Datenpflege), das SEPA-Mandat selbst kann
+ * nur der Tenant über seinen eigenen Admin-Bereich erteilen/widerrufen.
+ */
+export interface BankDetails {
+  kontoinhaber: string;
+  iban:         string;
+  bic?:         string | null;
+  sepaMandatErteilt: boolean;
+  sepaMandatDatum?:  string | null;
+}
+
 export interface Tenant {
   id:             string;
   name:           string;
@@ -30,6 +45,9 @@ export interface Tenant {
   contractDuration:   string | null;
   cancellationPeriod: string | null;
   contractStart:      string | null;
+  /** Serverseitig aus contractStart/contractDuration berechnet, siehe Tenant::nextDueDate(). */
+  nextDueDate:        string | null;
+  bankDetails:        BankDetails | null;
 }
 
 export interface CreateTenantDto {
@@ -58,6 +76,8 @@ export interface TenantDetailsDto {
   contractDuration:   string;
   cancellationPeriod: string;
   contractStart:      string;
+  /** Nur kontoinhaber/iban/bic werden vom Backend übernommen — Mandatsfelder bleiben unangetastet. */
+  bankDetails:        Pick<BankDetails, 'kontoinhaber' | 'iban' | 'bic'>;
 }
 
 export interface PlatformStats {

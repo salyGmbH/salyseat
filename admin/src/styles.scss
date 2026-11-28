@@ -28,9 +28,10 @@ body.dark-theme {
 //  rgba(var(--color-x-rgb), alpha) funktioniert.
 // ─────────────────────────────────────────────────────────────────────────
 :root {
-  // Brand — bleibt in beiden Modi gleich
-  --color-primary:           #2979ff;
-  --color-primary-rgb:       41, 121, 255;
+  // Brand — Hellmodus: sattes Dunkelblau für ausreichend Kontrast auf hellen
+  // Flächen. Dim- und Dark-Theme überschreiben das weiter unten mit #2979ff.
+  --color-primary:           #004ac6;
+  --color-primary-rgb:       0, 74, 198;
 
   // ── Tischplan Status-Farben (RGB-Triplets für rgba()) ────────────────────
   --t-upcoming-rgb:   41, 121, 255;   // Blau   — demnächst
@@ -39,12 +40,31 @@ body.dark-theme {
   --t-expired-rgb:    251, 146, 60;   // Orange — überfällig
   --t-cleanup-rgb:    6, 182, 212;    // Cyan   — reinigung
   --t-late-rgb:       234, 179, 8;    // Gelb   — verspätet
-  --color-primary-dark:      #1565c0;
-  --color-primary-dark-rgb:  21, 101, 192;
+  // Muss dunkler sein als --color-primary (#004ac6), sonst laufen Verläufe
+  // im Hellmodus verkehrt herum. Dim/Dark setzen unten wieder #1565c0 — dort
+  // ist --color-primary das helle #2979ff.
+  --color-primary-dark:      #00317f;
+  --color-primary-dark-rgb:  0, 49, 127;
   --color-accent:            #ffb700;
   --color-accent-rgb:        255, 183, 0;
   --color-accent-dark:       #e6a500;
   --color-accent-dark-rgb:   230, 165, 0;
+
+  // ── Akzent-Flächen (Chips, Slots, selektierte Karten) ───────────────────
+  // Hellmodus: warmes Orange (217,119,6) als transparenter Layer, Text schwarz.
+  // Dim/Dark überschreiben diese Werte weiter unten mit dem Akzent-Gelb.
+  --accent-soft-bg:          rgba(217, 119, 6, 0.14);  // Fläche: normal / selektiert
+  --accent-soft-bg-hover:    rgba(217, 119, 6, 0.24);  // Fläche: Hover / Aktiv
+  --accent-soft-border:      rgba(217, 119, 6, 0.55);  // Rahmen
+  --color-accent-text:       #000000;                  // Akzent-Text
+
+  // ── Primär-Button (.btn-primary) ────────────────────────────────────────
+  // Eigene Variablen, weil --color-accent-text im Hellmodus #000 ist: als
+  // Button-Fläche verwendet ergäbe das einen komplett schwarzen Button.
+  // Hell: Primärblau. Dim/Dark überschreiben unten mit dem Akzent-Gelb.
+  --btn-primary-bg:          #004ac6;
+  --btn-primary-bg-hover:    #003a9e;
+  --btn-primary-fg:          #f6f6f6;
 
   // Surfaces (hell) — klare Hierarchie: bg < panel < card
   --color-bg:                #e8eaee;   // Seitenhintergrund (dunkelste Ebene)
@@ -88,8 +108,12 @@ body.dark-theme {
 //  off-white Text. Passt zur Abendstimmung eines Restaurants.
 // ─────────────────────────────────────────────────────────────────────────
 body.dim-theme {
-  // Brand + Semantics — IDENTISCH zum Dark-Mode (knallige Farben bleiben)
-  // Kein Override nötig — :root-Werte gelten weiter
+  // Semantics — IDENTISCH zum Dark-Mode (knallige Farben bleiben)
+  // Brand-Blau zurück auf das helle #2979ff (:root ist auf Hellmodus getrimmt)
+  --color-primary:           #2979ff;
+  --color-primary-rgb:       41, 121, 255;
+  --color-primary-dark:      #1565c0;
+  --color-primary-dark-rgb:  21, 101, 192;
 
   // Surfaces — wie Dark-Mode, nur ~18% heller
   --color-bg:                #181d28;      // dark: #0f1117
@@ -106,16 +130,27 @@ body.dim-theme {
   --color-dark-soft-rgb:     29, 36, 56;
 
   // Text — reines Weiß wie Dark-Mode, Muted etwas heller als Dark
-  --color-text:              #ffffff;
-  --color-text-rgb:          255, 255, 255;
-  --color-text-muted:        rgba(255, 255, 255, 0.72);
-  --color-text-muted-rgb:    255, 255, 255;
-  --color-text-on-dark:      #ffffff;
-  --color-text-on-dark-rgb:  255, 255, 255;
+  --color-text:              #f0f0f0;
+  --color-text-rgb:          240, 240, 240;
+  --color-text-muted:        rgba(245, 245, 245, 0.84);
+  --color-text-muted-rgb:    245, 245, 245;
+  --color-text-on-dark:      #f0f0f0;
+  --color-text-on-dark-rgb:  240, 240, 240;
 
   // Borders
-  --color-border:            rgba(255, 255, 255, 0.13);
-  --color-border-rgb:        255, 255, 255;
+  --color-border:            rgba(225, 225, 225, 0.13);
+  --color-border-rgb:        225, 225, 225;
+
+  // Akzent-Flächen — im Dunkeln bleiben transparente Layer richtig
+  --accent-soft-bg:          rgba(var(--color-accent-rgb), 0.12);
+  --accent-soft-bg-hover:    rgba(var(--color-accent-rgb), 0.20);
+  --accent-soft-border:      rgba(var(--color-accent-rgb), 0.35);
+  --color-accent-text:       var(--color-accent);
+
+  // Primär-Button bleibt im Dunkeln beim Akzent-Gelb
+  --btn-primary-bg:          var(--color-accent);
+  --btn-primary-bg-hover:    var(--color-accent-dark);
+  --btn-primary-fg:          var(--color-dark);
 }
 
 // ─────────────────────────────────────────────────────────────────────────
@@ -123,6 +158,24 @@ body.dim-theme {
 //  Alle Elemente die #22c55e / rgba(34,197,94) hard-coded nutzen
 //  werden per filter desaturiert, ohne jede Komponente anfassen zu müssen.
 // ─────────────────────────────────────────────────────────────────────────
+//  INFO-/HILFE-ICONS — im Hellmodus im Akzentgelb
+//
+//  Betrifft alle <mat-icon>info | info_outline | help | help_outline</mat-icon>.
+//  Die tragen dafür die Utility-Klasse `icon-info` im Template, weil CSS
+//  Elemente nicht nach Textinhalt selektieren kann.
+//
+//  Ohne diese Regel liefen sie über --color-accent-text, das im Hellmodus
+//  #000 ist — die Icons waren dadurch überall schwarz.
+//
+//  !important ist hier nötig: Angular hängt Komponenten-Styles zur Laufzeit
+//  hinter das globale Stylesheet, und deren Selektoren tragen zusätzlich das
+//  [_ngcontent-*]-Attribut. Sie würden diese Regel sonst bei gleicher oder
+//  höherer Spezifität überschreiben.
+// ─────────────────────────────────────────────────────────────────────────
+body:not(.dim-theme):not(.dark-theme) mat-icon.icon-info {
+  color: var(--color-accent) !important;
+}
+
 // ─────────────────────────────────────────────────────────────────────────
 //  DIM-THEME — Tischplan: keine leuchtenden Umrandungen, kein Neon-Glow
 // ─────────────────────────────────────────────────────────────────────────
@@ -243,7 +296,7 @@ body.dim-theme {
   // Nur Tische OHNE Status-Klasse (= frei): fill heller, stroke sichtbarer
   .placed-table:not([class*="is-"]) .table-svg__body {
     fill: #273350 !important;
-    stroke: rgba(255, 255, 255, 0.52) !important;
+    stroke: rgba(225, 225, 225, 0.52) !important;
   }
 }
 
@@ -310,12 +363,12 @@ body.dim-theme {
   .res-row--completed { opacity: 0.85 !important; }
 
   // Sehr schwacher Muted-Text (0.4) → lesbarer
-  .res-row__sub .muted { color: rgba(255, 255, 255, 0.62) !important; }
+  .res-row__sub .muted { color: var(--color-text-muted) !important; }
 
   // Action-Icons: Rand + Icon etwas heller
   .res-row__actions .action {
-    border-color: rgba(255, 255, 255, 0.18) !important;
-    color: rgba(255, 255, 255, 0.75) !important;
+    border-color: rgba(225, 225, 225, 0.18) !important;
+    color: rgba(225, 225, 225, 0.75) !important;
   }
 }
 
@@ -368,55 +421,55 @@ body.dim-theme {
 body.dim-theme {
   // Intervall- & View-Toggle-Buttons (inaktiv): sichtbarer Rand + heller Text
   .view-toggle button:not(.active) {
-    border-color: rgba(255, 255, 255, 0.22) !important;
-    color: rgba(255, 255, 255, 0.85) !important;
-    background: rgba(255, 255, 255, 0.05) !important;
+    border-color: rgba(225, 225, 225, 0.22) !important;
+    color: rgba(225, 225, 225, 0.85) !important;
+    background: rgba(225, 225, 225, 0.05) !important;
   }
 
   // Preset-Chips (inaktiv): Reservierungen, Öffnungszeiten, etc.
   .preset-chip:not(.active) {
-    border-color: rgba(255, 255, 255, 0.22) !important;
-    color: rgba(255, 255, 255, 0.82) !important;
+    border-color: rgba(225, 225, 225, 0.22) !important;
+    color: rgba(225, 225, 225, 0.82) !important;
   }
 
   // Pflicht-Chips (widget-einstellungen): sichtbarer Rand
   .pflicht-chip:not(.pflicht-chip--active) {
-    border-color: rgba(255, 255, 255, 0.22) !important;
-    color: rgba(255, 255, 255, 0.82) !important;
+    border-color: rgba(225, 225, 225, 0.22) !important;
+    color: rgba(225, 225, 225, 0.82) !important;
   }
 
   // Scope-Chips / Tages-Chips in Bestätigungs-Section
   .scope-chip:not(.active),
   .day-chip:not(.active) {
-    border-color: rgba(255, 255, 255, 0.22) !important;
-    color: rgba(255, 255, 255, 0.82) !important;
+    border-color: rgba(225, 225, 225, 0.22) !important;
+    color: rgba(225, 225, 225, 0.82) !important;
   }
 
   // Toggle-Row Trennlinien etwas heller
   .toggle-row {
-    border-bottom-color: rgba(255, 255, 255, 0.12) !important;
+    border-bottom-color: rgba(225, 225, 225, 0.12) !important;
   }
 
   // Sub-Label-Text (PFLICHTFELDER etc.) lesbarer
   .sub-field__label,
   .pflicht-grid + .field-label,
   .scope-section__label {
-    color: rgba(255, 255, 255, 0.60) !important;
+    color: var(--color-text-muted) !important;
   }
 
   // Eingabefelder: etwas hellerer Rand
   .we-input,
   .we-textarea {
-    border-color: rgba(255, 255, 255, 0.18) !important;
-    color: rgba(255, 255, 255, 0.95) !important;
-    &::placeholder { color: rgba(255, 255, 255, 0.38) !important; }
+    border-color: rgba(225, 225, 225, 0.18) !important;
+    color: rgba(225, 225, 225, 0.95) !important;
+    &::placeholder { color: rgba(225, 225, 225, 0.38) !important; }
   }
 
   // Number-Stepper: innere Trennlinien sichtbarer
   .we-number span {
-    border-left-color: rgba(255, 255, 255, 0.14) !important;
-    border-right-color: rgba(255, 255, 255, 0.14) !important;
-    color: rgba(255, 255, 255, 0.92) !important;
+    border-left-color: rgba(225, 225, 225, 0.14) !important;
+    border-right-color: rgba(225, 225, 225, 0.14) !important;
+    color: rgba(225, 225, 225, 0.92) !important;
   }
 }
 
@@ -473,6 +526,12 @@ body:not(.dim-theme):not(.dark-theme) {
 //  THEME — DUNKEL (body.dark-theme)
 // ─────────────────────────────────────────────────────────────────────────
 body.dark-theme {
+  // Brand-Blau zurück auf das helle #2979ff (:root ist auf Hellmodus getrimmt)
+  --color-primary:           #2979ff;
+  --color-primary-rgb:       41, 121, 255;
+  --color-primary-dark:      #1565c0;
+  --color-primary-dark-rgb:  21, 101, 192;
+
   // Surfaces (dunkel)
   --color-bg:                #0f1117;
   --color-bg-rgb:            15, 17, 23;
@@ -487,17 +546,28 @@ body.dark-theme {
   --color-dark-soft:         #1e2535;
   --color-dark-soft-rgb:     30, 37, 53;
 
-  // Text
-  --color-text:              #ffffff;
-  --color-text-rgb:          255, 255, 255;
-  --color-text-muted:        rgba(255, 255, 255, 0.55);
-  --color-text-muted-rgb:    255, 255, 255;
-  --color-text-on-dark:      #ffffff;
-  --color-text-on-dark-rgb:  255, 255, 255;
+  // Text — Muted bewusst etwas dunkler als im Dim-Theme (Hierarchie bleibt)
+  --color-text:              #f0f0f0;
+  --color-text-rgb:          240, 240, 240;
+  --color-text-muted:        rgba(240, 240, 240, 0.76);
+  --color-text-muted-rgb:    240, 240, 240;
+  --color-text-on-dark:      #f0f0f0;
+  --color-text-on-dark-rgb:  240, 240, 240;
 
   // Borders
-  --color-border:            rgba(255, 255, 255, 0.08);
-  --color-border-rgb:        255, 255, 255;
+  --color-border:            rgba(225, 225, 225, 0.08);
+  --color-border-rgb:        225, 225, 225;
+
+  // Akzent-Flächen — im Dunkeln bleiben transparente Layer richtig
+  --accent-soft-bg:          rgba(var(--color-accent-rgb), 0.12);
+  --accent-soft-bg-hover:    rgba(var(--color-accent-rgb), 0.20);
+  --accent-soft-border:      rgba(var(--color-accent-rgb), 0.35);
+  --color-accent-text:       var(--color-accent);
+
+  // Primär-Button bleibt im Dunkeln beim Akzent-Gelb
+  --btn-primary-bg:          var(--color-accent);
+  --btn-primary-bg-hover:    var(--color-accent-dark);
+  --btn-primary-fg:          var(--color-dark);
 }
 
 // ─────────────────────────────────────────────────────────────────────────
@@ -664,4 +734,125 @@ body {
     max-width: 220px;
     margin-top: 1px;
   }
+}
+
+// ─────────────────────────────────────────────────────────────────────────
+//  Raum-Detail Mobile-Header-Menü (Raumwechsel/Übersicht/Einstellungen/
+//  Plan bearbeiten) — lebt im CDK-Overlay außerhalb der Komponente, daher
+//  hier global via panelClass="raum-detail-mobile-menu-panel" gestylt.
+//  Nur auf Mobile (≤640px) erreichbar, siehe raum-detail.component.scss.
+// ─────────────────────────────────────────────────────────────────────────
+.raum-detail-mobile-menu-panel.mat-mdc-menu-panel,
+.raum-detail-mobile-menu-panel .mat-mdc-menu-panel {
+  background: $color-surface;
+  color: $color-text-on-dark;
+  border: 1px solid $color-border;
+  border-radius: 10px;
+  min-width: 220px;
+  max-width: 280px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
+}
+
+.raum-detail-mobile-menu-panel {
+  .mat-mdc-menu-content { padding: 6px 0; }
+
+  .mat-mdc-menu-item {
+    color: $color-text-on-dark;
+    min-height: 40px;
+
+    .mat-icon { color: $color-text-muted; }
+
+    &:hover:not([disabled]) { background-color: rgba(var(--color-text-rgb), 0.06); }
+  }
+
+  .mat-divider {
+    margin: 4px 0;
+    border-top-color: $color-border;
+  }
+}
+
+// ═════════════════════════════════════════════════════════════════════════════
+//  SPEICHERN-BUTTON — EINE zentrale Definition für die ganze App
+//
+//  Referenz: Einstellungen → Reservierungen. Alle Settings-Seiten hatten vorher
+//  eigene, leicht abweichende Kopien (mal solid, mal outline, mal width:100%).
+//  Die Definitionen wurden aus den Komponenten entfernt, damit diese Regel
+//  greift — Angular gibt Komponenten-Styles sonst per [_ngcontent] die höhere
+//  Spezifität.
+//
+//  Zustands-Klassen: historisch gibt es beide Schreibweisen (.saved und
+//  --saved). Beide werden hier bedient, damit kein Template angefasst werden
+//  muss.
+// ═════════════════════════════════════════════════════════════════════════════
+.save-button,
+.save-btn,
+.btn-save {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 22px;
+  border-radius: 10px;
+  border: 1px solid rgba(var(--color-primary-rgb), 0.55);
+  background: rgba(var(--color-primary-rgb), 0.10);
+  color: var(--color-primary);
+  font-family: inherit;
+  font-weight: 600;
+  font-size: 13px;
+  line-height: 1.4;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 0 10px rgba(var(--color-primary-rgb), 0.18),
+              inset 0 0 0 1px rgba(var(--color-primary-rgb), 0.08);
+  transition: all 0.2s ease;
+
+  mat-icon,
+  .mat-icon { font-size: 18px; width: 18px; height: 18px; }
+
+  .spin { animation: save-button-spin 1s linear infinite; }
+
+  &:hover:not(:disabled) {
+    border-color: var(--color-primary);
+    background: rgba(var(--color-primary-rgb), 0.16);
+    box-shadow: 0 0 16px rgba(var(--color-primary-rgb), 0.30),
+                inset 0 0 0 1px rgba(var(--color-primary-rgb), 0.12);
+  }
+
+  &:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+}
+
+// Gespeichert-Zustand (grün) — beide Namenskonventionen
+.save-button.saved,
+.save-button--saved,
+.save-btn.saved,
+.save-btn--saved,
+.btn-save.saved,
+.btn-save--saved {
+  border-color: rgba(var(--color-success-rgb), 0.55);
+  background: rgba(var(--color-success-rgb), 0.10);
+  color: var(--color-success);
+  box-shadow: 0 0 10px rgba(var(--color-success-rgb), 0.18),
+              inset 0 0 0 1px rgba(var(--color-success-rgb), 0.08);
+
+  &:hover:not(:disabled) {
+    border-color: var(--color-success);
+    background: rgba(var(--color-success-rgb), 0.16);
+    box-shadow: 0 0 16px rgba(var(--color-success-rgb), 0.30),
+                inset 0 0 0 1px rgba(var(--color-success-rgb), 0.12);
+  }
+}
+
+.save-button--loading,
+.save-btn--loading { opacity: 0.6; }
+
+@keyframes save-button-spin { to { transform: rotate(360deg); } }
+
+// Dim-Theme: Glow raus (ergänzt den Glow-Killer weiter oben)
+body.dim-theme {
+  .save-button,
+  .save-btn,
+  .btn-save { box-shadow: none !important; }
 }

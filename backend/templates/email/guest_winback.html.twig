@@ -1,0 +1,16 @@
+{% include 'email/_layout.html.twig' with {
+    heading_title: 'Wir vermissen Sie!',
+    fixed_lines: [
+        'Hallo ' ~ guest_name ~ ',',
+        'es ist schon eine Weile her, dass wir Sie bei uns begrüßen durften —',
+        'wir würden uns sehr freuen, Sie bald wieder bei uns zu sehen.',
+    ],
+    show_details: false,
+    action_url:   action_url,
+    action_label: 'Jetzt wieder buchen',
+    unsubscribe_url: unsubscribe_url,
+    mail_content: mail_content,
+    design:    design,
+    social:    social,
+    header_image: header_image,
+} %}

@@ -11,6 +11,8 @@ use App\Module\Reservation\Application\Command\CreateReservation\CreateReservati
 use App\Module\Reservation\Application\Dto\ReservationDto;
 use App\Module\Reservation\Application\Query\GetReservationByToken\GetReservationByTokenHandler;
 use App\Module\Reservation\Application\Query\GetReservationByToken\GetReservationByTokenQuery;
+use App\Module\Reservation\Domain\Repository\ReservationRepositoryInterface;
+use App\Module\Calendar\Application\IcsFeedGenerator;
 use App\Module\Availability\Infrastructure\Persistence\DoctrineOpeningHoursRepository;
 use App\Module\Availability\Infrastructure\Persistence\DoctrineSpecialClosingRepository;
 use App\Module\Tenant\Infrastructure\Persistence\DoctrineTenantRepository;
@@ -38,6 +40,8 @@ class ReservationController extends AbstractController
         private readonly DoctrineOpeningHoursRepository $ohRepo,
         private readonly DoctrineSpecialClosingRepository $scRepo,
         private readonly Connection $dbal,
+        private readonly ReservationRepositoryInterface $reservationsRepo,
+        private readonly IcsFeedGenerator $icsGenerator,
     ) {}
 
     /**
@@ -95,19 +99,50 @@ class ReservationController extends AbstractController
         // Packages nur ausliefern wenn der Owner "Package-Buchung" im Widget aktiviert hat,
         // und nur aktive Packages — Entwürfe/deaktivierte bleiben intern.
         $packageBuchungAktiv = (bool) ($uiSettings['widgetFunctional']['packageBuchung'] ?? false);
+
+        // Bereits verkaufte Menge je Package (kumuliert über alle nicht stornierten
+        // Reservierungen, unabhängig vom Datum — das Kontingent gilt für die gesamte
+        // Laufzeit des Packages, s. Package::totalQuantity), um "remaining" fürs
+        // Widget zu berechnen. Analog zu StatisticsHandler::topPackage().
+        $soldByPackageId = [];
+        if ($packageBuchungAktiv) {
+            $soldRows = $this->dbal->fetchAllAssociative(
+                'SELECT rp.package_id AS package_id, COALESCE(SUM(rp.quantity), 0) AS qty
+                   FROM reservation_packages rp
+                   INNER JOIN reservations r ON r.id = rp.reservation_id
+                   INNER JOIN venues       v ON v.id = r.venue_id
+                  WHERE v.tenant_id = UNHEX(REPLACE(?, \'-\', \'\'))
+                    AND r.status != \'cancelled\'
+                  GROUP BY rp.package_id',
+                [$tenant->getId()->toRfc4122()],
+            );
+            $soldByPackageId = array_column($soldRows, 'qty', 'package_id');
+        }
+
         $packages = $packageBuchungAktiv
-            ? array_values(array_map(fn (array $p) => [
-                'id'             => $p['id']             ?? null,
-                'name'           => $p['name']            ?? '',
-                'description'    => $p['description']     ?? '',
-                'category'       => $p['category']        ?? 'sonstiges',
-                'pricePerPerson' => $p['pricePerPerson']  ?? 0,
-                'minPeople'      => $p['minPeople']       ?? 1,
-                'maxPeople'      => $p['maxPeople']       ?? 99,
-                'durationHours'  => $p['durationHours']   ?? null,
-                'includes'       => $p['includes']        ?? [],
-                'image'          => $p['image']           ?? null,
-            ], array_filter($uiSettings['packages'] ?? [], fn (array $p) => !empty($p['active']))))
+            ? array_values(array_map(function (array $p) use ($soldByPackageId) {
+                $totalQuantity = isset($p['totalQuantity']) && $p['totalQuantity'] !== null && $p['totalQuantity'] !== ''
+                    ? (int) $p['totalQuantity']
+                    : null;
+                $sold = (int) ($soldByPackageId[$p['id'] ?? null] ?? 0);
+
+                return [
+                    'id'             => $p['id']             ?? null,
+                    'name'           => $p['name']            ?? '',
+                    'description'    => $p['description']     ?? '',
+                    'category'       => $p['category']        ?? 'sonstiges',
+                    'pricePerPerson' => $p['pricePerPerson']  ?? 0,
+                    'minPeople'      => $p['minPeople']       ?? 1,
+                    'maxPeople'      => $p['maxPeople']       ?? 99,
+                    'durationHours'  => $p['durationHours']   ?? null,
+                    'includes'       => $p['includes']        ?? [],
+                    'image'          => $p['image']           ?? null,
+                    'totalQuantity'  => $totalQuantity,
+                    'remaining'      => $totalQuantity !== null ? max(0, $totalQuantity - $sold) : null,
+                    'validFrom'      => $p['validFrom'] ?? null,
+                    'validTo'        => $p['validTo']   ?? null,
+                ];
+            }, array_filter($uiSettings['packages'] ?? [], fn (array $p) => !empty($p['active']))))
             : [];
 
         // Venue-Sperrzeiten (alle zukünftigen + laufenden) für das Widget laden
@@ -175,6 +210,12 @@ class ReservationController extends AbstractController
             'allergene'            => $uiSettings['allergene'] ?? [],
             'packages'             => $packages,
             'stripePublishableKey' => $uiSettings['stripeSettings']['publishableKey'] ?? null,
+            // §7 Abs. 3 UWG verlangt, dass der Gast BEIM SAMMELN der E-Mail-Adresse
+            // auf sein Widerspruchsrecht hingewiesen wird — das Widget zeigt daher
+            // beim Kontaktformular einen Hinweis, sobald der Tenant die automatische
+            // Rückgewinnungs-Mail aktiviert hat (s. GuestUnsubscribeController für
+            // den eigentlichen Widerspruchsweg).
+            'winbackEnabled'       => (bool) ($uiSettings['guestWinbackSettings']['enabled'] ?? false),
             'closedWeekdays'      => $closedWeekdays,
             'openingSchedule'     => $openingSchedule,
             'specialClosedRanges' => $specialClosedRanges,
@@ -203,6 +244,7 @@ class ReservationController extends AbstractController
             'table_id'         => new Assert\Optional([new Assert\Type('integer'), new Assert\Positive()]),
             'duration_minutes' => new Assert\Optional([new Assert\Type('integer'), new Assert\Positive()]),
             'packages'         => new Assert\Optional([new Assert\Type('array')]),
+            'kinder_stuehle'   => new Assert\Optional([new Assert\Type('integer'), new Assert\PositiveOrZero()]),
         ]);
 
         $violations = $this->validator->validate($data ?? [], $constraints);
@@ -230,6 +272,7 @@ class ReservationController extends AbstractController
                 durationMinutes: isset($data['duration_minutes']) ? (int) $data['duration_minutes'] : null,
                 source:          'online',
                 packages:        $data['packages'] ?? null,
+                kinderStuehle:   isset($data['kinder_stuehle']) ? (int) $data['kinder_stuehle'] : 0,
             ));
         } catch (\DomainException $e) {
             return $this->json(['error' => $e->getMessage()], Response::HTTP_UNPROCESSABLE_ENTITY);
@@ -275,6 +318,59 @@ class ReservationController extends AbstractController
         $naive = substr($rawStartsAt, 0, 19);
 
         return new \DateTimeImmutable($naive, $timezone);
+    }
+
+    /**
+     * GET /api/v1/widget/reservations/by-payment-intent/{paymentIntentId}
+     *
+     * Rekonstruiert den Erfolgs-Bildschirm (Name, Datum, Kalender-Export …)
+     * nach einer 3-D-Secure-/SEPA-Zahlungsbestätigung. Stripe leitet dafür
+     * per vollständigem Seiten-Reload auf `return_url` zurück (siehe
+     * confirmPayment() im Widget) — die Angular-Komponente wird dabei neu
+     * instanziiert, jeglicher In-Memory-State (Reservation-Token, Gastname
+     * etc.) geht verloren. Der `payment_intent`-Query-Parameter, den Stripe
+     * selbst an die Redirect-URL anhängt, ist der einzige noch vorhandene
+     * Bezug zur Reservierung — daher die Suche darüber statt über das
+     * (nicht mehr vorhandene) Gast-Token.
+     */
+    #[Route('/by-payment-intent/{paymentIntentId}', name: 'widget_reservation_by_payment_intent', methods: ['GET'])]
+    public function byPaymentIntent(string $paymentIntentId): JsonResponse
+    {
+        $reservation = $this->reservationsRepo->findByPaymentIntentId($paymentIntentId);
+
+        if ($reservation === null) {
+            return $this->json(['error' => 'Reservierung nicht gefunden.'], Response::HTTP_NOT_FOUND);
+        }
+
+        return $this->json(ReservationDto::fromEntity($reservation)->toArray());
+    }
+
+    /**
+     * GET /api/v1/widget/reservations/{token}/calendar.ics
+     *
+     * Einzel-Event-.ics-Download für genau diese Reservierung — Ziel des
+     * "Apple Kalender"-Links in Widget-Erfolgs-Screen und Bestätigungsmail.
+     * Apple Mail/iOS haben kein Web-Deeplink-Schema wie Google/Outlook;
+     * ein Klick auf einen normalen https-Link mit `text/calendar`-Response
+     * öffnet dort aber ebenfalls direkt den "Hinzufügen"-Dialog. Nutzt
+     * denselben IcsFeedGenerator wie der Personal-Abo-Feed, nur mit genau
+     * einer Reservierung statt allen des Tenants.
+     */
+    #[Route('/{token}/calendar.ics', name: 'widget_reservation_calendar_ics', methods: ['GET'])]
+    public function calendarIcs(string $token): Response
+    {
+        $reservation = $this->reservationsRepo->findByToken($token);
+        if ($reservation === null) {
+            return new Response('Not found', Response::HTTP_NOT_FOUND);
+        }
+
+        $ics = $this->icsGenerator->generate($reservation->getVenue()->getTenant(), [$reservation]);
+
+        $response = new Response($ics);
+        $response->headers->set('Content-Type', 'text/calendar; charset=utf-8');
+        $response->headers->set('Content-Disposition', 'attachment; filename="reservierung.ics"');
+
+        return $response;
     }
 
     /**

@@ -15,6 +15,12 @@ export interface WidgetVenueTable {
   mergedWith?: number;
   /** Vom Admin im Tischplan-Editor ("Kombinieren-Modus") verknüpfte Nachbartische. */
   combinableWith?: number[];
+  /**
+   * Vom Nutzer frei vergebbare Tischnummer/-bezeichnung (siehe PlacedTable im
+   * Admin-Bereich). Wird dem Gast anstelle der internen `id` angezeigt, wenn
+   * gesetzt — `id` bleibt intern als technischer Identifier unverändert.
+   */
+  displayNumber?: string;
 }
 
 export interface WidgetVenueWall {
@@ -67,7 +73,15 @@ export interface WidgetPageBackground {
 
 export interface WidgetDesignConfig {
   layout:           string;
+  /** Hero-Foto des Karten-Stils (Design 1). */
   imageUrl:         string | null;
+  /**
+   * Hintergrundbild des Hotel-Stils (Design 2). Früher teilte sich der
+   * Hotel-Stil `imageUrl` mit dem Karten-Stil. `undefined` heißt: dieser Tenant
+   * hat seit der Trennung nicht gespeichert → auf `imageUrl` zurückfallen,
+   * damit bestehende Widgets unverändert aussehen.
+   */
+  sidebarImage?:    string | null;
   headingTitle:     string;
   headingSubtitle:  string;
   headingAlignment: string;
@@ -79,6 +93,7 @@ export interface WidgetDesignConfig {
   colorBackground:  string;
   cardBackground?:        string;
   cardBackgroundImage?:   string | null;
+  sidebarBackgroundImage?: string | null;
   stackedBackgroundImage?: string | null;
   plannerBackgroundImage?: string | null;
   pageBackground?:        WidgetPageBackground;
@@ -107,6 +122,13 @@ export interface WidgetPackage {
   durationHours:  number | null;
   includes:       string[];
   image?:         string | null;
+  /** Gesamtkontingent; null = unbegrenzt. */
+  totalQuantity:  number | null;
+  /** Vom Backend live berechnet: totalQuantity abzüglich bereits gebuchter Menge (nicht stornierte Reservierungen). null = unbegrenzt. */
+  remaining:      number | null;
+  /** Gültigkeitszeitraum (YYYY-MM-DD) — außerhalb dessen ist das Package im Widget nicht buchbar. */
+  validFrom:      string | null;
+  validTo:        string | null;
 }
 
 export interface WidgetFunctionalConfig {
@@ -148,6 +170,7 @@ export interface WidgetFunctionalConfig {
   zahlungAktiv?:           boolean;
   zahlungPflicht?:         boolean;
   noShowSchutzAktiv?:      boolean;
+  noShowMode?:             'always' | 'risk_based';
   noShowBetragCents?:      number;
   noShowWidgetText?:       string;
   venueReihenfolge?:       { venueId: string; onlineVerfuegbar: boolean }[];
@@ -173,6 +196,8 @@ export interface WidgetConfig {
   allergene?:           WidgetAllergen[];
   packages?:            WidgetPackage[];
   stripePublishableKey?: string | null;
+  /** Automatische Rückgewinnungs-Mail aktiv? Steuert den Hinweis-Text beim Kontaktformular (§7 Abs. 3 UWG). */
+  winbackEnabled?: boolean;
 }
 
 export interface CreateReservationPayload {
@@ -188,6 +213,7 @@ export interface CreateReservationPayload {
   table_id?:         number;
   duration_minutes?: number;
   packages?:         { package_id: string; quantity: number }[];
+  kinder_stuehle?:   number;
 }
 
 export interface CreateReservationResponse {
@@ -200,9 +226,21 @@ export interface CreateReservationResponse {
     starts_at:  string;
     ends_at:    string;
     status:     string;
+    /** Ergebnis der No-Show-Risiko-Entscheidung (nur bei Modus 'risk_based' vom statischen Schalter abweichend). */
+    deposit_required?: boolean;
     [key: string]: unknown;
   };
   message: string;
+}
+
+/** Teilmenge von ReservationDto::toArray() (Backend) — nur die hier tatsächlich genutzten Felder. */
+export interface ReservationLookup {
+  guest_name: string;
+  venue_name: string;
+  starts_at:  string;
+  ends_at:    string;
+  party_size: number;
+  [key: string]: unknown;
 }
 
 export interface JoinWaitlistPayload {
@@ -263,6 +301,8 @@ export interface DayAvailability {
   totalTables?: number;
   /** Zeitfenster-Sperren für diesen Raum (nicht ganztägig) */
   blockedRanges?: { from: string; to: string }[];
+  /** Summe bereits verbrauchter Kinderstühle bei zeitlich überlappenden Reservierungen. */
+  bookedKinderStuehle?: number;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -293,11 +333,32 @@ export class ReservationsService {
     return this.http.post<JoinWaitlistResponse>(this.waitlistBase, payload);
   }
 
+  /** Für die Storno-Seite (/stornieren?token=…) — nur die dort angezeigten Felder typisiert. */
+  getStatusByToken(token: string): Observable<{ status: string; venue_name: string; guest_name: string; starts_at: string; party_size: number }> {
+    return this.http.get<{ status: string; venue_name: string; guest_name: string; starts_at: string; party_size: number }>(`${this.base}/${token}`);
+  }
+
+  cancelByToken(token: string): Observable<{ message: string }> {
+    return this.http.delete<{ message: string }>(`${this.base}/${token}`);
+  }
+
   createPaymentIntent(reservationToken: string, mode: 'charge' | 'authorize' = 'charge'): Observable<PaymentIntentResponse> {
     return this.http.post<PaymentIntentResponse>(
       `${environment.apiUrl}/widget/payment-intent`,
       { reservation_token: reservationToken, mode },
     );
+  }
+
+  /**
+   * Reservierung anhand der Stripe payment_intent-ID nachladen — für die
+   * Rückkehr von einer 3-D-Secure-/SEPA-Zahlungsbestätigung, bei der Stripe
+   * per vollständigem Seiten-Reload auf die Widget-URL zurückleitet (siehe
+   * confirmPayment() in start.component.ts). Der Angular-State (Gastname,
+   * Reservation-Token …) geht dabei verloren; nur der von Stripe selbst an
+   * die Redirect-URL angehängte payment_intent-Parameter bleibt übrig.
+   */
+  getByPaymentIntent(paymentIntentId: string): Observable<ReservationLookup> {
+    return this.http.get<ReservationLookup>(`${this.base}/by-payment-intent/${paymentIntentId}`);
   }
 }
 

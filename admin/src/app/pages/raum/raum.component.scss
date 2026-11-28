@@ -25,8 +25,10 @@
   align-items: center;
   gap: 8px;
   padding: 12px 24px;
-  background-color: $color-accent;
-  color: $color-dark;
+  // Theme-Variablen: hell = Primärblau, dim/dark = Akzent-Gelb.
+  // Definiert in src/styles.scss.
+  background-color: var(--btn-primary-bg);
+  color: var(--btn-primary-fg);
   border: none;
   border-radius: 8px;
   font-size: 14px;
@@ -35,7 +37,7 @@
   text-decoration: none;
   transition: background 0.2s;
 
-  &:hover { background-color: $color-accent-dark; }
+  &:hover { background-color: var(--btn-primary-bg-hover); }
 
   mat-icon {
     font-size: 18px;
@@ -211,6 +213,13 @@
     padding: 6px 10px;
     font-size: 12px;
     color: $color-text-on-dark;
+
+    &--force {
+      flex-wrap: wrap;
+      max-width: 280px;
+      gap: 8px;
+      padding: 10px 12px;
+    }
   }
 }
 
@@ -231,6 +240,22 @@
   }
 }
 
+.confirm-warn-icon {
+  font-size: 18px;
+  width: 18px;
+  height: 18px;
+  color: #f59e0b;
+  flex-shrink: 0;
+}
+
+.confirm-warn-text {
+  flex: 1;
+  line-height: 1.4;
+  font-size: 12px;
+
+  strong { color: #f59e0b; }
+}
+
 .confirm-btn {
   border: none;
   border-radius: 6px;
@@ -247,7 +272,47 @@
 
   &--yes {
     background: #e53935;
-    color: #fff;
+    color: #f0f0f0;
     &:hover { background: #c62828; }
+  }
+}
+
+// ── Mobile ─────────────────────────────────────────────────────────────────
+@media (max-width: 640px) {
+  // Titel: minimal kleiner + mittig statt links
+  .page-header {
+    justify-content: center;
+  }
+
+  .page-title {
+    width: 100%;
+    text-align: center;
+    font-size: 20px;
+  }
+
+  // Seitenabstand schmaler (15px statt 24px) + Platz am Ende für den
+  // fixierten Button reservieren
+  .raum-page {
+    padding: 15px 15px 96px;
+  }
+
+  // "Neuen Raum erstellen" als fixierte Leiste ganz unten
+  // Hinweis: position:fixed richtet sich nach dem echten Viewport, nicht nach
+  // .raum-page. Die Karten liegen durch doppeltes Padding (16px vom
+  // .admin-layout__content + 15px von .raum-page) 31px vom Rand entfernt —
+  // der Button braucht denselben Inset, sonst ragt er seitlich weiter raus.
+  .page-header .btn-primary--small {
+    position: fixed;
+    left: 31px;
+    right: 31px;
+    bottom: 16px;
+    // Kein explizites width: bei fixed + gesetztem left+right dehnt sich der
+    // Button von allein exakt bis zu beiden Insets — das umgeht jegliche
+    // box-sizing/calc()-Stolperfallen, die vorher zum Überstand rechts führten.
+    justify-content: center;
+    padding: 14px 16px;
+    font-size: 14px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    z-index: 50;
   }
 }

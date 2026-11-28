@@ -13,7 +13,7 @@
   display: flex;
   flex-direction: column;
   gap: 0;
-  max-width: 1100px;
+  max-width: 1400px;
 }
 
 // ── Settings-Block (eine Card pro Section) ────────────────────────────────
@@ -68,7 +68,7 @@
     color: var(--color-primary);
   }
   &--accent {
-    background: rgba(var(--color-accent-rgb), 0.18);
+    background: var(--accent-soft-bg);
     color: var(--color-accent-dark);
   }
   &--warning {
@@ -111,7 +111,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--color-accent);
+  color: var(--color-accent-text);
   padding: 6px;
   border-radius: 50%;
   transition: 0.2s;
@@ -119,8 +119,8 @@
 
   mat-icon { font-size: 20px; }
 
-  &:hover { background: rgba(var(--color-accent-rgb), 0.10); transform: scale(1.05); }
-  &.active { background: rgba(var(--color-accent-rgb), 0.15); }
+  &:hover { background: var(--accent-soft-bg-hover); transform: scale(1.05); }
+  &.active { background: var(--accent-soft-bg); }
 }
 
 // ── Info-Box (aufklappbar, identisch mit widget-einstellungen) ────────────
@@ -203,8 +203,8 @@
   }
 
   &--accent.active {
-    background: rgba(var(--color-accent-rgb), 0.15);
-    border-color: var(--color-accent);
+    background: var(--accent-soft-bg);
+    border-color: var(--color-accent-text);
     color: var(--color-accent-dark);
     font-weight: 600;
   }
@@ -212,7 +212,7 @@
   &--danger.active {
     background: #ef4444;
     border-color: #ef4444;
-    color: #fff;
+    color: #f0f0f0;
     box-shadow: 0 2px 6px rgba(239, 68, 68, 0.35);
   }
 }
@@ -222,6 +222,30 @@
   font-size: 12.5px;
   color: rgba(var(--color-text-rgb), 0.6);
   margin: 0 0 10px;
+}
+
+.field-hint {
+  font-size: 11px;
+  color: rgba(var(--color-text-rgb), 0.45);
+  margin: -4px 0 12px;
+}
+
+// ── Rückgewinnungs-Mail: Freitext ─────────────────────────────────────────
+.winback-textarea {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid rgba(var(--color-text-rgb), 0.12);
+  border-radius: 8px;
+  background: rgba(var(--color-text-rgb), 0.02);
+  padding: 10px 12px;
+  font-size: 13px;
+  font-family: inherit;
+  color: var(--color-text);
+  resize: vertical;
+  outline: none;
+  margin-bottom: 12px;
+
+  &:focus { border-color: var(--color-primary); }
 }
 
 // ── Time-Cards (Getränke-Erinnerung) ─────────────────────────────────────
@@ -351,19 +375,19 @@
     width: 18px;
     height: 18px;
     border-radius: 50%;
-    background: #fff;
+    background: #e1e1e1;
     box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
     transition: transform 0.2s;
   }
 
   input:checked ~ .toggle__track {
-    background: rgba(var(--color-primary-rgb), 0.35);
+    background: var(--accent-soft-bg);
   }
 
   input:checked ~ .toggle__track .toggle__thumb {
     transform: translateX(20px);
-    background: var(--color-primary);
-    box-shadow: 0 1px 6px rgba(var(--color-primary-rgb), 0.6);
+    background: var(--color-accent);
+    box-shadow: 0 1px 6px rgba(var(--color-accent-rgb), 0.6);
   }
 }
 
@@ -409,7 +433,7 @@
     align-items: center;
     justify-content: center;
     padding: 6px 10px;
-    color: #fff;
+    color: #f0f0f0;
     text-align: center;
     overflow: hidden;
     transition: flex 0.25s;
@@ -458,37 +482,6 @@
 }
 
 // ── Speichern-Button — Ghost/Outline wie widget-einstellungen ─────────────
-.save-button {
-  display: inline-flex;
-  align-items: center;
-  padding: 8px 22px;
-  border-radius: 10px;
-  border: 1px solid rgba(var(--color-primary-rgb), 0.55);
-  background: rgba(var(--color-primary-rgb), 0.10);
-  color: var(--color-primary);
-  font-weight: 600;
-  font-size: 13px;
-  cursor: pointer;
-  box-shadow: 0 0 10px rgba(var(--color-primary-rgb), 0.18),
-              inset 0 0 0 1px rgba(var(--color-primary-rgb), 0.08);
-  transition: all 0.2s ease;
-
-  &:hover {
-    border-color: var(--color-primary);
-    background: rgba(var(--color-primary-rgb), 0.16);
-    box-shadow: 0 0 16px rgba(var(--color-primary-rgb), 0.30),
-                inset 0 0 0 1px rgba(var(--color-primary-rgb), 0.12);
-  }
-
-  &.saved {
-    border-color: rgba(var(--color-success-rgb), 0.55);
-    background: rgba(var(--color-success-rgb), 0.10);
-    color: var(--color-success);
-    box-shadow: 0 0 10px rgba(var(--color-success-rgb), 0.18),
-                inset 0 0 0 1px rgba(var(--color-success-rgb), 0.08);
-  }
-}
-
 // ── Footer-Aktionen (Auf Standard zurücksetzen) ───────────────────────────
 .footer-actions {
   display: flex;
@@ -594,4 +587,116 @@
   .preset-chip { padding: 6px 12px; font-size: 12px; }
 
   .time-card { width: 52px; height: 50px; }
+}
+
+// ── Realistische Vorschau-Karte (1:1 res-row) ─────────────────────────────
+.prev-row {
+  --prev-color: rgba(var(--t-seated-rgb), 1);
+
+  display: grid;
+  grid-template-columns: 56px 1fr auto;
+  align-items: stretch;
+  gap: 10px;
+  padding: 6px 10px 6px 6px;
+  background: var(--color-surface);
+  border-radius: 10px;
+  border: 1px solid var(--color-border);
+  border-left: 3px solid var(--prev-color);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+  margin-bottom: 6px;
+
+  &--cleanup {
+    --prev-color: rgba(var(--t-cleanup-rgb), 1);
+    opacity: 0.85;
+  }
+
+  &__time {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    padding: 6px 4px;
+    border-radius: 8px;
+    background: var(--prev-color);
+    color: #f0f0f0;
+    font-size: 13px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.2px;
+    text-shadow: 0 1px 1px rgba(0, 0, 0, 0.18);
+    box-shadow: inset 0 0 0 1px rgba(225, 225, 225, 0.08),
+                0 1px 2px rgba(0, 0, 0, 0.15);
+  }
+
+  &__body {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    justify-content: center;
+  }
+
+  &__top {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  &__name {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--color-text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  &__party {
+    font-size: 12px;
+    color: var(--color-text-muted);
+    flex-shrink: 0;
+  }
+
+  &__sub {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 8px;
+    font-size: 11px;
+    color: var(--color-text-muted);
+
+    span {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+    }
+
+    mat-icon { font-size: 12px; width: 12px; height: 12px; }
+  }
+
+  &__actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+}
+
+.prev-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid var(--color-border);
+  background: rgba(var(--color-text-rgb), 0.04);
+  color: var(--color-text-muted);
+
+  mat-icon { font-size: 15px; width: 15px; height: 15px; }
+
+  &--primary {
+    background: var(--color-accent);
+    color: var(--color-dark);
+    border-color: var(--color-accent-text);
+  }
 }

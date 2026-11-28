@@ -39,6 +39,10 @@ class Staff
     #[ORM\Column(options: ['default' => true])]
     private bool $active = true;
 
+    /** Zugewiesene Tag-Keys (z. B. ['service', 'koch']) — Definition (Label/Farbe) lebt in tenant.uiSettings.mitarbeiterTags. */
+    #[ORM\Column(type: 'json', nullable: true)]
+    private ?array $tags = null;
+
     #[ORM\Column]
     private \DateTimeImmutable $createdAt;
 
@@ -71,9 +75,11 @@ class Staff
     public function getRole(): string         { return $this->role; }
     public function isActive(): bool          { return $this->active; }
     public function getCreatedAt(): \DateTimeImmutable { return $this->createdAt; }
+    public function getTags(): array          { return $this->tags ?? []; }
 
     public function setName(string $name): void    { $this->name = trim($name); }
     public function setEmail(?string $email): void { $this->email = $email !== null ? strtolower(trim($email)) : null; }
     public function setRole(string $role): void    { $this->role = $role; }
     public function setActive(bool $active): void  { $this->active = $active; }
+    public function setTags(array $keys): void     { $this->tags = array_values($keys); }
 }

@@ -1,8 +1,7 @@
 @use '../../../../styles/variables' as *;
 
 .cal {
-  max-width: 700px;
-  padding: 32px;
+  max-width: 1400px;
 }
 
 .cal__header {
@@ -10,7 +9,7 @@
 }
 .cal__header-icon {
   width: 48px; height: 48px; border-radius: 12px;
-  background: rgba($color-accent, .12); color: $color-accent;
+  background: rgba(var(--color-accent-rgb), .12); color: $color-accent-text;
   display: flex; align-items: center; justify-content: center; flex-shrink: 0;
   mat-icon { font-size: 26px; width: 26px; height: 26px; }
 }
@@ -29,7 +28,7 @@
   border-radius: 8px; padding: 10px 12px;
   font-size: 12.5px; color: $color-text-on-dark; font-family: monospace;
   outline: none;
-  &:focus { border-color: $color-accent; }
+  &:focus { border-color: $color-accent-text; }
 }
 .cal__hint { font-size: 11.5px; color: $color-text-muted; margin-top: 8px; line-height: 1.5; }
 .cal__loading { font-size: 13px; color: $color-text-muted; }
@@ -47,7 +46,7 @@
   mat-icon { font-size: 16px; width: 16px; height: 16px; }
   &:disabled { opacity: .5; cursor: not-allowed; }
 
-  &--secondary { background: $color-surface; border: 1px solid $color-border; color: $color-text-on-dark; &:hover { border-color: $color-accent; color: $color-accent; } }
+  &--secondary { background: $color-surface; border: 1px solid $color-border; color: $color-text-on-dark; &:hover { border-color: $color-accent-text; color: $color-accent-text; } }
   &--danger { background: rgba(239,83,80,.12); color: #ef5350; border: 1px solid rgba(239,83,80,.25); &:hover { background: rgba(239,83,80,.2); } }
 }
 

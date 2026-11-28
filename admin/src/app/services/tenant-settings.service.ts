@@ -33,8 +33,19 @@ export interface PageBackground {
 
 export interface WidgetDesignSettings {
   layout:           WidgetLayoutMode;
-  /** Data-URL oder null. Ersetzt durch echten Upload-Endpoint, sobald verfügbar. */
+  /**
+   * Hero-Foto des Karten-Stils (Design 1). Hieß früher schlicht "Hauptbild" und
+   * wurde vom Hotel-Stil mitbenutzt — ein Upload landete dadurch in beiden
+   * Layouts, ein Entfernen löschte es in beiden. Seit `sidebarImage` existiert,
+   * gehört dieses Feld ausschließlich dem Karten-Stil.
+   */
   imageUrl:         string | null;
+  /**
+   * Hintergrundbild des Hotel-Stils (Design 2). Eigenes Feld, damit Karten- und
+   * Hotel-Stil unabhängig voneinander bebildert werden können.
+   * `undefined` = noch nie gespeichert → Altwert aus `imageUrl` übernehmen.
+   */
+  sidebarImage?:    string | null;
   headingTitle:     string;
   headingSubtitle:  string;
   headingAlignment: TextAlignment;
@@ -48,6 +59,8 @@ export interface WidgetDesignSettings {
   cardBackground:   string;
   /** Hintergrundbild der Widget-Kachel (Design 1 Karten-Stil). Überschreibt cardBackground wenn gesetzt. */
   cardBackgroundImage?: string | null;
+  /** Hintergrundbild für Design 2 (Hotel-Stil). Überschreibt pageBackground wenn gesetzt. */
+  sidebarBackgroundImage?: string | null;
   /** Hintergrundbild für Design 3 (Stacked-Stil). Überschreibt pageBackground wenn gesetzt. */
   stackedBackgroundImage?: string | null;
   /** Hintergrundbild für Design 4 (Planner-Stil). Überschreibt pageBackground wenn gesetzt. */
@@ -58,23 +71,56 @@ export interface WidgetDesignSettings {
   cornerRadius:     CornerRadiusKey;
 }
 
+// ─── SALY-Markenfarben ────────────────────────────────────────────────────────
+// Direkt aus saly-logo.svg entnommen, damit das Standard-Widget eines neuen
+// Kunden ohne jede Anpassung nach unserem System aussieht.
+export const SALY_NAVY      = '#1A2840'; // Logo-Dunkelblau — Panels
+export const SALY_NAVY_DEEP = '#0A1525'; // Logo-Schatten   — Seitenverlauf
+export const SALY_GOLD      = '#FFC107'; // Logo-Gold       — Markenfarbe/CTA
+export const SALY_CARD_DARK = '#1E2B47'; // Kachel im Dunkelmodus (wie Admin)
+export const SALY_TEXT_LIGHT= '#EAF0FA'; // Schrift auf dunkler Kachel
+export const SALY_PAGE_TOP  = '#050B16'; // Seitenverlauf oben (fast schwarz)
+export const SALY_PAGE_BTM  = '#101A2C'; // Seitenverlauf unten
+
 export const DEFAULT_WIDGET_DESIGN: WidgetDesignSettings = {
   layout:           'card',
   imageUrl:         null,
+  // sidebarImage steht hier BEWUSST nicht drin. Der WidgetDesignService lädt
+  // per { ...DEFAULT_WIDGET_DESIGN, ...gespeicherteSettings } — ein Default
+  // würde das Feld also auch für Tenants auf null setzen, die noch nie mit
+  // getrennten Bildern gespeichert haben. Genau diese unterscheiden wir aber
+  // über `undefined`, um ihren alten imageUrl-Hintergrund zu übernehmen.
   headingTitle:     'Tisch reservieren',
   headingSubtitle:  'bei Restaurant',
   headingAlignment: 'center',
   showSubtitle:     true,
-  fontFamily:       'system',
+  // Helvetica-Stack statt System-Default: ruhiger, weniger "Betriebssystem",
+  // und auf Windows wie macOS praktisch identisch.
+  fontFamily:       'classic',
   fontSize:         'standard',
-  colorPrimary:     '#2563eb',
-  colorText:        '#1f2937',
-  colorBackground:  '#ffffff',
-  cardBackground:      '#ffffff',
+  // Gold als Markenfarbe: sitzt auf dem CTA und allen aktiven Zuständen und
+  // ist damit der einzige helle Punkt in einer sonst dunkelblauen Oberfläche.
+  // Die Button-Schrift wird NICHT hart gesetzt, sondern aus dem Kontrast zur
+  // Markenfarbe berechnet (--preview-on-primary), sonst wäre Weiß auf Gold
+  // mit 1,7:1 unlesbar.
+  colorPrimary:     SALY_GOLD,
+  colorText:        SALY_TEXT_LIGHT,
+  // Dunkle Kachel auf noch dunklerem Seitenverlauf — dieselbe Staffelung wie
+  // im Admin (Panel heller als Seite). Vorher lief Grau auf Grau.
+  colorBackground:  SALY_CARD_DARK,
+  cardBackground:   SALY_CARD_DARK,
   cardBackgroundImage:    null,
+  sidebarBackgroundImage: null,
   stackedBackgroundImage: null,
   plannerBackgroundImage: null,
-  pageBackground:         { type: 'color', value: '#f4f5f7' },
+  // Seite deutlich dunkler als die Kachel. Beide lagen zwischenzeitlich bei
+  // ~1,0:1 Kontrast zueinander, die Kachel verschwand also im Hintergrund.
+  pageBackground:   {
+    type:           'color',
+    value:          SALY_PAGE_TOP,
+    gradient:       true,
+    gradientColor2: SALY_PAGE_BTM,
+  },
   buttonLabel:      'Reservieren',
   cornerRadius:     'soft',
 };
@@ -90,6 +136,13 @@ export interface GutscheinDesignSettings {
   bgMode:       'color' | 'image';
   bgColor:      string;
   bgImage:      string | null;
+  /**
+   * Hintergrundfarbe der Gutschein-Kachel selbst (nicht der Fläche dahinter).
+   * Optional, `null` = Automatik: die Kachel leitet sich aus bgColor ab.
+   * Dadurch sehen Designs, die vor Einführung des Feldes gespeichert wurden,
+   * unverändert aus.
+   */
+  cardColor?:   string | null;
   colorPrimary: string;
   colorText:    string;
   radius:       CornerRadiusKey;
@@ -182,6 +235,9 @@ export interface TenantUiSettings {
   /** Gespeicherte Packages (Menü-Angebote, Events, Feiern …). */
   packages?: any[];
 
+  /** Vom Admin frei konfigurierbare Mitarbeiter-Tags (z.B. Abteilung: Service, Koch, Bar). */
+  mitarbeiterTags?: ConfigItem[];
+
   /**
    * JWT-Laufzeit in Sekunden. Steuert wie lange ein Admin eingeloggt bleibt.
    * Standard: 3600 (1 Stunde). Wird beim nächsten Login aktiv.
@@ -235,6 +291,38 @@ export interface TenantUiSettings {
     enabled: boolean;
     delay:   '2min' | '1h' | '4h' | '24h' | '3d';
   };
+
+  /**
+   * Automatische Rückgewinnungs-Mail ("Wir vermissen Sie") an Gäste, die
+   * länger als inactiveWeeks nicht mehr da waren. cooldownWeeks verhindert,
+   * dass derselbe Gast zu oft angeschrieben wird. Eigener Top-Level-Key aus
+   * demselben Grund wie guestReviewSettings (s.o.) — der eigentliche E-Mail-
+   * Text liegt trotzdem in emailSettings.content.guest_winback, damit
+   * Design/Branding zentral aus der bestehenden Mail-Infrastruktur kommt.
+   */
+  guestWinbackSettings?: {
+    enabled:        boolean;
+    inactiveWeeks:  number;
+    cooldownWeeks:  number;
+  };
+
+  /**
+   * Kontodaten für den SEPA-Lastschrift-Einzug der Abo-Gebühr durch den
+   * Plattform-Betreiber (Einstellungen → Allgemein). Getrennt von
+   * `stripeSettings` — betrifft die eigene Abo-Rechnung des Restaurants
+   * an uns, nicht Gast-Zahlungen im Widget.
+   */
+  bankDetails?: BankDetails;
+}
+
+export interface BankDetails {
+  kontoinhaber: string;
+  iban:         string;
+  bic?:         string;
+  /** SEPA-Lastschriftmandat erteilt? Voraussetzung für den automatischen Einzug. */
+  sepaMandatErteilt: boolean;
+  /** ISO-Datum, an dem das Mandat erteilt wurde — automatisch gesetzt, nicht editierbar. */
+  sepaMandatDatum?:  string | null;
 }
 
 // ─── Widget-Functional-Typen ──────────────────────────────────────────────────
@@ -318,6 +406,15 @@ export interface WidgetFunctionalSettings {
   zahlungBetragCents: number;
   /** No-Show-Schutz: Karte hinterlegen ohne sofortige Abbuchung. */
   noShowSchutzAktiv: boolean;
+  /**
+   * 'always' (Default) — Anzahlung für JEDE Buchung, sobald noShowSchutzAktiv an ist.
+   * 'risk_based' — pro Buchung wird serverseitig ein Risiko-Score berechnet
+   * (Gast-Historie, Vorlaufzeit, Personenzahl); nur bei Score über
+   * noShowRiskThreshold wird eine Karte verlangt.
+   */
+  noShowMode: 'always' | 'risk_based';
+  /** Schwellenwert (0-100) ab dem im Modus 'risk_based' eine Anzahlung verlangt wird. */
+  noShowRiskThreshold: number;
   /** Betrag in Cent der bei No-Show eingezogen wird. */
   noShowBetragCents: number;
   /** Text der im Widget unter dem Kreditkartenformular angezeigt wird. */
@@ -388,6 +485,8 @@ export const DEFAULT_WIDGET_FUNCTIONAL: WidgetFunctionalSettings = {
   zahlungBetragCents:       0,
   zahlungAktiv:             false,
   noShowSchutzAktiv:        false,
+  noShowMode:               'always',
+  noShowRiskThreshold:      50,
   noShowBetragCents:        2000,
   noShowWidgetText:         'Kreditkarte wird nur bei Nicht-Erscheinen belastet.',
   zahlungPflicht:           false,

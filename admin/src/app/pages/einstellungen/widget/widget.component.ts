@@ -18,6 +18,13 @@ import {
 } from '../../../services/tenant-settings.service';
 import { WidgetDesignService } from '../../../services/widget-design.service';
 import { TenantSettingsService } from '../../../services/tenant-settings.service';
+import {
+  checkTextContrast,
+  ensureReadableText,
+  onPrimaryTextColor,
+  suggestLighterBackground,
+  surfaceTones,
+} from '@shared/contrast';
 
 interface LayoutOption {
   key: WidgetLayoutMode;
@@ -131,6 +138,13 @@ export class WidgetComponent {
         const s = this.widgetDesign.settings();
         this.selectedLayout.set(s.layout);
         this.imageUrl.set(s.imageUrl);
+        // Hotel-Stil hatte bis zur Trennung kein eigenes Feld. `undefined`
+        // heißt daher: dieser Tenant wurde noch nie mit getrennten Bildern
+        // gespeichert → Altwert aus imageUrl übernehmen, damit sein Widget
+        // exakt so aussieht wie vorher. Ein ausdrücklich gespeichertes `null`
+        // bleibt dagegen null (sonst käme ein entferntes Bild zurück).
+        this.sidebarImageUrl.set(
+          s.sidebarImage !== undefined ? s.sidebarImage : (s.imageUrl ?? null));
         this.headingTitle.set(s.headingTitle);
         this.headingSubtitle.set(s.headingSubtitle);
         this.headingAlignment.set(s.headingAlignment);
@@ -144,10 +158,22 @@ export class WidgetComponent {
         this.cardBgImageUrl.set(s.cardBackgroundImage ?? null);
         this.stackedBgImageUrl.set(s.stackedBackgroundImage ?? null);
         this.plannerBgImageUrl.set(s.plannerBackgroundImage ?? null);
-        const pb = this.sanitizePageBackground(s.pageBackground ?? { type: 'color', value: '#f4f5f7' });
+
+        let pb = this.sanitizePageBackground(s.pageBackground ?? { type: 'color', value: '#f4f5f7' });
+        let sidebarBg = s.sidebarBackgroundImage ?? null;
+        // Altlast: Im Hotel-Stil steckte das Seiten-Hintergrundbild bisher im
+        // pageBackground-Feld. Dort gibt es das Bild im Designer nicht mehr —
+        // also einmalig ins eigene Feld umziehen und pageBackground auf eine
+        // Farbe zurücksetzen. Optisch ändert sich nichts: das Layout-Bild
+        // überschreibt den Seitenhintergrund ohnehin.
+        if (s.layout === 'sidebar' && pb.type === 'image') {
+          if (pb.value && !sidebarBg) sidebarBg = pb.value;
+          pb = { ...DEFAULT_WIDGET_DESIGN.pageBackground };
+        }
+        this.sidebarBgImageUrl.set(sidebarBg);
         this.pageBackground.set(pb);
         this.pageGradientEnabled.set(pb.gradient ?? false);
-        this.pageGradientColor2.set(pb.gradientColor2 ?? '#ffffff');
+        this.pageGradientColor2.set(pb.gradientColor2 ?? '#e1e1e1');
         this.buttonLabel.set(s.buttonLabel);
         this.selectedRadius.set(s.cornerRadius);
       });
@@ -198,8 +224,9 @@ export class WidgetComponent {
   readonly plannerSelectedSeats = signal<number>(2);
   /** DSGVO-Einwilligung für Layout-4-Daten-Step. Pflichtfeld vor Submit. */
   readonly plannerConsent       = signal<boolean>(false);
-  readonly plannerCalendarMonth = signal<number>(4);   // 0 = Jan, 4 = Mai
+  readonly plannerCalendarMonth = signal<number>(4);  
   readonly plannerCalendarYear  = signal<number>(2026);
+
   readonly plannerCalendarMonthLabel = computed(() => {
     const months = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni',
                     'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
@@ -650,13 +677,23 @@ export class WidgetComponent {
   // ──────────────────────────────────────────────────────────────────────
 
   /**
-   * Bild-URL für die Vorschau. Wird im Karten-Stil als Hero-Foto und im
-   * Hotel-Stil als Hintergrund eingesetzt. Gespeichert als relativer Pfad
+   * Hero-Foto des KARTEN-Stils. Gespeichert als relativer Pfad
    * z.B. /uploads/widget/{tenantId}/{filename}.
+   *
+   * Dieses Signal versorgte früher auch den Hotel-Stil. Beide Layouts lasen und
+   * schrieben also dieselbe URL: ein Upload im Karten-Stil tauchte prompt als
+   * Hotel-Hintergrund auf, ein "Entfernen" auf der einen Seite löschte das Bild
+   * auf der anderen gleich mit. Der Hotel-Stil hat mit `sidebarImageUrl` jetzt
+   * sein eigenes Feld.
    */
   readonly imageUrl        = signal<string | null>(null);
   readonly imageUploading  = signal<boolean>(false);
   readonly imageUploadError = signal<string | null>(null);
+
+  /** Hintergrundbild des HOTEL-Stils — unabhängig vom Karten-Hero. */
+  readonly sidebarImageUrl         = signal<string | null>(null);
+  readonly sidebarImageUploading   = signal<boolean>(false);
+  readonly sidebarImageUploadError = signal<string | null>(null);
 
   /** Datei-Upload an den Backend-Endpoint senden. */
   onImageSelected(event: Event): void {
@@ -697,12 +734,62 @@ export class WidgetComponent {
     this.imageUploadError.set(null);
   }
 
+  onSidebarImageSelected(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file  = input.files?.[0];
+    if (!file) return;
+
+    if (file.size > 5 * 1024 * 1024) {
+      this.sidebarImageUploadError.set(this.translate.instant('widget.upload_size_error'));
+      input.value = '';
+      return;
+    }
+
+    this.sidebarImageUploadError.set(null);
+    this.sidebarImageUploading.set(true);
+
+    const body = new FormData();
+    body.append('image', file);
+
+    this.http.post<{ url: string }>('/api/v1/admin/upload/image', body).subscribe({
+      next: (res) => {
+        this.sidebarImageUrl.set(res.url);
+        this.sidebarImageUploading.set(false);
+      },
+      error: (err) => {
+        const msg = err?.error?.error ?? this.translate.instant('widget.upload_error');
+        this.sidebarImageUploadError.set(msg);
+        this.sidebarImageUploading.set(false);
+      },
+    });
+
+    input.value = '';
+  }
+
+  clearSidebarImage(): void {
+    this.sidebarImageUrl.set(null);
+    this.sidebarImageUploadError.set(null);
+  }
+
   // ──────────────────────────────────────────────────────────────────────
   //  02b  Karten-Hintergrundbild (nur Karten-Stil)
   // ──────────────────────────────────────────────────────────────────────
   readonly cardBgImageUrl         = signal<string | null>(null);
   readonly cardBgImageUploading   = signal<boolean>(false);
   readonly cardBgImageUploadError = signal<string | null>(null);
+
+  // ──────────────────────────────────────────────────────────────────────
+  //  02b2  Seiten-Hintergrundbild des Hotel-Stils (nur Design 2)
+  //
+  //  Lag früher im gemeinsamen pageBackground-Feld (type: 'image'). Das hatte
+  //  zwei Nachteile: das Bild steckte im Farb-Abschnitt statt bei den anderen
+  //  Bildern, und weil pageBackground Farbe UND Bild im selben `value` hält,
+  //  war die gewählte Seitenfarbe nach einem Bild-Upload weg. Design 1, 3 und
+  //  4 haben dafür längst eigene Felder — Design 2 zieht hier nach.
+  // ──────────────────────────────────────────────────────────────────────
+  readonly sidebarBgImageUrl         = signal<string | null>(null);
+  readonly sidebarBgImageUploading   = signal<boolean>(false);
+  readonly sidebarBgImageUploadError = signal<string | null>(null);
 
   // ──────────────────────────────────────────────────────────────────────
   //  02c  Stacked-Hintergrundbild (nur Design 3)
@@ -753,6 +840,34 @@ export class WidgetComponent {
   clearCardBgImage(): void {
     this.cardBgImageUrl.set(null);
     this.cardBgImageUploadError.set(null);
+  }
+
+  onSidebarBgImageSelected(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file  = input.files?.[0];
+    if (!file) return;
+    if (file.size > 5 * 1024 * 1024) {
+      this.sidebarBgImageUploadError.set(this.translate.instant('widget.upload_size_error'));
+      input.value = '';
+      return;
+    }
+    this.sidebarBgImageUploadError.set(null);
+    this.sidebarBgImageUploading.set(true);
+    const body = new FormData();
+    body.append('image', file);
+    this.http.post<{ url: string }>('/api/v1/admin/upload/image', body).subscribe({
+      next: (res) => { this.sidebarBgImageUrl.set(res.url); this.sidebarBgImageUploading.set(false); },
+      error: (err) => {
+        this.sidebarBgImageUploadError.set(err?.error?.error ?? this.translate.instant('widget.upload_error'));
+        this.sidebarBgImageUploading.set(false);
+      },
+    });
+    input.value = '';
+  }
+
+  clearSidebarBgImage(): void {
+    this.sidebarBgImageUrl.set(null);
+    this.sidebarBgImageUploadError.set(null);
   }
 
   onStackedBgImageSelected(event: Event): void {
@@ -870,7 +985,7 @@ export class WidgetComponent {
   /** Haupttext im Widget. */
   readonly colorText       = signal<string>('#1f2937');
   /** Hintergrund-Karte des Widgets. */
-  readonly colorBackground = signal<string>('#ffffff');
+  readonly colorBackground = signal<string>('#e1e1e1');
 
   /** Schnellauswahl-Paletten für die Markenfarbe. */
   readonly primaryPresets: string[] = [
@@ -891,14 +1006,14 @@ export class WidgetComponent {
     '#111827', // Fast Schwarz
     '#374151', // Mittelgrau
     '#6b7280', // Hellgrau
-    '#ffffff', // Weiß
+    '#e1e1e1', // Weiß
     '#f9fafb', // Fast Weiß
     '#e5e7eb', // Hellgrau/Weiß
   ];
 
   /** Schnellauswahl-Paletten für die Karten-Farbe. */
   readonly backgroundPresets: string[] = [
-    '#ffffff', // Weiß
+    '#e1e1e1', // Weiß
     '#f9fafb', // Sehr helles Grau
     '#f3f4f6', // Helles Grau
     '#fefce8', // Cremegelb
@@ -907,17 +1022,17 @@ export class WidgetComponent {
   ];
 
   /** Hintergrundfarbe der Widget-Kachel. */
-  readonly cardBackground = signal<string>('#ffffff');
+  readonly cardBackground = signal<string>('#e1e1e1');
   /** Seiten-Hintergrund: Farbe oder Bild. */
   readonly pageBackground = signal<PageBackground>({ type: 'color', value: '#f4f5f7' });
 
   /** Presets für Kachel- und Seiten-Hintergrund. */
   readonly cardBgPresets: string[] = [
-    '#ffffff', '#f9fafb', '#f3f4f6', '#fefce8',
+    '#e1e1e1', '#f9fafb', '#f3f4f6', '#fefce8',
     '#0f172a', '#1e293b', '#1a1a2e', '#111827',
   ];
   readonly pageBgPresets: string[] = [
-    '#f4f5f7', '#ffffff', '#e2e8f0', '#fef9ef',
+    '#f4f5f7', '#e1e1e1', '#e2e8f0', '#fef9ef',
     '#0a0a0a', '#0f172a', '#1e293b', '#18181b',
   ];
 
@@ -932,7 +1047,7 @@ export class WidgetComponent {
 
   /** Farbverlauf-Optionen für den Seitenhintergrund. */
   readonly pageGradientEnabled  = signal<boolean>(false);
-  readonly pageGradientColor2   = signal<string>('#ffffff');
+  readonly pageGradientColor2   = signal<string>('#e1e1e1');
 
   /**
    * Repariert bereits gespeicherte, kaputte Zustände: type "color" mit einer
@@ -1009,30 +1124,106 @@ export class WidgetComponent {
   }
 
   /**
-   * Berechnet einen lesbaren Muted-/Border-/Soft-Ton, je nachdem ob die
-   * Karte einen hellen oder dunklen Hintergrund hat.
-   * Reine Vorschau-Logik, beeinflusst die echte Einstellung nicht.
+   * Muted-/Border-/Soft-Töne für die Vorschau. Kommen aus @shared/contrast,
+   * damit sie exakt den Werten entsprechen, die WidgetDesignApplyService im
+   * echten Widget setzt. (Früher standen hier eigene Literale mit
+   * rgba(225,225,225,…) statt rgba(255,255,255,…) und festen Grautönen
+   * statt color-mix() — die Vorschau war dadurch minimal, aber sichtbar
+   * anders als das ausgelieferte Widget.)
    */
-  readonly previewMutedColor = computed(() =>
-    this.isDarkBackground() ? 'rgba(255,255,255,0.6)' : '#6b7280');
+  private readonly previewTones = computed(() => surfaceTones(this.cardBackground()));
 
-  readonly previewBorderColor = computed(() =>
-    this.isDarkBackground() ? 'rgba(255,255,255,0.14)' : '#e5e7eb');
+  readonly previewMutedColor  = computed(() => this.previewTones().muted);
+  readonly previewBorderColor = computed(() => this.previewTones().border);
+  readonly previewSoftColor   = computed(() => this.previewTones().soft);
 
-  readonly previewSoftColor = computed(() =>
-    this.isDarkBackground() ? 'rgba(255,255,255,0.06)' : '#f9fafb');
+  // ──────────────────────────────────────────────────────────────────────
+  //  Kontrast-Absicherung der Textfarbe
+  //
+  //  Das ausgelieferte Widget verwirft eine zu kontrastarme Textfarbe und
+  //  rendert stattdessen Schwarz bzw. Weiß. Die Vorschau hat das früher
+  //  NICHT getan: Sie band --preview-text roh an colorText(). Wer im
+  //  Designer Schwarz auf dunkler Kachel wählte, sah in der Vorschau
+  //  Schwarz — live wurde daraus Weiß. Beides läuft jetzt über dieselbe
+  //  Funktion, eine Abweichung ist damit ausgeschlossen.
+  // ──────────────────────────────────────────────────────────────────────
 
-  /** Prüft, ob die Karte einen "dunklen" Hintergrund hat. */
-  private isDarkBackground(): boolean {
-    const hex = this.colorBackground().replace('#', '');
-    if (hex.length !== 6) return false;
-    const r = parseInt(hex.slice(0, 2), 16);
-    const g = parseInt(hex.slice(2, 4), 16);
-    const b = parseInt(hex.slice(4, 6), 16);
-    // Wahrgenommene Helligkeit (Rec. 601)
-    const luma = (r * 0.299 + g * 0.587 + b * 0.114) / 255;
-    return luma < 0.5;
+  /** Die Textfarbe, die im Live-Widget tatsächlich gerendert wird. */
+  readonly effectiveTextColor = computed(() =>
+    ensureReadableText(this.cardBackground(), this.colorText()));
+
+  /** Auswertung für den Hinweis unter der Farbauswahl. */
+  readonly textContrast = computed(() =>
+    checkTextContrast(this.cardBackground(), this.colorText()));
+
+  /**
+   * Vorschlag für eine aufgehellte Kachel, auf der die Wunschfarbe hält.
+   * null = Aufhellen hilft nicht (z. B. bei heller Wunsch-Textfarbe); dann
+   * blendet die UI den "Kachel aufhellen"-Button aus, statt einen Button
+   * anzubieten, der das Problem nicht löst.
+   */
+  readonly suggestedCardBackground = computed(() =>
+    suggestLighterBackground(this.cardBackground(), this.colorText()));
+
+  /** Übernimmt den Vorschlag aus dem Hinweis mit einem Klick. */
+  applySuggestedCardBackground(): void {
+    const suggestion = this.suggestedCardBackground();
+    if (suggestion) this.cardBackground.set(suggestion);
   }
+
+  /** Übernimmt stattdessen die Farbe, die das Widget ohnehin rendern würde. */
+  acceptEffectiveTextColor(): void {
+    this.colorText.set(this.effectiveTextColor());
+  }
+
+  /**
+   * Hält ein Farbfeld der Schnellauswahl auf der aktuellen Kachel?
+   * Steuert die Warn-Markierung an den Presets, damit gar nicht erst eine
+   * Farbe angeklickt wird, die das Widget anschließend verwirft.
+   */
+  isTextPresetReadable(preset: string): boolean {
+    return ensureReadableText(this.cardBackground(), preset) === preset;
+  }
+
+  /**
+   * Schriftfarbe auf gefüllten Buttons in Markenfarbe. Nutzt dieselbe
+   * Funktion wie WidgetDesignApplyService — der frühere handkopierte
+   * Nachbau der Luminanz-Rechnung entfällt damit.
+   */
+  readonly previewOnPrimary = computed(() => onPrimaryTextColor(this.colorPrimary()));
+
+  /**
+   * Das Hintergrundbild, das der aktuelle Stil über den Seitenhintergrund
+   * legt. Einzige Quelle für Vorschau UND den Hinweis im Farb-Abschnitt,
+   * damit beide nicht auseinanderlaufen können. Spiegelt die Reihenfolge in
+   * WidgetDesignApplyService.
+   */
+  readonly activeLayoutBgImage = computed(() => {
+    switch (this.selectedLayout()) {
+      case 'card':    return this.cardBgImageUrl();
+      case 'sidebar': return this.sidebarBgImageUrl();
+      case 'stacked': return this.stackedBgImageUrl();
+      case 'planner': return this.plannerBgImageUrl();
+      default:        return null;
+    }
+  });
+
+  /**
+   * Farbwert für die Seitenhintergrund-Regler. Steht im Feld ausnahmsweise
+   * eine Bild-URL (z.B. nach einem Layout-Wechsel von Karten- auf Hotel-Stil,
+   * wo die Bild-Option nicht mehr angeboten wird), auf den Standard fallen
+   * statt eine URL in einen Farbwähler zu schreiben.
+   */
+  readonly pageBgColorValue = computed(() => {
+    const pb = this.pageBackground();
+    return pb.type === 'color' && pb.value ? pb.value : '#f4f5f7';
+  });
+
+  /**
+   * Im Hotel-Stil wird das Seiten-Hintergrundbild in Abschnitt 02 gepflegt.
+   * Der Farbe/Bild-Umschalter im Farb-Abschnitt entfällt dort deshalb.
+   */
+  readonly pageBgImageMovedToImageSection = computed(() => this.selectedLayout() === 'sidebar');
 
   // ──────────────────────────────────────────────────────────────────────
   //  05  Button
@@ -1057,12 +1248,7 @@ export class WidgetComponent {
   readonly previewStyle = computed<Record<string, string>>(() => {
     const radius   = this.currentRadiusPx();
     const pb       = this.pageBackground();
-    const layout   = this.selectedLayout();
-    const layoutBgImage =
-      layout === 'card'    ? this.cardBgImageUrl() :
-      layout === 'stacked' ? this.stackedBgImageUrl() :
-      layout === 'planner' ? this.plannerBgImageUrl() :
-      null;
+    const layoutBgImage = this.activeLayoutBgImage();
     const pageBgStyle = layoutBgImage
       ? `url(${layoutBgImage}) center/cover no-repeat`
       : pb.type === 'image' && pb.value
@@ -1071,13 +1257,18 @@ export class WidgetComponent {
           ? `linear-gradient(135deg, ${pb.value}, ${pb.gradientColor2})`
           : pb.value;
     return {
-      '--preview-text':        this.colorText(),
+      // NICHT colorText() direkt: das Live-Widget schiebt die Farbe durch
+      // ensureReadableText(). Würde die Vorschau die Rohfarbe binden, zeigte
+      // sie etwas anderes als der Gast später sieht — genau der Bug, wegen
+      // dem eine schwarz gewählte Schrift im Widget weiß blieb.
+      '--preview-text':        this.effectiveTextColor(),
       '--preview-bg':          this.colorBackground(),
       '--preview-card-bg':        this.cardBackground(),
       '--preview-card-bg-image':  this.cardBgImageUrl() ? `url(${this.cardBgImageUrl()})` : 'none',
       '--preview-page-bg':     layoutBgImage ? 'transparent' : (pb.type === 'color' ? pb.value : 'transparent'),
       '--preview-page-image':  layoutBgImage ? `url(${layoutBgImage})` : (pb.type === 'image' && pb.value ? `url(${pb.value})` : 'none'),
       '--preview-primary':     this.colorPrimary(),
+      '--preview-on-primary':  this.previewOnPrimary(),
       '--preview-muted':       this.previewMutedColor(),
       '--preview-border':      this.previewBorderColor(),
       '--preview-soft':        this.previewSoftColor(),
@@ -1106,7 +1297,9 @@ export class WidgetComponent {
     this.widgetDesign.save({
       layout:           this.selectedLayout(),
       imageUrl:               this.imageUrl(),
+      sidebarImage:           this.sidebarImageUrl(),
       cardBackgroundImage:    this.cardBgImageUrl(),
+      sidebarBackgroundImage: this.sidebarBgImageUrl(),
       stackedBackgroundImage: this.stackedBgImageUrl(),
       plannerBackgroundImage: this.plannerBgImageUrl(),
       headingTitle:     this.headingTitle(),
@@ -1142,6 +1335,7 @@ export class WidgetComponent {
     // Persistente Einstellungen zurücksetzen
     this.selectedLayout.set(d.layout);
     this.imageUrl.set(d.imageUrl);
+    this.sidebarImageUrl.set(d.sidebarImage ?? null);
     this.headingTitle.set(d.headingTitle);
     this.headingSubtitle.set(d.headingSubtitle);
     this.headingAlignment.set(d.headingAlignment);
@@ -1153,11 +1347,14 @@ export class WidgetComponent {
     this.colorBackground.set(d.colorBackground);
     this.cardBackground.set(d.cardBackground);
     this.cardBgImageUrl.set(null);
+    this.sidebarBgImageUrl.set(null);
     this.stackedBgImageUrl.set(null);
     this.plannerBgImageUrl.set(null);
-    this.pageBackground.set(d.pageBackground);
-    this.pageGradientEnabled.set(false);
-    this.pageGradientColor2.set('#ffffff');
+    // Aus DEFAULT_WIDGET_DESIGN ableiten statt hart zu setzen — sonst fällt der
+    // Standard-Verlauf beim Zurücksetzen wieder auf eine einzelne Farbe zurück.
+    this.pageBackground.set({ ...d.pageBackground });
+    this.pageGradientEnabled.set(d.pageBackground.gradient ?? false);
+    this.pageGradientColor2.set(d.pageBackground.gradientColor2 ?? '#e1e1e1');
     this.buttonLabel.set(d.buttonLabel);
     this.selectedRadius.set(d.cornerRadius);
     this.widgetDesign.reset();
@@ -1165,7 +1362,9 @@ export class WidgetComponent {
     // Upload-Fehlermeldungen zurücksetzen (sonst bleibt eine alte Meldung
     // sichtbar, obwohl das zugehörige Bild bereits gelöscht wurde)
     this.imageUploadError.set(null);
+    this.sidebarImageUploadError.set(null);
     this.cardBgImageUploadError.set(null);
+    this.sidebarBgImageUploadError.set(null);
     this.stackedBgImageUploadError.set(null);
     this.plannerBgImageUploadError.set(null);
     this.pageBgUploadError.set(null);

@@ -23,7 +23,7 @@
               [class.active]="infoOpen()"
               (click)="toggleInfo()"
               title="Info">
-        <mat-icon>info</mat-icon>
+        <mat-icon class="icon-info">info</mat-icon>
       </button>
 
       @if (isAdmin()) {
@@ -60,9 +60,6 @@
       <mat-icon>lock</mat-icon>
       <div>
         <div class="admin-only-warning__title">{{ 'rechte.admin_only' | translate }}</div>
-        <div class="admin-only-warning__sub">
-          {{ 'rechte.admin_only' | translate }}
-        </div>
       </div>
       <button class="btn-primary" (click)="requestUnlock()">Entsperren</button>
     </div>

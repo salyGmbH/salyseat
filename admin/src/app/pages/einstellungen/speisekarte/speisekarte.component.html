@@ -8,7 +8,7 @@
         {{ 'speisekarte.design' | translate }}
       </h2>
       <button class="info-button" [class.active]="bgInfo" (click)="bgInfo = !bgInfo">
-        <mat-icon>info</mat-icon>
+        <mat-icon class="icon-info">info</mat-icon>
       </button>
     </div>
     <div class="info-box" [class.open]="bgInfo">
@@ -406,7 +406,7 @@
 
     <!-- Hinweis: PDF in Widget-Einstellungen hochladen -->
     <div class="pdf-upload-hint" *ngIf="pdfBlobUrl">
-      <mat-icon class="pdf-upload-hint__icon">info</mat-icon>
+      <mat-icon class="pdf-upload-hint__icon icon-info">info</mat-icon>
       <div class="pdf-upload-hint__text">
         <strong>{{ 'speisekarte.upload_hint_tip' | translate }}</strong> {{ 'speisekarte.upload_hint_text' | translate }}
       </div>
@@ -422,7 +422,7 @@
         {{ 'speisekarte.qr_title' | translate }}
       </h2>
       <button class="info-button" [class.active]="qrInfo" (click)="qrInfo = !qrInfo">
-        <mat-icon>info</mat-icon>
+        <mat-icon class="icon-info">info</mat-icon>
       </button>
     </div>
     <div class="info-box" [class.open]="qrInfo">

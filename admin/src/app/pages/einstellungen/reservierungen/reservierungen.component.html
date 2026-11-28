@@ -13,7 +13,7 @@
         {{ 'reservierungen_settings.default_duration' | translate }}
       </h2>
       <button class="info-button" [class.active]="info1()" (click)="info1.set(!info1())">
-        <mat-icon>info</mat-icon>
+        <mat-icon class="icon-info">info</mat-icon>
       </button>
     </div>
 
@@ -69,7 +69,7 @@
       </h2>
       <div class="section-header__right">
         <button class="info-button" [class.active]="info2()" (click)="info2.set(!info2())" >
-          <mat-icon>info</mat-icon>
+          <mat-icon class="icon-info">info</mat-icon>
         </button>
         <label class="toggle">
           <input type="checkbox" [checked]="autoExpire()" (change)="toggleAutoExpire()" />
@@ -116,7 +116,7 @@
       </h2>
       <div class="section-header__right">
         <button class="info-button" [class.active]="info3()" (click)="info3.set(!info3())" >
-          <mat-icon>info</mat-icon>
+          <mat-icon class="icon-info">info</mat-icon>
         </button>
         <label class="toggle">
           <input type="checkbox" [checked]="cleanupOn()" (change)="toggleCleanup()" />
@@ -245,7 +245,7 @@
       </h2>
       <div class="section-header__right">
         <button class="info-button" [class.active]="info4()" (click)="info4.set(!info4())" >
-          <mat-icon>info</mat-icon>
+          <mat-icon class="icon-info">info</mat-icon>
         </button>
         <label class="toggle">
           <input type="checkbox" [checked]="getraenkeOn()" (change)="toggleGetraenke()" />
@@ -306,7 +306,7 @@
         {{ 'reservierungen_settings.vip_threshold' | translate }}
       </h2>
       <button class="info-button" [class.active]="info5()" (click)="info5.set(!info5())">
-        <mat-icon>info</mat-icon>
+        <mat-icon class="icon-info">info</mat-icon>
       </button>
     </div>
 
@@ -349,6 +349,90 @@
 
 
   <!-- ══════════════════════════════════════════════════════════
+       8. RÜCKGEWINNUNGS-MAIL
+  ══════════════════════════════════════════════════════════ -->
+  <div class="settings-block">
+    <div class="section-header">
+      <h2 class="section-title">
+        <div class="section-icon-wrap section-icon-wrap--accent">
+          <mat-icon>favorite</mat-icon>
+        </div>
+        {{ 'reservierungen_settings.winback_title' | translate }}
+      </h2>
+      <div class="section-header__right">
+        <button class="info-button" [class.active]="info8()" (click)="info8.set(!info8())">
+          <mat-icon class="icon-info">info</mat-icon>
+        </button>
+        <label class="toggle">
+          <input type="checkbox" [checked]="winbackEnabled()" (change)="toggleWinback()" />
+          <span class="toggle__track"><span class="toggle__thumb"></span></span>
+        </label>
+      </div>
+    </div>
+
+    <div class="info-box" [class.open]="info8()">
+      {{ 'reservierungen_settings.info_winback' | translate }}
+    </div>
+
+    <p class="section-subtitle">{{ 'reservierungen_settings.subtitle_winback' | translate }}</p>
+
+    @if (winbackEnabled()) {
+      <p class="field-label">{{ 'reservierungen_settings.winback_inactive_label' | translate }}</p>
+      <div class="vip-row">
+        @for (n of winbackWeekPresets; track n) {
+          <button type="button"
+                  class="preset-chip preset-chip--vip"
+                  [class.active]="winbackInactiveWeeks() === n"
+                  (click)="setWinbackInactiveWeeks(n)">
+            {{ n }}
+          </button>
+        }
+        <label class="vip-custom-input">
+          <input type="number" min="1" max="52"
+                 [ngModel]="winbackInactiveWeeks()"
+                 (ngModelChange)="setWinbackInactiveWeeks($event)" />
+          <span class="vip-custom-input__unit">{{ 'reservierungen_settings.winback_weeks_unit' | translate }}</span>
+        </label>
+      </div>
+
+      <p class="field-label">{{ 'reservierungen_settings.winback_cooldown_label' | translate }}</p>
+      <div class="vip-row">
+        <label class="vip-custom-input">
+          <input type="number" min="1" max="52"
+                 [ngModel]="winbackCooldownWeeks()"
+                 (ngModelChange)="setWinbackCooldownWeeks($event)" />
+          <span class="vip-custom-input__unit">{{ 'reservierungen_settings.winback_weeks_unit' | translate }}</span>
+        </label>
+      </div>
+      <p class="field-hint">{{ 'reservierungen_settings.winback_cooldown_hint' | translate }}</p>
+
+      <p class="field-label">{{ 'reservierungen_settings.winback_message_label' | translate }}</p>
+      <textarea
+        class="winback-textarea"
+        rows="3"
+        [(ngModel)]="winbackMessage"
+        [placeholder]="'reservierungen_settings.winback_message_placeholder' | translate">
+      </textarea>
+    }
+
+    <div class="status-hint" [class.status-hint--active]="winbackEnabled()">
+      <mat-icon>{{ winbackEnabled() ? 'check_circle' : 'radio_button_unchecked' }}</mat-icon>
+      @if (winbackEnabled()) {
+        {{ 'reservierungen_settings.winback_on' | translate: { inactive: winbackInactiveWeeks(), cooldown: winbackCooldownWeeks() } }}
+      } @else {
+        {{ 'reservierungen_settings.winback_off' | translate }}
+      }
+    </div>
+
+    <div class="actions">
+      <button type="button" class="save-button" [class.saved]="savedWinback()" (click)="saveWinback()">
+        {{ savedWinback() ? ('common.saved' | translate) : ('common.save' | translate) }}
+      </button>
+    </div>
+  </div>
+
+
+  <!-- ══════════════════════════════════════════════════════════
        6. NO-SHOW AUTO-SPERRE
   ══════════════════════════════════════════════════════════ -->
   <div class="settings-block">
@@ -360,7 +444,7 @@
         {{ 'reservierungen_settings.auto_block' | translate }}
       </h2>
       <button class="info-button" [class.active]="info7()" (click)="info7.set(!info7())">
-        <mat-icon>info</mat-icon>
+        <mat-icon class="icon-info">info</mat-icon>
       </button>
     </div>
 
@@ -418,7 +502,7 @@
       </h2>
       <div class="section-header__right">
         <button class="info-button" [class.active]="info6()" (click)="info6.set(!info6())">
-          <mat-icon>info</mat-icon>
+          <mat-icon class="icon-info">info</mat-icon>
         </button>
         <label class="toggle">
           <input type="checkbox" [checked]="autoCheckout()" (change)="toggleAutoCheckout()" />

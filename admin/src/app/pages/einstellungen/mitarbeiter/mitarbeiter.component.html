@@ -8,7 +8,7 @@
     </div>
     <div class="header-actions">
       <button class="ghost-button" [class.active]="infoOpen()" (click)="toggleInfo()" [title]="'mitarbeiter.subtitle' | translate">
-        <mat-icon>info</mat-icon>
+        <mat-icon class="icon-info">info</mat-icon>
       </button>
 
       @if (canEdit()) {
@@ -51,6 +51,14 @@
     </div>
   }
 
+  <!-- Leer-Zustand -->
+  @if (!loading() && employees().length === 0) {
+    <div class="empty-state">
+      <mat-icon>group_off</mat-icon>
+      <div>{{ 'mitarbeiter.empty' | translate }}</div>
+    </div>
+  }
+
   <!-- Liste -->
   @if (!loading()) {
     <div class="employee-list">
@@ -77,6 +85,17 @@
               <span class="pill pill--muted">{{ 'common.inactive' | translate }}</span>
             }
           </div>
+          @if (user.tags.length) {
+            <div class="employee-tags">
+              @for (key of user.tags; track key) {
+                @if (tagMeta(key); as tag) {
+                  <span class="tag-pill" [style.background]="tag.color + '22'" [style.color]="tag.color">
+                    {{ tag.label }}
+                  </span>
+                }
+              }
+            </div>
+          }
         </div>
 
         <!-- Actions (eigene Grid-Spalte, rechts) -->
@@ -167,6 +186,28 @@
           </div>
         </div>
 
+        <!-- Tags (z.B. Abteilung) -->
+        <div class="field">
+          <span class="field__label">
+            {{ 'mitarbeiter.tags' | translate }}
+            <span class="field__hint">— {{ 'mitarbeiter.tags_hint' | translate }}</span>
+          </span>
+          <div class="tag-picker">
+            @for (tag of mitarbeiterTags(); track tag.key) {
+              <button type="button"
+                      class="tag-chip"
+                      [class.active]="formUser.tags.includes(tag.key)"
+                      [style.--tag-color]="tag.color"
+                      (click)="toggleFormTag(tag.key)">
+                {{ tag.label }}
+              </button>
+            }
+            <button type="button" class="tag-chip tag-chip--add" (click)="openTagModal()">
+              <mat-icon>add</mat-icon> {{ 'mitarbeiter.manage_tags' | translate }}
+            </button>
+          </div>
+        </div>
+
         <!-- Berechtigungs-Vorschau -->
         <div class="permissions-preview permissions-preview--{{ formUser.role }}">
           <div class="permissions-preview__title">
@@ -233,6 +274,27 @@
           <input type="email" [placeholder]="'mitarbeiter.email_ph' | translate"
                  [ngModel]="editEmail()" (ngModelChange)="editEmail.set($event)" />
         </label>
+
+        <div class="field">
+          <span class="field__label">
+            {{ 'mitarbeiter.tags' | translate }}
+            <span class="field__hint">— {{ 'mitarbeiter.tags_hint' | translate }}</span>
+          </span>
+          <div class="tag-picker">
+            @for (tag of mitarbeiterTags(); track tag.key) {
+              <button type="button"
+                      class="tag-chip"
+                      [class.active]="editTags().includes(tag.key)"
+                      [style.--tag-color]="tag.color"
+                      (click)="toggleEditTag(tag.key)">
+                {{ tag.label }}
+              </button>
+            }
+            <button type="button" class="tag-chip tag-chip--add" (click)="openTagModal()">
+              <mat-icon>add</mat-icon> {{ 'mitarbeiter.manage_tags' | translate }}
+            </button>
+          </div>
+        </div>
       </div>
 
       @if (editError()) {
@@ -250,6 +312,57 @@
           <mat-icon>{{ editSaving() ? 'hourglass_empty' : 'save' }}</mat-icon>
           {{ editSaving() ? ('common.saving' | translate) : ('common.save' | translate) }}
         </button>
+      </div>
+
+    </div>
+  </div>
+}
+
+<!-- ===================== TAG-VERWALTUNG ===================== -->
+@if (tagModalOpen) {
+  <div class="modal-backdrop" (click)="closeTagModal()">
+    <div class="modal" (click)="$event.stopPropagation()">
+
+      <div class="modal__header">
+        <h3>{{ 'mitarbeiter.manage_tags' | translate }}</h3>
+        <button class="icon-button" (click)="closeTagModal()">
+          <mat-icon>close</mat-icon>
+        </button>
+      </div>
+
+      <div class="modal__body">
+        @if (mitarbeiterTags().length) {
+          <div class="tag-manage-list">
+            @for (tag of mitarbeiterTags(); track tag.key) {
+              <div class="tag-manage-row">
+                <span class="tag-pill" [style.background]="tag.color + '22'" [style.color]="tag.color">
+                  {{ tag.label }}
+                </span>
+                <button type="button" class="icon-button danger" (click)="removeTag(tag)" [title]="'common.delete' | translate">
+                  <mat-icon>delete_outline</mat-icon>
+                </button>
+              </div>
+            }
+          </div>
+        }
+
+        <div class="field">
+          <span class="field__label">{{ 'mitarbeiter.new_tag_label' | translate }}</span>
+          <div class="tag-add-row">
+            <input type="text"
+                   [placeholder]="'mitarbeiter.new_tag_ph' | translate"
+                   [(ngModel)]="newTag.label"
+                   (keydown.enter)="addTag()">
+            <input type="color" [(ngModel)]="newTag.color" [title]="'mitarbeiter.tag_color' | translate">
+            <button type="button" class="btn-secondary" (click)="addTag()" [disabled]="!newTag.label.trim()">
+              <mat-icon>add</mat-icon> {{ 'common.add' | translate }}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-actions">
+        <button class="btn-primary" (click)="closeTagModal()">{{ 'common.close' | translate }}</button>
       </div>
 
     </div>

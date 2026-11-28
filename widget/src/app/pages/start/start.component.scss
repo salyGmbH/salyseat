@@ -4,6 +4,16 @@
   font-weight: 700;
 }
 
+// §7 Abs. 3 UWG: Hinweis auf das Widerspruchsrecht gegen die automatische
+// Rückgewinnungs-Mail, direkt beim Sammeln der E-Mail-Adresse — nur sichtbar,
+// wenn der Tenant dieses Feature aktiviert hat (winbackNoticeVisible()).
+.winback-hint {
+  margin: 6px 0 0;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--preview-muted, var(--w-color-text-muted));
+}
+
 // ─────────────────────────────────────────────────────────────────────────
 //  Widget Root
 // ─────────────────────────────────────────────────────────────────────────
@@ -12,17 +22,63 @@
   width: 100%;
 }
 
+// ─────────────────────────────────────────────────────────────────────────
+//  Scrollbalken — global für alle Layouts
+// ─────────────────────────────────────────────────────────────────────────
+// Überall wo im Widget etwas scrollt, bleibt die Rinne transparent; sichtbar
+// ist nur der Daumen in gedeckter Primärfarbe. Steht bewusst weit oben in der
+// Datei, damit spätere Sonderfälle (z. B. &__venue-bar, das seinen Balken
+// komplett ausblendet) bei gleicher Spezifität gewinnen.
+.preview-card,
+.preview-sidebar,
+.preview-stacked,
+.preview-planner,
+.preview-planner-wrapper {
+  &,
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--preview-primary) 45%, transparent) transparent;
+
+    &::-webkit-scrollbar {
+      width: 5px;
+      height: 5px;
+      background: transparent;
+    }
+    &::-webkit-scrollbar-track,
+    &::-webkit-scrollbar-corner {
+      background: transparent;
+    }
+    &::-webkit-scrollbar-thumb {
+      background: color-mix(in srgb, var(--preview-primary) 45%, transparent);
+      border-radius: 99px;
+    }
+    &::-webkit-scrollbar-thumb:hover {
+      background: var(--preview-primary);
+    }
+  }
+}
+
 // Fallback-Werte auf :root — werden von applyDesign() überschrieben.
 // NICHT in .widget-root deklarieren, da lokale Deklarationen geerbte :root-Werte
 // aus applyDesign() überschreiben würden (CSS Custom Property Cascade).
 :root {
-  --preview-text:        #1f2937;
-  --preview-muted:       #6b7280;
-  --preview-border:      #e5e7eb;
-  --preview-bg:          #ffffff;
-  --preview-card-bg:     #ffffff;
-  --preview-soft:        #f9fafb;
-  --preview-primary:     #2563eb;
+  // Werte spiegeln DEFAULT_WIDGET_DESIGN (admin/src/app/services/
+  // tenant-settings.service.ts). Bei Änderungen dort hier mitziehen.
+  --preview-text:        #eaf0fa;
+  --preview-muted:       rgba(255, 255, 255, 0.6);
+  --preview-border:      rgba(255, 255, 255, 0.14);
+  --preview-bg:          #1e2b47;
+  --preview-card-bg:     #1e2b47;
+  --preview-soft:        rgba(255, 255, 255, 0.06);
+  --preview-primary:     #ffc107;
+  // Schrift auf gefüllten Buttons in Markenfarbe — wird von
+  // WidgetDesignApplyService aus dem Kontrast zur Markenfarbe überschrieben.
+  --preview-on-primary:  #111827;
+  // --preview-waitlist steht in src/styles.scss, NICHT hier: Angular scoped
+  // Komponenten-Styles zu `:root[_ngcontent-…]`, was nie matcht. Die Variablen
+  // oben funktionieren nur, weil applyDesign() sie zur Laufzeit direkt auf
+  // documentElement setzt — --preview-waitlist tut es nicht (bewusst, es ist
+  // keine Tenant-Einstellung), braucht also eine echte globale Deklaration.
   --preview-base:        14px;
   --preview-radius:      10px;
   --preview-radius-cta:  10px;
@@ -105,6 +161,70 @@
   color: var(--preview-muted);
   font-size: 0.9rem;
   margin: 0;
+}
+
+.calendar-add {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid color-mix(in srgb, var(--preview-text) 12%, transparent);
+
+  &__label {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: var(--preview-muted);
+    margin-bottom: 12px;
+
+    svg { opacity: 0.8; }
+  }
+
+  &__row {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  &__btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 10px 8px;
+    font-family: inherit;
+    font-size: 0.83rem;
+    font-weight: 600;
+    color: var(--preview-text);
+    background: color-mix(in srgb, var(--preview-text) 6%, var(--preview-card-bg));
+    border: 1px solid color-mix(in srgb, var(--preview-text) 16%, transparent);
+    border-radius: var(--preview-radius);
+    cursor: pointer;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    transition: background 0.15s ease, border-color 0.15s ease, transform 0.15s ease, box-shadow 0.15s ease;
+
+    &:hover {
+      color: var(--preview-primary);
+      background: color-mix(in srgb, var(--preview-primary) 10%, var(--preview-card-bg));
+      border-color: color-mix(in srgb, var(--preview-primary) 35%, transparent);
+      transform: translateY(-1px);
+      box-shadow: 0 3px 10px color-mix(in srgb, var(--preview-primary) 18%, transparent);
+    }
+
+    &:active { transform: translateY(0); }
+  }
+
+  &__icon {
+    flex-shrink: 0;
+    opacity: 0.85;
+  }
+
+  &__btn:hover &__icon { opacity: 1; }
 }
 
 .btn-secondary {
@@ -270,6 +390,22 @@
   border: 1px solid rgba(229, 57, 53, 0.25);
 }
 
+// Warteliste-Hinweis: kein Fehler, sondern ein Angebot — deshalb bewusst in
+// der Warteliste-Signalfarbe statt im Rot der Fehlermeldung.
+.widget-alert--waitlist {
+  background: color-mix(in srgb, var(--preview-waitlist) 10%, transparent);
+  color: color-mix(in srgb, var(--preview-waitlist) 85%, #000);
+  border-color: color-mix(in srgb, var(--preview-waitlist) 30%, transparent);
+}
+
+// Das Stacked-Layout hat `padding: 0` am Container — jedes Kind bringt seinen
+// eigenen Seitenabstand von 20px mit. Alerts sind direkte Kinder und liefen
+// deshalb randlos bis an die Kartenkante. Gleicher Einzug wie die Geschwister.
+.preview-stacked > .widget-alert {
+  margin-left: 20px;
+  margin-right: 20px;
+}
+
 .check-icon {
   font-size: 0.85em;
   font-weight: 700;
@@ -304,7 +440,7 @@
 
   &.is-active {
     background: var(--preview-primary);
-    color: #fff;
+    color: var(--preview-on-primary, #fff);
     border-color: var(--preview-primary);
   }
 }
@@ -439,13 +575,26 @@
   width: 100%;
   max-width: 480px;
   border-radius: var(--preview-radius);
-  box-shadow: 0 4px 24px rgba(0,0,0,0.12);
+  // Die Kachel steht standardmäßig auf einem sehr dunklen Seitenverlauf
+  // (#050B16 → #101A2C). Ohne eigene Kante liegt der Kontrast Kachel/Seite bei
+  // nur ~1,3:1 — die Kachel verschwindet dann optisch im Hintergrund. Deshalb
+  // eine Haarlinie plus ein weicher Schein in der Markenfarbe: Das trennt die
+  // Fläche sichtbar ab und erzeugt den Neon-Look des Admin-Layouts. Die
+  // Farbanteile sind bewusst klein, damit es bei heller Markenfarbe oder
+  // hellem Seitenhintergrund dezent bleibt.
+  border: 1px solid color-mix(in srgb, var(--preview-primary) 24%, var(--preview-border));
+  box-shadow:
+    0 4px 24px rgba(0, 0, 0, 0.35),
+    0 14px 48px -14px color-mix(in srgb, var(--preview-primary) 32%, transparent);
   position: relative;
 
   @media (max-width: 480px) {
     min-height: 100dvh;
     max-width: 100%;
     border-radius: 0;
+    // Vollflächig auf dem Handy — Rahmen und Schein hätten hier keinen
+    // Hintergrund, von dem sie die Kachel abheben könnten.
+    border: none;
     box-shadow: none;
   }
 
@@ -644,7 +793,7 @@
     font-weight: 700;
     letter-spacing: 0.3px;
     text-transform: uppercase;
-    color: var(--preview-primary);
+    color: var(--preview-waitlist);
     margin-top: 2px;
   }
 
@@ -814,18 +963,21 @@
     box-shadow: 0 8px 32px rgba(0, 0, 0, 0.28);
     animation: preview-card-picker-in 0.2s ease;
     scrollbar-width: thin;
-    scrollbar-color: var(--preview-primary) color-mix(in srgb, var(--preview-primary) 12%, transparent);
+    scrollbar-color: color-mix(in srgb, var(--preview-primary) 45%, transparent) transparent;
 
     &::-webkit-scrollbar {
       width: 5px;
+      background: transparent;
     }
     &::-webkit-scrollbar-track {
-      background: color-mix(in srgb, var(--preview-primary) 12%, transparent);
-      border-radius: 99px;
+      background: transparent;
     }
     &::-webkit-scrollbar-thumb {
-      background: var(--preview-primary);
+      background: color-mix(in srgb, var(--preview-primary) 45%, transparent);
       border-radius: 99px;
+    }
+    &::-webkit-scrollbar-thumb:hover {
+      background: var(--preview-primary);
     }
   }
 
@@ -838,6 +990,11 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
+  // Wichtigster Button des Widgets. War bis hierher ein Outline-Button in
+  // var(--preview-text) — die Markenfarbe tauchte im Karten-Stil damit an
+  // keiner einzigen Stelle auf und der Abschluss-Klick sah aus wie ein
+  // Sekundär-Button. Jetzt gefüllt wie in Sidebar-, Stacked- und
+  // Planner-Layout, damit alle vier Designs dieselbe CTA-Sprache sprechen.
   &__cta {
     appearance: none;
     cursor: pointer;
@@ -845,13 +1002,15 @@
     width: 86%;
     max-width: 320px;
     padding: 14px 20px;
-    background: transparent;
-    color: var(--preview-text);
-    border: 1.5px solid var(--preview-text);
+    background: var(--preview-primary);
+    color: var(--preview-on-primary, #fff);
+    border: 1.5px solid var(--preview-primary);
     border-radius: var(--preview-radius-cta);
+    box-shadow: 0 6px 18px color-mix(in srgb, var(--preview-primary) 30%, transparent);
     font-family: inherit;
     font-size: 1.1em;
-    font-weight: 500;
+    font-weight: 600;
+    letter-spacing: 0.3px;
     transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
 
     @media (max-width: 480px) {
@@ -860,15 +1019,15 @@
     }
 
     &:hover {
-      background: color-mix(in srgb, var(--preview-primary) 10%, transparent);
-      color: var(--preview-primary);
-      border-color: var(--preview-primary);
-      box-shadow: 0 2px 10px color-mix(in srgb, var(--preview-primary) 20%, transparent);
+      background: color-mix(in srgb, var(--preview-primary) 88%, black);
+      color: var(--preview-on-primary, #fff);
+      border-color: color-mix(in srgb, var(--preview-primary) 88%, black);
+      box-shadow: 0 8px 22px color-mix(in srgb, var(--preview-primary) 40%, transparent);
     }
 
     &--submit {
       background: var(--preview-primary);
-      color: #fff;
+      color: var(--preview-on-primary, #fff);
       border-color: var(--preview-primary);
       box-shadow: 0 4px 14px color-mix(in srgb, var(--preview-primary) 35%, transparent);
       flex: 1 1 0;
@@ -885,7 +1044,7 @@
       // Button-Hintergrund unsichtbar werden.
       &:hover:not(:disabled) {
         background: color-mix(in srgb, var(--preview-primary) 88%, black);
-        color: #fff;
+        color: var(--preview-on-primary, #fff);
       }
 
       // Füllung bleibt var(--preview-primary), nur per opacity/saturate
@@ -1107,6 +1266,20 @@
     justify-content: center;
   }
 
+  // Ohne Hintergrundbild lief hier eine flache --preview-soft-Fläche, die neben
+  // der Karte einfach leer aussah. Stattdessen ein Verlauf aus der Primärfarbe
+  // mit Gold-Schimmer — sieht ab Werk fertig aus und passt sich der vom Kunden
+  // gewählten Primärfarbe an.
+  &:not(.has-image) {
+    background-image:
+      radial-gradient(120% 90% at 12% 18%,
+        color-mix(in srgb, var(--preview-accent, #ffc107) 26%, transparent) 0%,
+        transparent 58%),
+      linear-gradient(140deg,
+        color-mix(in srgb, var(--preview-primary) 92%, #fff) 0%,
+        color-mix(in srgb, var(--preview-primary) 70%, #000) 100%);
+  }
+
   &.has-image::before {
     content: '';
     position: absolute;
@@ -1123,7 +1296,7 @@
     align-items: center;
     justify-content: center;
     gap: 8px;
-    color: var(--preview-muted);
+    color: rgba(255, 255, 255, 0.55);
     font-size: 2rem;
     letter-spacing: 0.4px;
   }
@@ -1141,7 +1314,12 @@
     display: flex;
     flex-direction: column;
     gap: 16px;
-    max-height: min(88vh, 560px);
+    // 100% = Content-Box des Sidebar-Containers, also Höhe MINUS der 32px
+    // Padding oben/unten. Vorher stand hier dieselbe Zahl wie die Container-
+    // Höhe (min(88vh, 560px)) — die Karte durfte damit exakt so hoch werden
+    // wie der Rahmen inkl. Padding, lief bei langem Inhalt in das Padding
+    // hinein und wurde von overflow:hidden oben/unten bündig abgeschnitten.
+    max-height: 100%;
     overflow-y: auto;
 
     @media (max-width: 480px) {
@@ -1152,21 +1330,27 @@
       border-radius: var(--preview-radius);
     }
     scrollbar-width: thin;
-    scrollbar-color: var(--preview-primary) color-mix(in srgb, var(--preview-primary) 12%, transparent);
+    scrollbar-color: color-mix(in srgb, var(--preview-primary) 45%, transparent) transparent;
 
-    &::-webkit-scrollbar { width: 5px; }
+    &::-webkit-scrollbar {
+      width: 5px;
+      background: transparent;
+    }
     &::-webkit-scrollbar-track {
-      background: color-mix(in srgb, var(--preview-primary) 12%, transparent);
-      border-radius: 99px;
+      background: transparent;
     }
     &::-webkit-scrollbar-thumb {
-      background: var(--preview-primary);
+      background: color-mix(in srgb, var(--preview-primary) 45%, transparent);
       border-radius: 99px;
+    }
+    &::-webkit-scrollbar-thumb:hover {
+      background: var(--preview-primary);
     }
 
     &.is-picker-open,
     &.is-step-2 {
-      max-height: 500px;
+      // 100% deckelt zusätzlich, damit das Container-Padding erhalten bleibt.
+      max-height: min(500px, 100%);
 
       @media (max-width: 480px) {
         height: 100%;
@@ -1222,7 +1406,7 @@
     font-weight: 700;
     letter-spacing: 0.3px;
     text-transform: uppercase;
-    color: var(--preview-primary);
+    color: var(--preview-waitlist);
     margin-top: 2px;
   }
 
@@ -1394,7 +1578,7 @@
     padding: 15px 20px;
     border: none;
     background: var(--preview-primary);
-    color: #fff;
+    color: var(--preview-on-primary, #fff);
     border-radius: var(--preview-radius-cta);
     font-family: inherit;
     font-size: 1em;
@@ -1578,7 +1762,7 @@
 
     &.is-selected {
       background: var(--preview-primary);
-      color: #fff;
+      color: var(--preview-on-primary, #fff);
       border-color: var(--preview-primary);
       box-shadow: 0 4px 12px color-mix(in srgb, var(--preview-primary) 35%, transparent);
       font-weight: 700;
@@ -1642,7 +1826,7 @@
 
     &.is-selected {
       background: var(--preview-primary);
-      color: #fff;
+      color: var(--preview-on-primary, #fff);
       border-color: var(--preview-primary);
       box-shadow: 0 4px 12px color-mix(in srgb, var(--preview-primary) 35%, transparent);
       &::before { width: 100%; background: #fff; opacity: 0.55; }
@@ -1651,18 +1835,33 @@
 
   &__times--waitlist { margin-top: 8px; }
 
+  // Warteliste-Uhrzeit: gedämpfte Kachel, Text in der Warteliste-Signalfarbe —
+  // konsistent zum WARTELISTE-Label auf den Personenzahl-Kacheln.
+  // :not(.is-selected):hover, weil die Basis-Regel &__time mit derselben
+  // Kombination (0,3,0) sonst die Primärfarbe zurücksetzen würde.
   &__time--waitlist {
     font-size: 0.78em;
     font-weight: 500;
     border-style: dashed;
-    opacity: 0.75;
+    border-color: color-mix(in srgb, var(--preview-waitlist) 40%, var(--preview-border));
+    background: var(--preview-soft);
+    color: var(--preview-waitlist);
 
-    &:hover { opacity: 1; }
+    &:not(.is-selected):hover {
+      border-color: var(--preview-waitlist);
+      background: color-mix(in srgb, var(--preview-waitlist) 10%, var(--preview-bg));
+      color: var(--preview-waitlist);
+      &::before { background: var(--preview-waitlist); }
+    }
   }
 
   &__seats {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    // Warteliste-Kacheln haben eine Zeile mehr ("WARTELISTE") und wären sonst
+    // höher als die übrigen. 1fr gleicht in einem auto-hohen Grid alle Zeilen
+    // auf die höchste an, statt jede Zeile einzeln nach Inhalt zu sizen.
+    grid-auto-rows: 1fr;
     gap: 8px;
   }
 
@@ -1710,11 +1909,26 @@
     // Personenzahl, für die der Tischplan strukturell keine ausreichend große
     // Tischgruppe hergibt — bleibt wählbar (Warteliste), wird aber optisch
     // zurückgenommen markiert, analog zu den Warteliste-Uhrzeiten-Chips.
-    &.is-over-capacity {
-      border-style: dashed;
-      opacity: 0.75;
+    // Ohne opacity, damit das orange WARTELISTE-Label voll sichtbar bleibt
+    // (siehe Begründung bei .preview-planner__chip--seat.is-over-capacity).
+    // Gestrichelt in JEDEM Zustand — auch ausgewählt (s. Planner-Chip oben).
+    &.is-over-capacity { border-style: dashed; }
 
-      &:hover { opacity: 1; }
+    &.is-over-capacity:not(.is-selected) {
+      border-color: color-mix(in srgb, var(--preview-waitlist) 45%, transparent);
+      background: var(--preview-soft);
+
+      .preview-sidebar__seat-count,
+      .preview-sidebar__seat-label { color: var(--preview-muted); }
+      .preview-sidebar__seat-icon  { opacity: 0.5; }
+
+      &:hover {
+        border-color: var(--preview-waitlist);
+        background: color-mix(in srgb, var(--preview-waitlist) 8%, var(--preview-bg));
+
+        .preview-sidebar__seat-count,
+        .preview-sidebar__seat-label { color: var(--preview-text); }
+      }
     }
   }
 
@@ -1724,7 +1938,7 @@
     font-weight: 700;
     letter-spacing: 0.4px;
     text-transform: uppercase;
-    color: var(--preview-primary);
+    color: var(--preview-waitlist);
   }
 
   &__seat.is-selected &__seat-waitlist { color: rgba(255, 255, 255, 0.85); }
@@ -1888,13 +2102,15 @@
   isolation: isolate;
 
   // ── Gradient header band ──────────────────────────────────────────────────
+  // (kein eigenes overflow:hidden am Container nötig — die Fortschritts-
+  // Leiste rundet ihre eigenen oberen Ecken selbst ab, s. &__topsteps unten.
+  // So bleibt der Date-/Time-Picker (&__picker), der über die Kartenränder
+  // hinausragen kann, weiterhin sichtbar statt abgeschnitten.)
   &__head {
     background: linear-gradient(140deg,
       var(--preview-primary),
       color-mix(in srgb, var(--preview-primary) 68%, #000)
     );
-    border-radius: var(--preview-radius) var(--preview-radius) 0 0;
-    overflow: hidden;
   }
 
   &__head-top {
@@ -1905,101 +2121,134 @@
     padding: 14px 20px 0;
   }
 
-  &__live {
+  // ── Fortschritts-Leiste, oben in die Kachel integriert ─────────────────
+  // Ersetzt die frühere „Live"-Badge + Schritt-Kreise im Gradient-Header:
+  // volle Breite, fest im Kopf der Kachel, zeigt Schritt-Nummer + Kurzlabel
+  // für den aktuellen Stand.
+  &__topsteps {
+    display: flex;
+    align-items: stretch;
+    justify-content: center;
+    flex-wrap: nowrap;
+    gap: 0;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    background: color-mix(in srgb, var(--preview-primary) 8%, var(--preview-card-bg));
+    border: 1px solid var(--preview-primary);
+    border-radius: var(--preview-radius) var(--preview-radius) 0 0;
+    // .preview-stacked ist ein Flex-Column mit gap:18px zwischen ALLEN Kindern —
+    // ohne diesen negativen Margin würde genau dort die Karten-Hintergrundfarbe
+    // als weiße Lücke zwischen der Leiste und dem Gradient-Header durchscheinen.
+    // Betrifft nur dieses eine Paar, der Abstand zu allem Weiteren bleibt unverändert.
+    margin-bottom: -18px;
+  }
+
+  // Segmentierte Fortschritts-Leiste (angelehnt an einen mehrfarbigen Progress-Bar,
+  // hier aber einfarbig): jeder Schritt ist ein gleich breites Segment, die Segmente
+  // stoßen direkt aneinander (kein Gap, keine eigene Rundung — nur die äußere
+  // Leiste ist oben abgerundet) und sind nur durch eine dünne 1px-Trennlinie
+  // getrennt. Erreichte Segmente (&.is-filled) füllen sich per Wisch-Animation
+  // (&__step-fill, width 0% → 100%) komplett mit der Primärfarbe — am letzten
+  // Schritt sind so alle Segmente durchgängig gefüllt.
+  &__step {
+    position: relative;
+    flex: 1 1 0;
+    height: 40px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    padding: 6px 4px;
+    background: color-mix(in srgb, var(--preview-text) 8%, transparent);
+    isolation: isolate;
+
+    &:not(:last-child) {
+      border-right: 1px solid color-mix(in srgb, var(--preview-primary) 35%, transparent);
+    }
+  }
+
+  &__step-fill {
+    position: absolute;
+    inset: 0;
+    width: 0%;
+    background: var(--preview-primary);
+    transition: width 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+    z-index: 0;
+  }
+
+  &__step.is-filled &__step-fill {
+    width: 100%;
+  }
+
+  &__step-content {
+    position: relative;
+    z-index: 1;
     display: inline-flex;
     align-items: center;
-    gap: 7px;
-    padding: 4px 10px 4px 8px;
-    background: rgba(255, 255, 255, 0.14);
-    border: 1px solid rgba(255, 255, 255, 0.28);
-    border-radius: 999px;
+    gap: 6px;
+    color: color-mix(in srgb, var(--preview-text) 45%, transparent);
+    transition: color 0.3s ease;
   }
 
-  &__live-dot {
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: #fff;
-    flex-shrink: 0;
-    animation: preview-stacked-pulse 1.6s ease-out infinite;
-  }
-
-  @keyframes preview-stacked-pulse {
-    0%   { box-shadow: 0 0 0 0   rgba(255,255,255,0.6); }
-    70%  { box-shadow: 0 0 0 6px rgba(255,255,255,0); }
-    100% { box-shadow: 0 0 0 0   rgba(255,255,255,0); }
-  }
-
-  &__live-label {
-    font-size: 0.68em;
-    font-weight: 700;
-    letter-spacing: 1px;
-    text-transform: uppercase;
-    // Sitzt immer auf dem Farbverlauf-Header (--preview-primary), nicht auf
-    // der Kachel-Oberfläche — deshalb fest Weiß statt der kachel-kontrast-
-    // korrigierten --preview-text (die z. B. bei weißer Textfarbe + weißer
-    // Kachel auf Dunkel umschlägt und hier sonst unsichtbar würde).
+  &__step.is-filled &__step-content {
     color: #fff;
   }
 
-  &__steps {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
+  &__step.is-active &__step-icon {
+    animation: preview-stacked-step-pop 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
   }
 
-  &__step {
+  &__step-icon {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 22px;
-    height: 22px;
-    border-radius: 50%;
-    background: rgba(255, 255, 255, 0.16);
-    border: 1.5px solid rgba(255, 255, 255, 0.32);
-    // Sitzt auf dem Farbverlauf-Header, nicht auf der Kachel — fest Weiß
-    // (siehe Kommentar bei &__live-label).
-    color: #fff;
-    font-size: 0.72em;
-    font-weight: 700;
-    transition: 0.2s ease;
+    flex-shrink: 0;
 
-    &.is-active {
-      background: #fff;
-      border-color: #fff;
-      color: var(--preview-primary);
-      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
-    }
-
-    &.is-done {
-      background: rgba(255, 255, 255, 0.35);
-      border-color: rgba(255, 255, 255, 0.6);
-      color: #fff;
-    }
+    svg { display: block; }
   }
 
-  &__step-bar {
-    width: 18px;
-    height: 1.5px;
-    background: rgba(255, 255, 255, 0.25);
-    border-radius: 999px;
-    transition: background 0.3s ease;
+  &__step-label {
+    display: inline-block;
+    font-size: 0.72em;
+    font-weight: 600;
+    white-space: nowrap;
+    max-width: 0;
+    overflow: hidden;
+    opacity: 0;
+    transition: max-width 0.35s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.2s ease;
+  }
 
-    &.is-done {
-      background: rgba(255, 255, 255, 0.65);
-    }
+  &__step.is-active &__step-label {
+    max-width: 130px;
+    opacity: 1;
+  }
+
+  @keyframes preview-stacked-step-pop {
+    0%   { transform: scale(0.82); }
+    55%  { transform: scale(1.08); }
+    100% { transform: scale(1); }
   }
 
   &__accent {
-    height: 3px;
-    background: rgba(0, 0, 0, 0.15);
+    height: 1px;
+    margin: 0;
+    // Sitzt direkt unter der Topsteps-Leiste, noch vor dem Gradient-Header —
+    // gleicher negative-Margin-Trick wie bei &__topsteps, damit weder hier
+    // noch zum &__head danach die Flex-Column-Lücke (gap:18px) als weiße
+    // Linie durchscheint. Track = Hauptfarbe (noch offene Schritte bleiben
+    // sichtbar "dunkelblau"), &__accent-fill wandert als andere/helle Farbe
+    // darüber mit und wächst mit dem Fortschritt.
+    margin-bottom: -18px;
+    background: var(--preview-primary);
     overflow: hidden;
   }
 
   &__accent-fill {
     display: block;
     height: 100%;
-    background: rgba(255, 255, 255, 0.55);
+    background: #fff;
     transition: width 0.4s cubic-bezier(0.16, 0.84, 0.44, 1);
   }
 
@@ -2262,7 +2511,7 @@
 
     &.is-selected {
       background: var(--preview-primary);
-      color: #fff;
+      color: var(--preview-on-primary, #fff);
       border-color: var(--preview-primary);
       box-shadow: 0 4px 10px color-mix(in srgb, var(--preview-primary) 35%, transparent);
       font-weight: 700;
@@ -2315,25 +2564,35 @@
     &.is-selected {
       background: var(--preview-primary);
       border-color: var(--preview-primary);
-      color: #fff;
+      color: var(--preview-on-primary, #fff);
       box-shadow: 0 4px 10px color-mix(in srgb, var(--preview-primary) 35%, transparent);
     }
   }
 
   &__times--waitlist { margin-top: 6px; }
 
+  // Siehe .preview-sidebar__time--waitlist — gleiche Logik, gleiche Farbe.
   &__time--waitlist {
     font-size: 0.75em;
     font-weight: 500;
     border-style: dashed;
-    opacity: 0.75;
+    border-color: color-mix(in srgb, var(--preview-waitlist) 40%, var(--preview-border));
+    background: var(--preview-soft);
+    color: var(--preview-waitlist);
 
-    &:hover { opacity: 1; }
+    &:not(.is-selected):hover {
+      border-color: var(--preview-waitlist);
+      background: color-mix(in srgb, var(--preview-waitlist) 10%, var(--preview-bg));
+      color: var(--preview-waitlist);
+    }
   }
 
   &__seats {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
+    // s. .preview-sidebar__seats: gleicht die Zeile mit den Warteliste-Kacheln
+    // (eine Textzeile mehr) auf dieselbe Höhe wie die übrigen an.
+    grid-auto-rows: 1fr;
     gap: 6px;
   }
 
@@ -2350,6 +2609,9 @@
     display: flex;
     flex-direction: column;
     align-items: center;
+    // Zentriert den Inhalt, wenn die Kachel durch grid-auto-rows: 1fr auf die
+    // Höhe der Warteliste-Kacheln gestreckt wird.
+    justify-content: center;
     gap: 0;
 
     &-num {
@@ -2376,7 +2638,7 @@
     &.is-selected {
       background: var(--preview-primary);
       border-color: var(--preview-primary);
-      color: #fff;
+      color: var(--preview-on-primary, #fff);
       box-shadow: 0 4px 10px color-mix(in srgb, var(--preview-primary) 35%, transparent);
 
       .preview-stacked__seat-label { color: rgba(255, 255, 255, 0.85); }
@@ -2385,11 +2647,28 @@
     // Personenzahl, für die der Tischplan strukturell keine ausreichend große
     // Tischgruppe hergibt — bleibt wählbar (Warteliste), wird aber optisch
     // zurückgenommen markiert, analog zu den Warteliste-Uhrzeiten-Chips.
-    &.is-over-capacity {
-      border-style: dashed;
-      opacity: 0.75;
+    // Ohne opacity, damit das orange WARTELISTE-Label voll sichtbar bleibt
+    // (siehe Begründung bei .preview-planner__chip--seat.is-over-capacity).
+    // Gestrichelt in JEDEM Zustand — auch ausgewählt (s. Planner-Chip oben).
+    &.is-over-capacity { border-style: dashed; }
 
-      &:hover { opacity: 1; transform: none; }
+    &.is-over-capacity:not(.is-selected) {
+      border-color: color-mix(in srgb, var(--preview-waitlist) 45%, transparent);
+      background: var(--preview-soft);
+      color: var(--preview-muted);
+
+      .preview-stacked__seat-num,
+      .preview-stacked__seat-label { color: var(--preview-muted); }
+
+      &:hover {
+        transform: none;
+        color: var(--preview-text);
+        border-color: var(--preview-waitlist);
+        background: color-mix(in srgb, var(--preview-waitlist) 8%, var(--preview-bg));
+
+        .preview-stacked__seat-num,
+        .preview-stacked__seat-label { color: var(--preview-text); }
+      }
     }
   }
 
@@ -2398,7 +2677,7 @@
     font-weight: 700;
     letter-spacing: 0.3px;
     text-transform: uppercase;
-    color: var(--preview-primary);
+    color: var(--preview-waitlist);
     margin-top: 1px;
   }
 
@@ -2430,7 +2709,7 @@
     // Button-Hintergrund ist die Markenfarbe, nicht die Kachel — fest Weiß
     // (siehe Kommentar bei &__live-label), analog zu allen anderen
     // primärfarbenen CTA-Buttons in diesem File (card/sidebar/planner).
-    color: #fff;
+    color: var(--preview-on-primary, #fff);
     border: none;
     border-radius: var(--preview-radius-cta);
     font-family: inherit;
@@ -2486,6 +2765,17 @@
     gap: 10px;
   }
 
+  // Tischwahl-Präferenz (siehe needsTischwahlPick()) — .tischwahl-inline ist
+  // eine layout-übergreifend geteilte Klasse (Card/Sidebar/Stacked/Planner)
+  // ohne eigenes Seiten-Margin, da .preview-stacked selbst padding:0 hat
+  // (siehe oben) und jedes direkte Kind wie &__summary/&__venue-grid sein
+  // Seiten-Margin selbst mitbringt. Ohne diese Regel klebt die Tischwahl-
+  // Auswahl direkt an den Kachel-Rändern statt bündig mit den Nachbar-
+  // Elementen zu sein.
+  .tischwahl-inline {
+    margin: 4px 20px 8px;
+  }
+
   &__venue-card.is-waitlist-only {
     border-style: dashed;
     opacity: 0.75;
@@ -2499,7 +2789,7 @@
     font-weight: 700;
     letter-spacing: 0.3px;
     text-transform: uppercase;
-    color: var(--preview-primary);
+    color: var(--preview-waitlist);
     margin-top: 2px;
   }
 
@@ -2825,7 +3115,7 @@
   border: none;
   cursor: pointer;
   background: var(--preview-primary);
-  color: #fff;
+  color: var(--preview-on-primary, #fff);
   border-radius: var(--preview-radius-cta);
   padding: 14px 16px;
   font-size: 1em;
@@ -2929,7 +3219,7 @@
 
   &__step.is-active &__step-num {
     background: var(--preview-primary);
-    color: #fff;
+    color: var(--preview-on-primary, #fff);
     box-shadow: 0 0 0 4px color-mix(in srgb, var(--preview-primary) 18%, transparent);
   }
 
@@ -3045,7 +3335,7 @@
     font-weight: 700;
     letter-spacing: 0.3px;
     text-transform: uppercase;
-    color: var(--preview-primary);
+    color: var(--preview-waitlist);
     margin-top: 2px;
   }
 
@@ -3312,7 +3602,7 @@
     &.is-checked .preview-planner__consent-box {
       background: var(--preview-primary);
       border-color: var(--preview-primary);
-      color: #fff;
+      color: var(--preview-on-primary, #fff);
     }
 
     &.is-error {
@@ -3455,7 +3745,7 @@
 
     &.is-selected {
       background: var(--preview-primary);
-      color: #fff;
+      color: var(--preview-on-primary, #fff);
       font-weight: 700;
       border-color: var(--preview-primary);
     }
@@ -3482,7 +3772,9 @@
     min-width: 0;
 
     &--times { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    &--seats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    // grid-auto-rows: s. .preview-sidebar__seats — Warteliste-Kacheln haben
+    // eine Textzeile mehr und dürfen die Zeile nicht höher machen.
+    &--seats { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 1fr; }
     &--waitlist { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 6px; }
   }
 
@@ -3508,7 +3800,7 @@
 
     &.is-selected {
       background: var(--preview-primary);
-      color: #fff;
+      color: var(--preview-on-primary, #fff);
       border-color: var(--preview-primary);
       box-shadow: 0 4px 12px color-mix(in srgb, var(--preview-primary) 35%, transparent);
     }
@@ -3528,11 +3820,30 @@
     // Personenzahl, für die der Tischplan strukturell keine ausreichend große
     // Tischgruppe hergibt — bleibt wählbar (Warteliste), wird aber optisch
     // zurückgenommen markiert, analog zu &__chip--waitlist weiter unten.
-    &.is-over-capacity {
-      border-style: dashed;
-      opacity: 0.75;
+    //
+    // Bewusst OHNE opacity: die dimmte auch das orange WARTELISTE-Label mit
+    // und war damit genau der Grund, warum die Kacheln schwer zu erkennen
+    // waren. Stattdessen wird nur die Kachel selbst zurückgenommen (weicher
+    // Hintergrund + gedämpfte Schrift), das Label bleibt voll gesättigt.
+    // :not(.is-selected), weil .is-selected weiter oben mit gleicher
+    // Spezifität steht und sonst von dieser späteren Regel überschrieben würde.
+    // Gestrichelt bleibt es in JEDEM Zustand — auch ausgewählt: die Kachel
+    // führt nicht zu einer Buchung, das darf man nicht verlieren, sobald man
+    // sie antippt.
+    &.is-over-capacity { border-style: dashed; }
 
-      &:hover { opacity: 1; }
+    &.is-over-capacity:not(.is-selected) {
+      border-color: color-mix(in srgb, var(--preview-waitlist) 45%, transparent);
+      background: var(--preview-soft);
+      color: var(--preview-muted);
+
+      .preview-planner__chip-icon { opacity: 0.5; }
+
+      &:hover {
+        color: var(--preview-text);
+        border-color: var(--preview-waitlist);
+        background: color-mix(in srgb, var(--preview-waitlist) 8%, var(--preview-bg));
+      }
     }
   }
 
@@ -3542,23 +3853,25 @@
     font-weight: 700;
     letter-spacing: 0.3px;
     text-transform: uppercase;
-    color: var(--preview-primary);
+    color: var(--preview-waitlist);
     margin-top: 1px;
   }
 
   &__chip--seat.is-selected &__chip-waitlist-tag { color: rgba(255, 255, 255, 0.85); }
 
+  // Siehe .preview-sidebar__time--waitlist — gleiche Logik, gleiche Farbe.
   &__chip--waitlist {
     font-size: 0.8em;
     font-weight: 500;
     border-style: dashed;
-    color: var(--preview-text);
-    opacity: 0.75;
+    border-color: color-mix(in srgb, var(--preview-waitlist) 40%, var(--preview-border));
+    background: var(--preview-soft);
+    color: var(--preview-waitlist);
 
-    &:hover {
-      opacity: 1;
-      border-color: color-mix(in srgb, var(--preview-primary) 50%, transparent);
-      color: var(--preview-primary);
+    &:not(.is-selected):hover {
+      border-color: var(--preview-waitlist);
+      background: color-mix(in srgb, var(--preview-waitlist) 10%, var(--preview-bg));
+      color: var(--preview-waitlist);
     }
   }
 
@@ -4501,6 +4814,16 @@
     box-shadow: 0 0 0 1.5px var(--preview-primary, #2563eb);
   }
 
+  &.is-unavailable {
+    opacity: 0.55;
+    filter: grayscale(0.4);
+
+    .package-card__stepper,
+    .package-card__unavailable-note {
+      pointer-events: none;
+    }
+  }
+
   &--menu      &__media { background: linear-gradient(135deg, rgba(var(--cat-menu-rgb), 0.30), rgba(var(--cat-menu-rgb), 0.12)); }
   &--event     &__media { background: linear-gradient(135deg, rgba(var(--cat-event-rgb), 0.30), rgba(var(--cat-event-rgb), 0.12)); }
   &--feier     &__media { background: linear-gradient(135deg, rgba(var(--cat-feier-rgb), 0.30), rgba(var(--cat-feier-rgb), 0.12)); }
@@ -4594,6 +4917,16 @@
       background: color-mix(in srgb, var(--preview-primary, #2563eb) 14%, transparent);
       color: var(--preview-primary, #2563eb);
     }
+
+    &--stock {
+      background: color-mix(in srgb, #16a34a 14%, transparent);
+      color: #16a34a;
+    }
+
+    &--soldout {
+      background: color-mix(in srgb, #dc2626 14%, transparent);
+      color: #dc2626;
+    }
   }
 
   &__includes {
@@ -4632,6 +4965,17 @@
     margin-top: 4px;
     padding-top: 6px;
     border-top: 1px solid var(--preview-border, #e5e7eb);
+  }
+
+  &__unavailable-note {
+    display: block;
+    margin-top: 4px;
+    padding-top: 6px;
+    border-top: 1px solid var(--preview-border, #e5e7eb);
+    font-size: 0.7em;
+    font-weight: 600;
+    text-align: center;
+    color: #dc2626;
   }
 
   &__stepper-btn {
@@ -5159,7 +5503,10 @@
   border: 1px solid rgba(var(--w-color-primary-rgb, 37, 99, 235), 0.2);
   border-radius: var(--preview-radius, 10px);
   font-size: 0.85rem;
-  color: var(--preview-text);
+  // Eigene, gegen den Seiten- statt den Kachel-Hintergrund abgesicherte
+  // Textfarbe (siehe applyDesign() in start.component.ts) — die Notice
+  // liegt außerhalb der Widget-Kachel direkt auf dem Seitenhintergrund.
+  color: var(--preview-notice-text, var(--preview-text));
   line-height: 1.4;
 
   &__icon { flex-shrink: 0; font-size: 1rem; }

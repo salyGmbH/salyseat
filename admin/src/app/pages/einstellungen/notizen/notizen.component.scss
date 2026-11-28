@@ -6,8 +6,7 @@
   display: flex;
   flex-direction: column;
   gap: 16px;
-  padding: 20px;
-  max-width: 1100px;
+  max-width: 1400px;
 }
 
 // ── Page-Hero Override (Add-Button) ───────────────────────────────────────────
@@ -135,14 +134,14 @@
   &--empty { pointer-events: none; }
 
   &--today {
-    color: $color-accent;
+    color: $color-accent-text;
     font-weight: 700;
   }
 
   &--selected {
-    background: rgba(var(--color-accent-rgb), 0.15) !important;
-    border-color: $color-accent !important;
-    color: $color-accent !important;
+    background: var(--accent-soft-bg) !important;
+    border-color: $color-accent-text !important;
+    color: $color-accent-text !important;
     font-weight: 700;
   }
 }
@@ -187,7 +186,10 @@
   gap: 10px;
   padding: 10px 12px;
   border-radius: 10px;
-  border-left: 3px solid $color-border;
+  // Wie .nz-card: rundum umrandet, links der kräftige Akzentstreifen.
+  border: 1px solid rgba(var(--color-border-rgb), 0.35);
+  border-left-width: 3px;
+  border-left-color: $color-border;
   background: rgba(0,0,0, 0.15);
   cursor: pointer;
   transition: background .15s, border-color .15s;
@@ -197,10 +199,25 @@
 
   &:hover { background: rgba(0,0,0, 0.25); }
 
-  &--default { border-left-color: $color-border; }
-  &--info    { border-left-color: $color-primary; }
-  &--success { border-left-color: $color-success; }
-  &--warn    { border-left-color: $color-warn; }
+  // "Standard" = offene Notiz ohne eigene Einstufung → Rot. Grau bleibt
+  // ausschließlich dem erledigten Zustand vorbehalten (.nz-item--done), sonst
+  // wären offen und erledigt bei Standard-Notizen nicht unterscheidbar.
+  &--default {
+    border-color: rgba(var(--color-danger-rgb), 0.35);
+    border-left-color: $color-danger;
+  }
+  &--info {
+    border-color: rgba(var(--color-primary-rgb), 0.35);
+    border-left-color: $color-primary;
+  }
+  &--success {
+    border-color: rgba(var(--color-success-rgb), 0.35);
+    border-left-color: $color-success;
+  }
+  &--warn {
+    border-color: rgba(var(--color-warn-rgb), 0.35);
+    border-left-color: $color-warn;
+  }
 
   &__time {
     min-width: 38px;
@@ -319,9 +336,12 @@
   }
 }
 
-// Erledigte Items: leicht ausgegraut
+// Erledigte Items: leicht ausgegraut — und die farbige Umrandung wird neutral
+// grau, damit erledigt/offen auch ohne Durchstreichung auf einen Blick trennt.
 .nz-item--done {
   opacity: 0.6;
+  border-color: rgba(var(--color-border-rgb), 0.35);
+  border-left-color: rgba(var(--color-text-rgb), 0.35);
 
   .nz-item__title { text-decoration: line-through; }
 }
@@ -464,14 +484,14 @@
   &--empty { pointer-events: none; }
 
   &--today {
-    color: $color-accent;
+    color: $color-accent-text;
     font-weight: 700;
   }
 
   &--selected {
-    background: rgba(var(--color-accent-rgb), 0.15) !important;
-    border-color: $color-accent !important;
-    color: $color-accent !important;
+    background: var(--accent-soft-bg) !important;
+    border-color: $color-accent-text !important;
+    color: $color-accent-text !important;
     font-weight: 700;
   }
 }
@@ -524,7 +544,7 @@
 
 // Tagesliste: subtiler gelber Border wenn heute angezeigt
 .nz-day-list--today {
-  border-color: rgba(var(--color-accent-rgb), 0.35);
+  border-color: var(--accent-soft-border);
 }
 
 // ── Formular ──────────────────────────────────────────────────────────────────
@@ -639,7 +659,7 @@
     }
 
     &:hover:not(.is-active) {
-      background: rgba(255,255,255, 0.04);
+      background: rgba(225,225,225, 0.04);
       color: $color-text;
     }
   }
@@ -665,7 +685,9 @@
   cursor: pointer;
   transition: all .15s;
 
-  &--default.active { border-color: $color-border; background: rgba(var(--color-text-rgb),.1); color: $color-text-on-dark; }
+  // Rot wie der Rahmen, den "Standard" der Notiz gibt — sonst wählt man einen
+  // grauen Chip und bekommt eine rot umrandete Notiz.
+  &--default.active { border-color: $color-danger; background: rgba(var(--color-danger-rgb),.15); color: $color-danger; }
   &--info.active    { border-color: $color-primary; background: rgba(var(--color-primary-rgb),.15); color: $color-primary; }
   &--success.active { border-color: $color-success; background: rgba(var(--color-success-rgb, 82,196,26),.15); color: $color-success; }
   &--warn.active    { border-color: $color-warn; background: rgba(var(--color-warn-rgb, 250,173,20),.15); color: $color-warn; }
@@ -711,28 +733,6 @@
   transition: all .15s;
 
   &:hover { border-color: $color-primary; color: $color-primary; }
-}
-
-.btn-save {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 8px 16px;
-  border-radius: 8px;
-  border: 1px solid rgba(var(--color-primary-rgb), 0.55);
-  background: rgba(var(--color-primary-rgb), 0.10);
-  color: $color-primary;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all .15s;
-  box-shadow: 0 0 10px rgba(var(--color-primary-rgb), 0.15),
-              inset 0 0 0 1px rgba(var(--color-primary-rgb), 0.08);
-
-  mat-icon { font-size: 16px; width: 16px; height: 16px; }
-
-  &:disabled { opacity: .5; cursor: not-allowed; }
-  &:not(:disabled):hover { background: rgba(var(--color-primary-rgb), 0.18); }
 }
 
 // ── Detail-View ───────────────────────────────────────────────────────────────
@@ -801,7 +801,7 @@
   text-transform: uppercase;
   letter-spacing: 0.3px;
 
-  &--default { background: rgba(var(--color-text-rgb),.08); color: $color-text-muted; }
+  &--default { background: rgba(var(--color-danger-rgb),.15); color: $color-danger; }
   &--info    { background: rgba(var(--color-primary-rgb),.15); color: $color-primary; }
   &--success { background: rgba(var(--color-success-rgb, 82,196,26),.15); color: $color-success; }
   &--warn    { background: rgba(var(--color-warn-rgb, 250,173,20),.15); color: $color-warn; }
@@ -842,7 +842,12 @@
   gap: 4px;
   padding: 10px 12px;
   border-radius: 10px;
-  border-left: 3px solid $color-border;
+  // Karte komplett umrandet: oben/unten/rechts dünn in der Akzentfarbe,
+  // links weiterhin der kräftige 3px-Streifen. Farben kommen aus den
+  // -rgb-Triplets, damit die Umrandung in allen drei Themes stimmt.
+  border: 1px solid rgba(var(--color-border-rgb), 0.35);
+  border-left-width: 3px;
+  border-left-color: $color-border;
   background: rgba(0,0,0, 0.15);
   cursor: pointer;
   transition: background .15s, border-color .15s;
@@ -851,12 +856,31 @@
   &:last-child { margin-bottom: 0; }
   &:hover { background: rgba(0,0,0, 0.25); }
 
-  &--default { border-left-color: $color-border; }
-  &--info    { border-left-color: $color-primary; }
-  &--success { border-left-color: $color-success; }
-  &--warn    { border-left-color: $color-warn; }
+  // "Standard" = offene Notiz ohne eigene Einstufung → Rot (siehe .nz-item).
+  &--default {
+    border-color: rgba(var(--color-danger-rgb), 0.35);
+    border-left-color: $color-danger;
+  }
+  &--info {
+    border-color: rgba(var(--color-primary-rgb), 0.35);
+    border-left-color: $color-primary;
+  }
+  &--success {
+    border-color: rgba(var(--color-success-rgb), 0.35);
+    border-left-color: $color-success;
+  }
+  &--warn {
+    border-color: rgba(var(--color-warn-rgb), 0.35);
+    border-left-color: $color-warn;
+  }
 
-  &--done { opacity: 0.6; }
+  // Erledigt: farbige Umrandung wird neutral grau — schlägt die Farb-Modifier,
+  // weil diese Regel später in der Datei steht (gleiche Spezifität).
+  &--done {
+    opacity: 0.6;
+    border-color: rgba(var(--color-border-rgb), 0.35);
+    border-left-color: rgba(var(--color-text-rgb), 0.35);
+  }
 
   &__top {
     display: flex;
@@ -1003,7 +1027,7 @@
     border: none;
     border-radius: 10px;
     background: #ef4444;
-    color: #fff;
+    color: #f0f0f0;
     font-size: 13px;
     font-weight: 700;
     cursor: pointer;
@@ -1023,4 +1047,22 @@
 @keyframes nz-fade-in {
   from { opacity: 0; }
   to   { opacity: 1; }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  HELLMODUS
+//
+//  Notizkarten stehen auf `rgba(0,0,0,0.15)` — im Dunkeln der gewollte
+//  abgesetzte Layer, im Hellmodus ein schmutziges Grau, das die Karte wie
+//  "erledigt" aussehen lässt. Hier deshalb weiße Fläche; die farbige Umrandung
+//  (rot = Standard/offen, blau = Info, grün = Positiv, orange = Warnung, grau =
+//  erledigt) bleibt unangetastet und trägt die Bedeutung allein.
+// ─────────────────────────────────────────────────────────────────────────────
+:host-context(body:not(.dim-theme):not(.dark-theme)) {
+  .nz-item,
+  .nz-card {
+    background: $color-surface;
+
+    &:hover { background: $color-surface-soft; }
+  }
 }

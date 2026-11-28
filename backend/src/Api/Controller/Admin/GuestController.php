@@ -14,6 +14,7 @@ use App\Module\Reservation\Domain\Entity\Reservation;
 use App\Module\Reservation\Infrastructure\Persistence\DoctrineGuestRepository;
 use App\Module\Reservation\Infrastructure\Persistence\DoctrineReservationRepository;
 use App\Module\User\Domain\Entity\User;
+use App\Shared\Phone\PhoneNumberNormalizer;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -138,7 +139,8 @@ class GuestController extends AbstractController
             $guest->setName(trim((string) $data['name']));
         }
         if (array_key_exists('phone', $data)) {
-            $guest->setPhone($data['phone'] !== '' ? (string) $data['phone'] : null);
+            $rawPhone = trim((string) ($data['phone'] ?? ''));
+            $guest->setPhone($rawPhone !== '' ? PhoneNumberNormalizer::normalize($rawPhone) : null);
         }
         if (array_key_exists('email', $data)) {
             $newEmail = trim((string) ($data['email'] ?? ''));
@@ -165,6 +167,9 @@ class GuestController extends AbstractController
             } else {
                 $guest->unblock();
             }
+        }
+        if (isset($data['marketing_opt_out'])) {
+            $guest->setMarketingOptOut((bool) $data['marketing_opt_out']);
         }
         if (array_key_exists('gasttypen', $data) && is_array($data['gasttypen'])) {
             $guest->setGasttypen(array_filter($data['gasttypen'], 'is_string'));
@@ -479,6 +484,7 @@ class GuestController extends AbstractController
             'internal_notes'      => $g->getInternalNotes(),
             'blocked'             => $g->isBlocked(),
             'blocked_reason'      => $g->getBlockedReason(),
+            'marketing_opt_out'   => $g->isMarketingOptOut(),
             'gasttypen'           => $g->getGasttypen(),
             'hinweise'            => $g->getHinweise(),
             'allergene'           => $g->getAllergene(),

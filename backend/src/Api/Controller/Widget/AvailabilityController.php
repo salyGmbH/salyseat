@@ -42,6 +42,10 @@ class AvailabilityController extends AbstractController
         $venueId = $request->query->getString('venue_id');
         $dateStr = $request->query->getString('date');
         $timeStr = $request->query->getString('time'); // optional, HH:MM
+        // Optional, wird vom Admin-Bereich beim Bearbeiten einer bestehenden
+        // Reservierung mitgeschickt, damit deren eigene Kinderstühle-Buchung
+        // sich nicht selbst blockiert.
+        $excludeReservationId = $request->query->getString('exclude_reservation_id') ?: null;
 
         if ($venueId === '' || $dateStr === '') {
             return $this->json(['error' => 'venue_id und date sind erforderlich.'], Response::HTTP_BAD_REQUEST);
@@ -58,6 +62,6 @@ class AvailabilityController extends AbstractController
             return $this->json(['error' => 'Ungültiges Datum.'], Response::HTTP_BAD_REQUEST);
         }
 
-        return $this->json($this->availabilityService->getAvailability($venue, $dateStr, $timeStr));
+        return $this->json($this->availabilityService->getAvailability($venue, $dateStr, $timeStr, $excludeReservationId));
     }
 }

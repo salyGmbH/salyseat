@@ -511,6 +511,34 @@
   max-width: 340px;
 }
 
+.gc-postal-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  text-align: left;
+  max-width: 340px;
+  background: var(--w-color-surface-soft, #f8f9fa);
+  border-radius: var(--w-radius-sm, 10px);
+  border: 1px solid var(--w-color-border, rgba(17,17,17,0.1));
+  padding: 14px 16px;
+
+  svg { flex-shrink: 0; margin-top: 2px; color: var(--w-color-primary, #2979ff); }
+
+  strong {
+    display: block;
+    font-size: 13px;
+    color: var(--w-color-text);
+    margin-bottom: 4px;
+  }
+
+  p {
+    margin: 0;
+    font-size: 12.5px;
+    line-height: 1.5;
+    color: var(--w-color-text-muted);
+  }
+}
+
 // ── Design-Auswahl (Schritt 1) ────────────────────────────────────────────────
 .gc-design-grid {
   display: grid;

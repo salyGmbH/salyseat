@@ -24,6 +24,8 @@
         .footer-text { color: {{ design.mutedColor }}; font-size: 14px; line-height: 1.6; margin: 0 0 16px 0; white-space: pre-line; }
         .signature { color: {{ design.textColor }}; font-size: 14px; line-height: 1.6; white-space: pre-line; }
         .action-btn { display: inline-block; margin-top: 24px; padding: 12px 28px; background: {{ design.primaryColor }}; color: #ffffff; border-radius: {{ max(design.borderRadius - 4, 6) }}px; text-decoration: none; font-size: 14px; font-weight: 600; }
+        .calendar-label { color: {{ design.mutedColor }}; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.4px; margin: 20px 0 8px 0; }
+        .calendar-btn { display: inline-block; margin: 0 8px 8px 0; padding: 8px 16px; border: 1px solid {{ design.primaryColor }}55; border-radius: {{ max(design.borderRadius - 4, 6) }}px; color: {{ design.primaryColor }}; text-decoration: none; font-size: 13px; font-weight: 600; }
         .social-row { text-align: center; margin-top: 20px; }
         .social-badge { display: inline-block; background: {{ design.primaryColor }}; color: #fff; border-radius: 50%; width: 32px; height: 32px; line-height: 32px; text-align: center; font-size: 11px; font-weight: 700; margin: 0 4px; text-decoration: none; }
         .auto-footer { text-align: center; color: {{ design.mutedColor }}; font-size: 11px; margin-top: 20px; padding: 0 16px; }
@@ -86,6 +88,18 @@
         </div>
         {% endif %}
 
+        {# ── Zum Kalender hinzufügen ── #}
+        {% if calendar_links is defined and calendar_links %}
+        <div class="calendar-label">📅 Zum Kalender hinzufügen</div>
+        <div>
+            <a href="{{ calendar_links.google_url }}" class="calendar-btn">Google Kalender</a>
+            <a href="{{ calendar_links.outlook_url }}" class="calendar-btn">Outlook</a>
+            {% if calendar_links.apple_url is defined and calendar_links.apple_url %}
+            <a href="{{ calendar_links.apple_url }}" class="calendar-btn">Apple Kalender</a>
+            {% endif %}
+        </div>
+        {% endif %}
+
         {# ── Action-Button ── #}
         {% if action_url is defined and action_url %}
         <p><a href="{{ action_url }}" class="action-btn">{{ action_label ?? 'Mehr erfahren' }}</a></p>
@@ -144,6 +158,9 @@
 
     <div class="auto-footer">
         Diese E-Mail wurde automatisch generiert. Bitte antworten Sie nicht auf diese Mail.
+        {% if unsubscribe_url is defined and unsubscribe_url %}
+        <br>Möchten Sie solche Mails nicht mehr erhalten? <a href="{{ unsubscribe_url }}" style="color:{{ design.mutedColor }};">Hier abmelden</a>.
+        {% endif %}
     </div>
 
 </div>

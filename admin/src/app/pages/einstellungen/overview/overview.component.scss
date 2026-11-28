@@ -7,8 +7,22 @@
   grid-auto-flow: column;
   gap: 16px;
 
-  @media (max-width: 1024px) {
+  // Tablet Hochformat (und schmale Fenster) → 2 Spalten.
+  // "grid-template-columns: repeat(2, 1fr)" allein reichte hier nicht: das
+  // Template setzt inline [style.grid-template-rows]="repeat(rows(), auto)",
+  // und rows() rechnet fest mit 3 Spalten. Zusammen mit grid-auto-flow: column
+  // legt der Browser so lange implizite Spalten an, bis alle Items passen — die
+  // 2-Spalten-Regel wurde dadurch faktisch ignoriert und die 3. Spalte lief aus
+  // dem Viewport. Also zusätzlich auf row-Flow zurück und die Inline-Rows
+  // neutralisieren (gleiches Muster wie im 480px-Block darunter).
+  // Die 1024px-Zeile braucht orientation: portrait, weil das iPad Pro 12.9"
+  // hochkant genau 1024px breit ist — das iPad quer aber auch, und dort sollen
+  // die 3 Spalten bleiben.
+  @media (max-width: 1023px),
+         (max-width: 1024px) and (orientation: portrait) {
     grid-template-columns: repeat(2, 1fr);
+    grid-auto-flow: row;
+    grid-template-rows: none !important;
   }
 
   @media (max-width: 480px) {
@@ -41,7 +55,7 @@
   // Hover wie Dashboard
   &:hover {
     background-color: $color-surface-soft;
-    border-color: rgba(var(--color-accent-rgb), 0.3);
+    border-color: var(--accent-soft-border);
     transform: translateY(-1px);
   }
 
@@ -54,7 +68,7 @@
   // Fokus (Accessibility + Tastatur)
   &:focus-visible {
     outline: none;
-    border-color: $color-accent;
+    border-color: $color-accent-text;
     box-shadow: 0 0 0 2px rgba(var(--color-accent-rgb), 0.3);
   }
 
@@ -85,8 +99,8 @@
 }
 
 .item.active {
-  border-color: $color-accent;
-  background-color: rgba(var(--color-accent-rgb), 0.08);
+  border-color: $color-accent-text;
+  background-color: var(--accent-soft-bg);
 }
 
 .item--locked {
@@ -107,8 +121,8 @@
   font-weight: 700;
   padding: 2px 8px;
   border-radius: 20px;
-  background: rgba(var(--color-accent-rgb), 0.12);
-  color: var(--color-accent);
+  background: var(--accent-soft-bg);
+  color: $color-accent-text;
   letter-spacing: 0.3px;
   white-space: nowrap;
   flex-shrink: 0;

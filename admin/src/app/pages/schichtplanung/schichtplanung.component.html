@@ -4,9 +4,17 @@
   <div class="sp__header">
     <div class="sp__header-left">
       <h1 class="sp__title"><mat-icon>calendar_month</mat-icon> {{ 'shift.title' | translate }}</h1>
-      <div class="sp__week-label">{{ weekLabel() }}</div>
+      <div class="sp__week-label">{{ viewMode() === 'week' ? weekLabel() : selectedDayLabel() }}</div>
     </div>
     <div class="sp__header-actions">
+      <div class="sp__view-switch">
+        <button type="button" class="sp__view-btn" [class.active]="viewMode() === 'week'" (click)="setViewMode('week')">
+          <mat-icon>view_week</mat-icon> {{ 'shift.view_week' | translate }}
+        </button>
+        <button type="button" class="sp__view-btn" [class.active]="viewMode() === 'day'" (click)="setViewMode('day')">
+          <mat-icon>view_day</mat-icon> {{ 'shift.view_day' | translate }}
+        </button>
+      </div>
       <button class="sp__btn sp__btn--ghost" (click)="copyLastWeek()">
         <mat-icon>content_copy</mat-icon> {{ 'shift.copy_last_week' | translate }}
       </button>
@@ -19,13 +27,23 @@
       <button class="sp__btn sp__btn--ghost" (click)="sidebarOpen.set(!sidebarOpen())">
         <mat-icon>{{ sidebarOpen() ? 'menu_open' : 'menu' }}</mat-icon>
       </button>
-      <div class="sp__week-nav">
-        <button class="sp__nav-btn" (click)="prevWeek()"><mat-icon>chevron_left</mat-icon></button>
-        <button class="sp__nav-btn sp__nav-btn--today"
-                [class.sp__nav-btn--today-active]="toIso(weekStart()) === todayWeekStartIso"
-                (click)="goToday()">{{ kwLabel() }}</button>
-        <button class="sp__nav-btn" (click)="nextWeek()"><mat-icon>chevron_right</mat-icon></button>
-      </div>
+      @if (viewMode() === 'week') {
+        <div class="sp__week-nav">
+          <button class="sp__nav-btn" (click)="prevWeek()"><mat-icon>chevron_left</mat-icon></button>
+          <button class="sp__nav-btn sp__nav-btn--today"
+                  [class.sp__nav-btn--today-active]="toIso(weekStart()) === todayWeekStartIso"
+                  (click)="goToday()">{{ kwLabel() }}</button>
+          <button class="sp__nav-btn" (click)="nextWeek()"><mat-icon>chevron_right</mat-icon></button>
+        </div>
+      } @else {
+        <div class="sp__week-nav">
+          <button class="sp__nav-btn" (click)="prevSelectedDay()"><mat-icon>chevron_left</mat-icon></button>
+          <button class="sp__nav-btn sp__nav-btn--today"
+                  [class.sp__nav-btn--today-active]="selectedDayIso() === todayIso"
+                  (click)="goTodaySelectedDay()">{{ 'shift.today' | translate }}</button>
+          <button class="sp__nav-btn" (click)="nextSelectedDay()"><mat-icon>chevron_right</mat-icon></button>
+        </div>
+      }
     </div>
   </div>
 
@@ -341,6 +359,18 @@
             </div>
           </div>
 
+          <!-- ── Personalbedarfs-Richtwert (Stoßzeiten-Warnung) ──────── -->
+          <div class="sp__settings-section">
+            <div class="sp__section-head">{{ 'shift.guests_per_staff' | translate }}</div>
+            <div class="sp__setting-row">
+              <label>{{ 'shift.guests_per_staff_label' | translate }}</label>
+              <input type="number" class="sp__input sp__input--sm"
+                     [ngModel]="settings().guestsPerStaffPerHour"
+                     (ngModelChange)="setGuestsPerStaffPerHour($event)" min="1" max="50">
+            </div>
+            <p class="sp__wage-hint">{{ 'shift.guests_per_staff_hint' | translate }}</p>
+          </div>
+
         </div>
       }
 
@@ -365,11 +395,34 @@
     }
   </div>
 
+  <!-- ══════ Mitarbeiter-Tag-Filter ══════ -->
+  @if (mitarbeiterTags().length > 0) {
+    <div class="sp__tag-filter">
+      <mat-icon class="sp__tag-filter-icon">filter_alt</mat-icon>
+      @for (tag of mitarbeiterTags(); track tag.key) {
+        <button type="button"
+                class="sp__tag-chip"
+                [class.active]="tagFilter().includes(tag.key)"
+                [style.--tag-color]="tag.color"
+                (click)="toggleTagFilter(tag.key)">
+          {{ tag.label }}
+        </button>
+      }
+      @if (tagFilter().length > 0) {
+        <button type="button" class="sp__tag-filter-clear" (click)="clearTagFilter()">
+          <mat-icon>close</mat-icon> {{ 'shift.filter_clear' | translate }}
+        </button>
+      }
+    </div>
+  }
+
   <!-- ══════ Body: Grid + Sidebar ══════ -->
   <div class="sp__body">
 
     <!-- ── Grid-Bereich ── -->
     <div class="sp__main">
+      @if (viewMode() === 'week') {
+      <!-- ═══ Wochenansicht (Standard, unverändert) ═══ -->
       @if (loading()) {
         <div class="sp__loading">
           <mat-icon class="sp__loading-spin">sync</mat-icon> {{ 'shift.loading' | translate }}
@@ -384,11 +437,12 @@
               @let iso = toIso(day);
               @let resCount = reservationsForDay(iso);
               @let understaffed = isUnderstaffed(day, i);
+              @let demandDeficit = peakDeficitForDay(iso);
               <div class="sp__col-head"
                    [class.sp__col-head--today]="isToday(day)"
                    [class.sp__col-head--past]="isPast(day)"
                    [class.sp__col-head--weekend]="i >= 5"
-                   [class.sp__col-head--warn]="understaffed">
+                   [class.sp__col-head--warn]="understaffed || demandDeficit > 0">
                 <span class="sp__col-head-wd">{{ weekdayLabels[i] }}</span>
                 <span class="sp__col-head-date">{{ day.getDate() }}.</span>
                 <div class="sp__col-head-badges">
@@ -397,11 +451,19 @@
                       <mat-icon>table_restaurant</mat-icon>{{ resCount }}
                     </span>
                   }
+                  @if (demandDeficit > 0) {
+                    <button type="button" class="sp__badge sp__badge--demand" (click)="openDemandDetail(iso)"
+                            [title]="'shift.demand_warn_hint' | translate">
+                      <mat-icon>schedule</mat-icon>{{ 'shift.demand_warn_short' | translate:{ n: demandDeficit } }}
+                    </button>
+                  }
                   @if (understaffed) {
-                    <span class="sp__badge sp__badge--warn">
-                      <mat-icon>warning</mat-icon>{{ staffCountForDay(iso) }}/{{ getMinStaff(i) }}
+                    @let minDeficit = minStaffDeficit(day, i);
+                    <span class="sp__badge sp__badge--warn"
+                          [title]="'shift.min_staff_warn_hint' | translate:{ actual: staffCountForDay(iso), min: getMinStaff(i) }">
+                      <mat-icon>warning</mat-icon>{{ (minDeficit === 1 ? 'shift.min_staff_warn_one' : 'shift.min_staff_warn_other') | translate:{ n: minDeficit } }}
                     </span>
-                  } @else if (hoursForDay(iso) > 0) {
+                  } @else if (demandDeficit === 0 && hoursForDay(iso) > 0) {
                     <span class="sp__badge sp__badge--ok">{{ formatHours(hoursForDay(iso)) }}</span>
                   }
                 </div>
@@ -409,12 +471,21 @@
             }
 
             <!-- ── Mitarbeiter-Zeilen ── -->
-            @for (emp of activeEmployees(); track emp.id) {
+            @for (emp of visibleEmployees(); track emp.id) {
               <div class="sp__emp">
                 <div class="sp__emp-avatar">{{ initials(emp.name) }}</div>
                 <div class="sp__emp-info">
                   <span class="sp__emp-name">{{ emp.name }}</span>
                   <span class="sp__emp-role">{{ roleLabel(emp.role) }}</span>
+                  @if (emp.tags.length) {
+                    <div class="sp__emp-tags">
+                      @for (key of emp.tags; track key) {
+                        <span class="sp__emp-tag" [style.background]="tagColor(key) + '22'" [style.color]="tagColor(key)">
+                          {{ tagLabel(key) }}
+                        </span>
+                      }
+                    </div>
+                  }
                 </div>
               </div>
 
@@ -457,6 +528,82 @@
 
           </div>
         </div>
+      }
+      } @else {
+      <!-- ═══ Tagesansicht (Kalender-Zeitachse) — Navigation sitzt im Header ═══ -->
+      @if (loading()) {
+        <div class="sp__loading">
+          <mat-icon class="sp__loading-spin">sync</mat-icon> {{ 'shift.loading' | translate }}
+        </div>
+      } @else {
+        @if (!hasAnyShiftOnSelectedDay()) {
+          <div class="sp__day-hint">
+            <mat-icon class="icon-info">info</mat-icon> {{ 'shift.no_shifts_today' | translate }}
+          </div>
+        }
+        <div class="sp__day-wrap">
+          <div class="sp__day-grid" [style.--hour-w]="DAY_HOUR_WIDTH + 'px'">
+
+            <!-- Zeitachse oben, waagerecht -->
+            <div class="sp__day-head">
+              <div class="sp__day-head-spacer"></div>
+              @for (h of dayHours; track h) {
+                <div class="sp__day-head-hour">{{ h }}:00</div>
+              }
+            </div>
+
+            <!-- Mitarbeiter-Zeilen -->
+            @for (emp of visibleEmployees(); track emp.id) {
+              <div class="sp__day-row">
+                <div class="sp__day-row-head">
+                  <div class="sp__emp-avatar">{{ initials(emp.name) }}</div>
+                  <div class="sp__emp-info">
+                    <span class="sp__emp-name">{{ emp.name }}</span>
+                    <span class="sp__emp-role">{{ roleLabel(emp.role) }}</span>
+                    @if (emp.tags.length) {
+                      <div class="sp__emp-tags">
+                        @for (key of emp.tags; track key) {
+                          <span class="sp__emp-tag" [style.background]="tagColor(key) + '22'" [style.color]="tagColor(key)">
+                            {{ tagLabel(key) }}
+                          </span>
+                        }
+                      </div>
+                    }
+                  </div>
+                </div>
+
+                <div class="sp__day-row-body" (click)="openCell(emp.id, selectedDay())">
+                  @let shift = getShift(emp.id, selectedDayIso());
+                  @if (shift) {
+                    @let def = shiftMap()[shift.type];
+                    @let layout = dayShiftLayout(shift);
+                    <div class="sp__day-shift sp__shift"
+                         [class.sp__day-shift--absence]="isAbsence(shift.type)"
+                         [style.--shift-color]="def.color"
+                         [style.left.px]="layout.left"
+                         [style.width.px]="layout.width"
+                         (click)="$event.stopPropagation(); openCell(emp.id, selectedDay())">
+                      <mat-icon class="sp__shift-icon">{{ def.icon }}</mat-icon>
+                      <div class="sp__shift-body">
+                        <span class="sp__shift-label">{{ def.label | translate }}</span>
+                        @if (shift.startTime && shift.endTime) {
+                          <span class="sp__shift-time">{{ shift.startTime }}–{{ shift.endTime }}</span>
+                        }
+                        @if (shift.note) { <span class="sp__shift-note">{{ shift.note }}</span> }
+                      </div>
+                    </div>
+                  }
+                </div>
+              </div>
+            }
+
+            @if (visibleEmployees().length === 0) {
+              <div class="sp__day-empty">{{ 'shift.no_employees' | translate }}</div>
+            }
+
+          </div>
+        </div>
+      }
       }
     </div>
 
@@ -629,6 +776,51 @@
         </button>
       </div>
     }
+
+  </div>
+}
+
+<!-- ══════ Personalbedarfs-Detail (stundengenaue Stoßzeiten-Warnung) ══════ -->
+@if (demandDetailFor()) {
+  <div class="sp-popup-overlay" (click)="closeDemandDetail()"></div>
+  <div class="sp-popup sp-popup--wide">
+
+    <div class="sp-popup__head">
+      <div class="sp-popup__who">
+        <div class="sp-popup__avatar"><mat-icon>schedule</mat-icon></div>
+        <div>
+          <div class="sp-popup__name">{{ 'shift.demand_detail_title' | translate }}</div>
+          <div class="sp-popup__date">{{ demandDetailDateLabel() }}</div>
+        </div>
+      </div>
+      <button class="sp-popup__close" (click)="closeDemandDetail()"><mat-icon>close</mat-icon></button>
+    </div>
+
+    <p class="sp__wage-hint">{{ 'shift.demand_detail_hint' | translate:{ ratio: settings().guestsPerStaffPerHour } }}</p>
+
+    <div class="sp-demand-table">
+      <div class="sp-demand-table__head">
+        <span>{{ 'shift.demand_col_hour' | translate }}</span>
+        <span>{{ 'shift.demand_col_guests' | translate }}</span>
+        <span>{{ 'shift.demand_col_recommended' | translate }}</span>
+        <span>{{ 'shift.demand_col_actual' | translate }}</span>
+      </div>
+      @for (row of demandDetailRows(); track row.hour) {
+        <div class="sp-demand-table__row" [class.sp-demand-table__row--deficit]="row.deficit > 0">
+          <span>{{ row.hour }}:00</span>
+          <span>{{ row.guests }}</span>
+          <span>{{ row.recommended }}</span>
+          <span>
+            {{ row.actual }}
+            @if (row.deficit > 0) {
+              <mat-icon [title]="'shift.demand_col_deficit_hint' | translate:{ n: row.deficit }">warning</mat-icon>
+            }
+          </span>
+        </div>
+      } @empty {
+        <div class="sp-demand-table__empty">{{ 'shift.demand_detail_empty' | translate }}</div>
+      }
+    </div>
 
   </div>
 }

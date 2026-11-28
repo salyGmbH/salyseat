@@ -10,7 +10,7 @@
         {{ 'widget_einstellungen.interval' | translate }}
       </h2>
       <button class="info-button" [class.active]="info1()" (click)="info1.set(!info1())">
-        <mat-icon>info</mat-icon>
+        <mat-icon class="icon-info">info</mat-icon>
       </button>
     </div>
     <div class="info-box" [class.open]="info1()">
@@ -50,7 +50,7 @@
         {{ 'widget_einstellungen.speisekarte' | translate }}
       </h2>
       <button class="info-button" [class.active]="info2()" (click)="info2.set(!info2())">
-        <mat-icon>info</mat-icon>
+        <mat-icon class="icon-info">info</mat-icon>
       </button>
     </div>
     <div class="info-box" [class.open]="info2()">
@@ -136,7 +136,7 @@
         {{ 'widget_einstellungen.package' | translate }}
       </h2>
       <button class="info-button" [class.active]="info3()" (click)="info3.set(!info3())">
-        <mat-icon>info</mat-icon>
+        <mat-icon class="icon-info">info</mat-icon>
       </button>
     </div>
     <div class="info-box" [class.open]="info3()">
@@ -172,7 +172,7 @@
         {{ 'widget_einstellungen.pending' | translate }}
       </h2>
       <button class="info-button" [class.active]="info4()" (click)="info4.set(!info4())">
-        <mat-icon>info</mat-icon>
+        <mat-icon class="icon-info">info</mat-icon>
       </button>
     </div>
     <div class="info-box" [class.open]="info4()">
@@ -311,7 +311,7 @@
         {{ 'widget_einstellungen.venue_order_title' | translate }}
       </h2>
       <button class="info-button" [class.active]="info0()" (click)="info0.set(!info0())">
-        <mat-icon>info</mat-icon>
+        <mat-icon class="icon-info">info</mat-icon>
       </button>
     </div>
     <div class="info-box" [class.open]="info0()">
@@ -352,7 +352,7 @@
       </div>
     } @else {
       <div class="info-hint" style="margin-top: 12px">
-        <mat-icon>info</mat-icon>
+        <mat-icon class="icon-info">info</mat-icon>
         {{ 'widget_einstellungen.venue_order_no_venues' | translate }}
       </div>
     }
@@ -380,7 +380,7 @@
         {{ 'widget_einstellungen.rooms' | translate }}
       </h2>
       <button class="info-button" [class.active]="info5()" (click)="info5.set(!info5())">
-        <mat-icon>info</mat-icon>
+        <mat-icon class="icon-info">info</mat-icon>
       </button>
     </div>
     <div class="info-box" [class.open]="info5()">
@@ -447,7 +447,7 @@
       </div>
     } @else {
       <div class="info-hint" style="margin-top: 12px">
-        <mat-icon>info</mat-icon>
+        <mat-icon class="icon-info">info</mat-icon>
         {{ 'widget_einstellungen.rooms_none' | translate }}
       </div>
     }
@@ -471,7 +471,7 @@
         {{ 'widget_einstellungen.table_select' | translate }}
       </h2>
       <button class="info-button" [class.active]="info12()" (click)="info12.set(!info12())">
-        <mat-icon>info</mat-icon>
+        <mat-icon class="icon-info">info</mat-icon>
       </button>
     </div>
     <div class="info-box" [class.open]="info12()">
@@ -558,7 +558,7 @@
 
           <!-- ── Info-Hinweis ───────────────────────────────────────── -->
           <div class="plan-info-hint">
-            <mat-icon>info_outline</mat-icon>
+            <mat-icon class="icon-info">info_outline</mat-icon>
             <div>
               <strong>{{ 'widget_einstellungen.plan_all_devices' | translate }}</strong>
               <p>{{ 'widget_einstellungen.plan_all_devices_text' | translate }}</p>
@@ -567,7 +567,7 @@
 
           @if (venues().length === 0) {
             <div class="plan-info-hint">
-              <mat-icon>info</mat-icon>
+              <mat-icon class="icon-info">info</mat-icon>
               <div>
                 <strong>{{ 'widget_einstellungen.no_rooms_plan' | translate }}</strong>
                 <p>{{ 'widget_einstellungen.no_rooms_plan_hint' | translate }}</p>
@@ -663,7 +663,7 @@
 
                   @if (pr.tables.length === 0) {
                     <div class="plan-preview__empty">
-                      <mat-icon>info</mat-icon>
+                      <mat-icon class="icon-info">info</mat-icon>
                       <span>{{ 'widget_einstellungen.no_tables' | translate }}</span>
                     </div>
                   }
@@ -678,7 +678,7 @@
                 </div>
 
                 <p class="plan-source-hint">
-                  <mat-icon>info</mat-icon>
+                  <mat-icon class="icon-info">info</mat-icon>
                   {{ 'widget_einstellungen.plan_source_hint' | translate }}
                 </p>
               } @else {
@@ -708,7 +708,7 @@
         {{ 'widget_einstellungen.notice_text' | translate }}
       </h2>
       <button class="info-button" [class.active]="info6()" (click)="info6.set(!info6())">
-        <mat-icon>info</mat-icon>
+        <mat-icon class="icon-info">info</mat-icon>
       </button>
     </div>
     <div class="info-box" [class.open]="info6()">
@@ -789,7 +789,7 @@
         {{ 'widget_einstellungen.required_fields' | translate }}
       </h2>
       <button class="info-button" [class.active]="info7()" (click)="info7.set(!info7())">
-        <mat-icon>info</mat-icon>
+        <mat-icon class="icon-info">info</mat-icon>
       </button>
     </div>
     <div class="info-box" [class.open]="info7()">
@@ -816,7 +816,7 @@
 
     @if (settings.pflichtfelder.length > 0) {
       <div class="info-hint">
-        <mat-icon>info</mat-icon>
+        <mat-icon class="icon-info">info</mat-icon>
         {{ settings.pflichtfelder.length }} {{ settings.pflichtfelder.length !== 1 ? ('widget_einstellungen.required_active_pl' | translate) : ('widget_einstellungen.required_active' | translate) }}
       </div>
     }
@@ -839,7 +839,7 @@
         {{ 'widget_einstellungen.max_persons' | translate }}
       </h2>
       <button class="info-button" [class.active]="info8()" (click)="info8.set(!info8())">
-        <mat-icon>info</mat-icon>
+        <mat-icon class="icon-info">info</mat-icon>
       </button>
     </div>
     <div class="info-box" [class.open]="info8()">
@@ -929,7 +929,7 @@
         {{ 'widget_einstellungen.high_chairs' | translate }}
       </h2>
       <button class="info-button" [class.active]="info9()" (click)="info9.set(!info9())">
-        <mat-icon>info</mat-icon>
+        <mat-icon class="icon-info">info</mat-icon>
       </button>
     </div>
     <div class="info-box" [class.open]="info9()">
@@ -1016,7 +1016,7 @@
         {{ 'widget_einstellungen.advance' | translate }}
       </h2>
       <button class="info-button" [class.active]="info10()" (click)="info10.set(!info10())">
-        <mat-icon>info</mat-icon>
+        <mat-icon class="icon-info">info</mat-icon>
       </button>
     </div>
     <div class="info-box" [class.open]="info10()">
@@ -1055,7 +1055,7 @@
         {{ 'widget_einstellungen.min_lead' | translate }}
       </h2>
       <button class="info-button" [class.active]="info11()" (click)="info11.set(!info11())">
-        <mat-icon>info</mat-icon>
+        <mat-icon class="icon-info">info</mat-icon>
       </button>
     </div>
     <div class="info-box" [class.open]="info11()">
@@ -1089,7 +1089,7 @@
         {{ 'widget_einstellungen.online_changes' | translate }}
       </h2>
       <button class="info-button" [class.active]="info13()" (click)="info13.set(!info13())">
-        <mat-icon>info</mat-icon>
+        <mat-icon class="icon-info">info</mat-icon>
       </button>
     </div>
     <div class="info-box" [class.open]="info13()">
@@ -1136,7 +1136,7 @@
         {{ 'widget_einstellungen.online_cancel' | translate }}
       </h2>
       <button class="info-button" [class.active]="info14()" (click)="info14.set(!info14())">
-        <mat-icon>info</mat-icon>
+        <mat-icon class="icon-info">info</mat-icon>
       </button>
     </div>
     <div class="info-box" [class.open]="info14()">
@@ -1183,7 +1183,7 @@
         {{ 'widget_einstellungen.waitlist' | translate }}
       </h2>
       <button class="info-button" [class.active]="info15()" (click)="info15.set(!info15())">
-        <mat-icon>info</mat-icon>
+        <mat-icon class="icon-info">info</mat-icon>
       </button>
     </div>
     <div class="info-box" [class.open]="info15()">
@@ -1268,7 +1268,7 @@
         {{ 'widget_einstellungen.allergene_title' | translate }}
       </h2>
       <button class="info-button" [class.active]="info16()" (click)="info16.set(!info16())">
-        <mat-icon>info</mat-icon>
+        <mat-icon class="icon-info">info</mat-icon>
       </button>
     </div>
     <div class="info-box" [class.open]="info16()">

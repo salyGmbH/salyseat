@@ -4,8 +4,11 @@
 :host {
   --role-admin:       #ef4444;
   --role-admin-rgb:   239, 68, 68;
-  --role-manager:     #2979ff;
-  --role-manager-rgb: 41, 121, 255;
+  // Manager-Blau ist das Brand-Blau und folgt deshalb dem Theme: im Hellmodus
+  // das satte #004ac6, in Dim/Dark das helle #2979ff. Fest verdrahtet blieb es
+  // sonst als einziger Wert auf dem alten Hellblau stehen.
+  --role-manager:     var(--color-primary);
+  --role-manager-rgb: var(--color-primary-rgb);
   --role-staff:       #14b8a6;
   --role-staff-rgb:   20, 184, 166;
 }
@@ -74,7 +77,7 @@
   border-radius: 50%;
   border: none;
   background: transparent;
-  color: $color-accent;
+  color: $color-accent-text;
   cursor: pointer;
 
   display: flex;
@@ -85,18 +88,18 @@
   mat-icon { font-size: 20px; width: 20px; height: 20px; }
 
   &:hover {
-    background: rgba(var(--color-accent-rgb), 0.1);
+    background: var(--accent-soft-bg-hover);
     transform: scale(1.05);
   }
 
   &.active {
-    background: rgba(var(--color-accent-rgb), 0.15);
+    background: var(--accent-soft-bg);
   }
 
   &.active {
-    border-color: $color-accent;
-    color: $color-accent;
-    background: rgba(var(--color-accent-rgb), 0.12);
+    border-color: $color-accent-text;
+    color: $color-accent-text;
+    background: var(--accent-soft-bg);
   }
 
   &.danger {
@@ -189,7 +192,7 @@
   white-space: nowrap;
   transition: 0.18s;
 
-  &:hover { background: color-mix(in srgb, $color-accent 92%, white); }
+  &:hover { background: color-mix(in srgb, $color-accent 92%, #e1e1e1); }
 }
 
 /* ===================== MITARBEITER-ID-ABFRAGE SCHALTER ===================== */
@@ -244,13 +247,13 @@
     width: 18px;
     height: 18px;
     border-radius: 50%;
-    background: #fff;
+    background: #e1e1e1;
     box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
     transition: transform 0.2s;
   }
 
   input:checked ~ .toggle__track {
-    background: rgba(var(--color-accent-rgb), 0.35);
+    background: var(--accent-soft-bg);
   }
 
   input:checked ~ .toggle__track .toggle__thumb {
@@ -354,7 +357,7 @@
   gap: 8px;
 
   padding: 10px 14px;
-  background: rgba(var(--color-accent-rgb), 0.06);
+  background: var(--accent-soft-bg);
   border-bottom: 1px solid $color-border;
 
   font-size: 12px;
@@ -370,8 +373,8 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    background: rgba(var(--color-accent-rgb), 0.15);
-    color: $color-accent;
+    background: var(--accent-soft-bg);
+    color: $color-accent-text;
 
     mat-icon { font-size: 15px; width: 15px; height: 15px; }
   }
@@ -506,35 +509,4 @@
   display: flex;
   justify-content: flex-end;
   margin-top: 18px;
-}
-
-.save-button {
-  display: inline-flex;
-  align-items: center;
-  padding: 8px 22px;
-  border-radius: 10px;
-  border: 1px solid rgba(var(--color-primary-rgb), 0.55);
-  background: rgba(var(--color-primary-rgb), 0.10);
-  color: var(--color-primary);
-  font-weight: 600;
-  font-size: 13px;
-  cursor: pointer;
-  box-shadow: 0 0 10px rgba(var(--color-primary-rgb), 0.18),
-              inset 0 0 0 1px rgba(var(--color-primary-rgb), 0.08);
-  transition: all 0.2s ease;
-
-  &:hover {
-    border-color: var(--color-primary);
-    background: rgba(var(--color-primary-rgb), 0.16);
-    box-shadow: 0 0 16px rgba(var(--color-primary-rgb), 0.30),
-                inset 0 0 0 1px rgba(var(--color-primary-rgb), 0.12);
-  }
-
-  &.saved {
-    border-color: rgba(var(--color-success-rgb), 0.55);
-    background: rgba(var(--color-success-rgb), 0.10);
-    color: var(--color-success);
-    box-shadow: 0 0 10px rgba(var(--color-success-rgb), 0.18),
-                inset 0 0 0 1px rgba(var(--color-success-rgb), 0.08);
-  }
 }

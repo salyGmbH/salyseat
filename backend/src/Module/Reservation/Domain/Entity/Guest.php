@@ -61,6 +61,17 @@ class Guest
     #[ORM\Column(length: 255, nullable: true)]
     private ?string $blockedReason = null;
 
+    /**
+     * Hat der Gast automatischen Marketing-Mails (z.B. Rückgewinnungs-Mail)
+     * widersprochen? Rechtliche Grundlage für diese Mails ist die
+     * Bestandskundenausnahme (§7 Abs. 3 UWG) — die verlangt ausdrücklich,
+     * dass der Empfänger jederzeit kostenfrei widersprechen kann. Kann sowohl
+     * vom Gast selbst (Abmelde-Link in der Mail) als auch vom Tenant manuell
+     * (Kundenverwaltung) gesetzt werden.
+     */
+    #[ORM\Column(options: ['default' => false])]
+    private bool $marketingOptOut = false;
+
     /** Gesamtanzahl der Reservierungen dieses Gastes (denormalisiert für Performance) */
     #[ORM\Column(options: ['default' => 0])]
     private int $totalReservations = 0;
@@ -88,6 +99,10 @@ class Guest
     /** Datum des letzten abgeschlossenen oder No-Show-Besuchs (denormalisiert) */
     #[ORM\Column(type: 'date_immutable', nullable: true)]
     private ?\DateTimeImmutable $lastVisitAt = null;
+
+    /** Wann zuletzt eine automatische Rückgewinnungs-Mail versendet wurde — verhindert Mehrfachversand (Cooldown). */
+    #[ORM\Column(type: 'datetime_immutable', nullable: true)]
+    private ?\DateTimeImmutable $lastWinBackEmailSentAt = null;
 
     /** Allergien & Unverträglichkeiten (freitext) */
     #[ORM\Column(type: 'text', nullable: true)]
@@ -167,6 +182,14 @@ class Guest
     public function getBlockedReason(): ?string
     {
         return $this->blockedReason;
+    }
+    public function isMarketingOptOut(): bool
+    {
+        return $this->marketingOptOut;
+    }
+    public function setMarketingOptOut(bool $optOut): void
+    {
+        $this->marketingOptOut = $optOut;
     }
     public function getTotalReservations(): int
     {
@@ -341,6 +364,16 @@ class Guest
         if ($this->lastVisitAt === null || $date > $this->lastVisitAt) {
             $this->lastVisitAt = $date;
         }
+    }
+
+    public function getLastWinBackEmailSentAt(): ?\DateTimeImmutable
+    {
+        return $this->lastWinBackEmailSentAt;
+    }
+
+    public function markWinBackEmailSent(\DateTimeImmutable $at): void
+    {
+        $this->lastWinBackEmailSentAt = $at;
     }
 
     public function getAllergies(): ?string

@@ -36,10 +36,12 @@ final readonly class ReservationDto
         public int $guestNoShowCount,
         public ?string $paymentStatus,
         public ?string $paymentCaptureMethod,
+        public bool $depositRequired,
         public ?string $source,
         public ?string $hotelRoomNumber,
         /** @var array<int, array{package_id: string, package_name: string, price_per_person: ?int, quantity: int}> */
         public array $packages,
+        public int $kinderStuehle,
     ) {}
 
     public static function fromEntity(Reservation $r): self
@@ -72,6 +74,7 @@ final readonly class ReservationDto
             guestNoShowCount:     $r->getGuest()?->getNoShowCount() ?? 0,
             paymentStatus:        $r->getPaymentStatus(),
             paymentCaptureMethod: $r->getPaymentCaptureMethod(),
+            depositRequired:      $r->isDepositRequired(),
             source:               $r->getSource(),
             hotelRoomNumber:      $r->getHotelRoomNumber(),
             packages:             array_map(static fn ($p) => [
@@ -80,6 +83,7 @@ final readonly class ReservationDto
                 'price_per_person'  => $p->getPricePerPerson(),
                 'quantity'          => $p->getQuantity(),
             ], $r->getPackages()->toArray()),
+            kinderStuehle:        $r->getKinderStuehle(),
         );
     }
 
@@ -113,9 +117,11 @@ final readonly class ReservationDto
             'guest_no_show_count'   => $this->guestNoShowCount,
             'payment_status'         => $this->paymentStatus,
             'payment_capture_method' => $this->paymentCaptureMethod,
+            'deposit_required'       => $this->depositRequired,
             'source'                 => $this->source,
             'hotel_room_number'      => $this->hotelRoomNumber,
             'packages'               => $this->packages,
+            'kinder_stuehle'         => $this->kinderStuehle,
         ];
     }
 }

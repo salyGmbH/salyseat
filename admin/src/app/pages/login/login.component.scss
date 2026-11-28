@@ -11,6 +11,10 @@
   position: relative;
   overflow: hidden;
 
+  @media (max-width: 480px) {
+    padding: 0;
+  }
+
   // Leichter Gold-Schein im Hintergrund für den Marken-Touch
   &::before {
     content: '';
@@ -46,9 +50,30 @@
   padding: 40px 36px 28px;
   box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
   z-index: 1;
+  animation: login-card-in 0.5s ease-out;
 
   @media (max-width: 480px) {
-    padding: 32px 22px 22px;
+    max-width: none;
+    width: 100%;
+    min-height: 100vh;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+    padding: 48px 22px 22px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+}
+
+@keyframes login-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
   }
 }
 
@@ -110,7 +135,7 @@
   transition: border-color 0.2s, box-shadow 0.2s;
 
   &:focus-within {
-    border-color: $color-accent;
+    border-color: $color-accent-text;
     box-shadow: 0 0 0 3px rgba(var(--color-accent-rgb), 0.18);
   }
 }
@@ -156,7 +181,7 @@
   transition: color 0.2s;
 
   &:hover {
-    color: $color-accent;
+    color: $color-accent-text;
   }
 
   mat-icon {
@@ -190,8 +215,11 @@
 .login-form__submit {
   margin-top: 6px;
   padding: 13px 20px;
-  background-color: $color-accent;
-  color: $color-dark;
+  // $color-accent-text ist im Hellmodus #000 — als Fläche ergäbe das einen
+  // komplett schwarzen Login-Button. Die Primär-Button-Variablen liefern
+  // Blau im Hellmodus und das Akzent-Gelb in Dim/Dark.
+  background-color: $btn-primary-bg;
+  color: $btn-primary-fg;
   border: none;
   border-radius: 8px;
   font-size: 15px;
@@ -205,7 +233,7 @@
   transition: background-color 0.2s, transform 0.05s;
 
   &:hover:not(:disabled) {
-    background-color: $color-accent-dark;
+    background-color: $btn-primary-bg-hover;
   }
 
   &:active:not(:disabled) {
@@ -221,8 +249,11 @@
 .login-form__spinner {
   width: 16px;
   height: 16px;
-  border: 2px solid rgba(var(--color-dark-rgb), 0.3);
-  border-top-color: $color-dark;
+  // currentColor statt fester Variable: der Spinner sitzt im Button und erbt
+  // dessen Vordergrundfarbe — passt damit zu jedem Theme automatisch. Die
+  // übrigen Kanten transparent, sonst müsste die Bahnfarbe pro Theme stimmen.
+  border: 2px solid transparent;
+  border-top-color: currentColor;
   border-radius: 50%;
   animation: login-spin 0.7s linear infinite;
 }
@@ -231,9 +262,46 @@
   to { transform: rotate(360deg); }
 }
 
+// ─── Social Media ────────────────────────────────────────────────────────────
+.login-card__social {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 26px;
+}
+
+.login-card__social-link {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background-color: $color-surface-soft;
+  border: 1px solid $color-border;
+  color: $color-text-muted;
+  transition: color 0.2s, background-color 0.2s, border-color 0.2s, transform 0.15s;
+
+  svg {
+    width: 15px;
+    height: 15px;
+    fill: currentColor;
+  }
+
+  &:hover,
+  &:focus-visible {
+    // Gleiche Logik wie beim Submit-Button: als Fläche braucht es
+    // $btn-primary-bg, sonst wird der Kreis im Hellmodus schwarz.
+    color: $btn-primary-fg;
+    background-color: $btn-primary-bg;
+    border-color: $btn-primary-bg;
+    transform: translateY(-2px);
+  }
+}
+
 // ─── Footer ──────────────────────────────────────────────────────────────────
 .login-card__footer {
-  margin: 28px 0 0;
+  margin: 14px 0 0;
   text-align: center;
   font-size: 12px;
   color: rgba(var(--color-text-rgb), 0.35);

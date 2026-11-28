@@ -3,8 +3,8 @@
 // ── Long-Press Keyframe ────────────────────────────────────────────────────
 @keyframes tl-res-longpress-pulse {
   0%   { transform: scale(1);    box-shadow: 0 1px 4px rgba(0,0,0,.3); }
-  60%  { transform: scale(1.09); box-shadow: 0 0 0 4px rgba(255,255,255,.6), 0 10px 28px rgba(0,0,0,.6); }
-  100% { transform: scale(1.06); box-shadow: 0 0 0 3px rgba(255,255,255,.55), 0 8px 24px rgba(0,0,0,.55); }
+  60%  { transform: scale(1.09); box-shadow: 0 0 0 4px rgba(225,225,225,.6), 0 10px 28px rgba(0,0,0,.6); }
+  100% { transform: scale(1.06); box-shadow: 0 0 0 3px rgba(225,225,225,.55), 0 8px 24px rgba(0,0,0,.55); }
 }
 
 // ── Globale Scrollbar-Styles für diese Komponente ──────────────────────────
@@ -66,7 +66,7 @@
     font-size: 36px;
     width: 36px;
     height: 36px;
-    color: $color-accent;
+    color: $color-accent-text;
     animation: raum-detail-spin 1.2s linear infinite;
   }
 
@@ -184,7 +184,7 @@
     font-size: 18px;
     width: 18px;
     height: 18px;
-    color: $color-accent;
+    color: $color-accent-text;
     flex-shrink: 0;
   }
 
@@ -326,7 +326,7 @@
   min-height: 0;
   overflow: auto;
   scrollbar-width: thin;
-  scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
+  scrollbar-color: rgba(225, 225, 225, 0.18) transparent;
 }
 
 // tl-scroll: min-width Wrapper, füllt volle Höhe des Scroll-Containers
@@ -397,6 +397,20 @@
     font-size: 10px;
     color: $color-text-muted;
   }
+
+  // Gesperrter Tisch — spiegelt .placed-table.is-table-blocked aus der Plan-Ansicht
+  &--blocked {
+    background: rgba(239, 68, 68, 0.1);
+
+    .tl-header__num {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      color: #f87171;
+
+      mat-icon { font-size: 13px; width: 13px; height: 13px; }
+    }
+  }
 }
 
 // Zeit-Achse links (sticky left — bleibt sichtbar beim horizontalen Scrollen)
@@ -417,9 +431,9 @@
     right: 0;
     // top wird per [style.top.%] gesetzt
     padding: 2px 6px 0;
-    font-size: 10px;
-    font-weight: 500;
-    color: $color-text-muted;
+    font-size: 13px;
+    font-weight: 700;
+    color: $color-text-on-dark;
     font-variant-numeric: tabular-nums;
     border-top: 1px solid $color-border;
     line-height: 1.2;
@@ -453,9 +467,60 @@
 
   // Ziel-Spalte beim Horizontal-Drag hervorheben
   &--drag-target {
-    background: rgba($color-primary, 0.1);
-    outline: 2px solid rgba($color-primary, 0.5);
+    background: rgba(var(--color-primary-rgb), 0.1);
+    outline: 2px solid rgba(var(--color-primary-rgb), 0.5);
     outline-offset: -2px;
+  }
+
+  // Gesperrter Tisch — ganze Spalte für den angezeigten Tag, spiegelt Plan-Ansicht
+  &--blocked {
+    background:
+      repeating-linear-gradient(
+        135deg,
+        rgba(239, 68, 68, 0.08),
+        rgba(239, 68, 68, 0.08) 8px,
+        rgba(239, 68, 68, 0.03) 8px,
+        rgba(239, 68, 68, 0.03) 16px
+      );
+
+    .tl-col__slot { cursor: not-allowed; }
+  }
+
+  &__blocked-overlay {
+    position: absolute;
+    top: 8px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    padding: 6px 8px;
+    width: fit-content;
+    background: rgba(239, 68, 68, 0.9);
+    border-radius: 6px;
+    pointer-events: none;
+    z-index: 3;
+
+    mat-icon { font-size: 16px; width: 16px; height: 16px; color: #f0f0f0; }
+
+    span {
+      font-size: 9px;
+      font-weight: 800;
+      text-transform: uppercase;
+      color: #f0f0f0;
+      letter-spacing: 0.03em;
+    }
+
+    small {
+      font-size: 8px;
+      color: rgba(225, 225, 225, 0.85);
+      max-width: 90px;
+      text-align: center;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
   }
 
   // Öffnungszeiten-Zone — heller Hintergrund für geöffnete Stunden
@@ -463,7 +528,7 @@
     position: absolute;
     left: 0;
     right: 0;
-    background: rgba(255, 255, 255, 0.045);
+    background: rgba(225, 225, 225, 0.045);
     pointer-events: none;
     z-index: 0;
   }
@@ -477,7 +542,7 @@
     transition: background 0.1s;
 
     &:hover {
-      background: rgba($color-primary, 0.15);
+      background: rgba(var(--color-primary-rgb), 0.15);
 
       &::after {
         content: '+';
@@ -527,7 +592,7 @@
   &--longpress {
     z-index: 9;
     transform: scale(1.06) !important;
-    box-shadow: 0 0 0 3px rgba(255,255,255,.55), 0 8px 24px rgba(0,0,0,.55) !important;
+    box-shadow: 0 0 0 3px rgba(225,225,225,.55), 0 8px 24px rgba(0,0,0,.55) !important;
     opacity: 1 !important;
     animation: tl-res-longpress-pulse 0.3s ease-out forwards;
     transition: transform .12s ease-out, box-shadow .12s ease-out;
@@ -563,17 +628,17 @@
       width: 22px;
       height: 2px;
       border-radius: 1px;
-      background: rgba(255, 255, 255, 0.5);
+      background: rgba(225, 225, 225, 0.5);
     }
 
-    &:hover::after { background: rgba(255, 255, 255, 0.9); }
+    &:hover::after { background: rgba(225, 225, 225, 0.9); }
   }
 
   &__name {
     display: block;
     font-size: 10px;
     font-weight: 700;
-    color: #fff;
+    color: #f0f0f0;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -584,7 +649,7 @@
   &__meta {
     display: block;
     font-size: 9px;
-    color: rgba(255,255,255,.8);
+    color: rgba(225,225,225,.8);
     margin-top: 1px;
   }
 
@@ -635,6 +700,7 @@
   flex-direction: column;
   overflow: hidden;
   align-self: stretch; // immer volle Höhe von .tl-view
+  transition: width 0.2s ease;
 
   &__head {
     display: flex;
@@ -646,10 +712,15 @@
     font-weight: 700;
     color: $color-text-on-dark;
     flex-shrink: 0;
+    cursor: pointer;
+    transition: background 0.15s;
+
+    &:hover { background: rgba(var(--color-text-rgb), 0.05); }
 
     mat-icon {
       font-size: 16px; width: 16px; height: 16px;
       color: $color-success;
+      flex-shrink: 0;
     }
   }
 
@@ -694,8 +765,8 @@
     border-bottom: none;
     border-radius: 6px;
     font-size: 11px;
-    font-weight: 500;
-    color: $color-text-muted;
+    font-weight: 600;
+    color: $color-text-on-dark;
     transition: color 0.15s, background 0.15s;
 
     mat-icon { color: $color-success; }
@@ -738,7 +809,7 @@
     flex-direction: column;
     gap: 3px;
     scrollbar-width: thin;
-    scrollbar-color: rgba(255,255,255,0.12) transparent;
+    scrollbar-color: rgba(225,225,225,0.12) transparent;
   }
 }
 
@@ -841,7 +912,7 @@
     padding: 0 4px;
     border-radius: 999px;
     background: #f97316;
-    color: #fff;
+    color: #f0f0f0;
     font-size: 10px;
     font-weight: 700;
     line-height: 1;
@@ -951,8 +1022,10 @@
   justify-content: center;
   gap: 8px;
   padding: 10px 18px;
-  background-color: $color-accent;
-  color: $color-dark;
+  // Theme-Variablen: hell = Primärblau, dim/dark = Akzent-Gelb.
+  // Definiert in src/styles.scss.
+  background-color: var(--btn-primary-bg);
+  color: var(--btn-primary-fg);
   border: none;
   border-radius: 8px;
   font-size: 13px;
@@ -961,7 +1034,7 @@
   text-decoration: none;
   transition: background 0.15s;
 
-  &:hover { background-color: $color-accent-dark; }
+  &:hover { background-color: var(--btn-primary-bg-hover); }
   mat-icon { font-size: 18px; width: 18px; height: 18px; }
 
   &--full { width: 100%; }
@@ -1057,7 +1130,7 @@
     font-size: 16px;
     width: 16px;
     height: 16px;
-    color: $color-accent;
+    color: $color-accent-text;
   }
 
   &__summary {
@@ -1095,6 +1168,23 @@
     mat-icon { font-size: 14px; width: 14px; height: 14px; flex-shrink: 0; }
   }
 
+  &__block-reason {
+    font-weight: 400;
+    opacity: 0.85;
+  }
+
+  // Ganze Karte rot einfärben, wenn für den gewählten Tag eine ganztägige
+  // Raum-Sperrzeit aktiv ist (siehe Raumplan → "Raum sperren").
+  &--blocked {
+    background: linear-gradient(135deg, rgba(239, 68, 68, 0.14), rgba(239, 68, 68, 0.04));
+    border-color: rgba(239, 68, 68, 0.4);
+
+    .date-card__label,
+    .date-card__summary { color: #ef4444; }
+
+    .date-card__label-icon { color: #ef4444; }
+  }
+
   &__today-link {
     display: inline-flex;
     align-items: center;
@@ -1102,7 +1192,7 @@
     margin-top: 8px;
     background: transparent;
     border: none;
-    color: $color-accent;
+    color: $color-accent-text;
     font-size: 11px;
     font-weight: 600;
     cursor: pointer;
@@ -1142,7 +1232,7 @@
       font-size: 16px;
       width: 16px;
       height: 16px;
-      color: $color-accent;
+      color: $color-accent-text;
     }
   }
 
@@ -1199,7 +1289,7 @@
   max-height: 200px;
   overflow-y: auto;
   scrollbar-width: thin;
-  scrollbar-color: rgba(255,255,255,0.12) transparent;
+  scrollbar-color: rgba(225,225,225,0.12) transparent;
 }
 
 .day-load {
@@ -1219,7 +1309,7 @@
     transition: background 0.15s;
 
     &:hover, &.is-active {
-      background: rgba(255,255,255, 0.04);
+      background: rgba(225,225,225, 0.04);
     }
 
   }
@@ -1403,14 +1493,14 @@
 
   // Walk-In-Variante: Gold/Akzent statt Blau – signalisiert "jetzt sofort".
   &--walkin {
-    background: rgba(var(--color-accent-rgb), 0.12);
-    border-color: rgba(var(--color-accent-rgb), 0.55);
+    background: var(--accent-soft-bg);
+    border-color: var(--accent-soft-border);
     color: $color-text-on-dark;
     box-shadow: 0 1px 3px rgba(var(--color-accent-rgb), 0.10);
 
     &:hover {
-      background: rgba(var(--color-accent-rgb), 0.20);
-      border-color: $color-accent;
+      background: var(--accent-soft-bg-hover);
+      border-color: $color-accent-text;
       color: $color-text-on-dark;
       box-shadow: 0 2px 8px rgba(var(--color-accent-rgb), 0.18);
     }
@@ -1601,13 +1691,13 @@
     padding: 6px 4px;
     border-radius: 8px;
     background: var(--status-color);
-    color: #fff;
+    color: #f0f0f0;
     font-size: 13px;
     font-weight: 700;
     font-variant-numeric: tabular-nums;
     letter-spacing: 0.2px;
     text-shadow: 0 1px 1px rgba(0, 0, 0, 0.18);
-    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08),
+    box-shadow: inset 0 0 0 1px rgba(225, 225, 225, 0.08),
                 0 1px 2px rgba(0, 0, 0, 0.15);
   }
 
@@ -1670,24 +1760,32 @@
     align-items: center;
     justify-content: flex-start;
     gap: 4px;
-    margin-top: 3px;
+    margin-top: 0;
   }
 
   &__info-badge {
     display: inline-flex;
     align-items: center;
-    justify-content: flex-start;
+    // War flex-start — das 13px-Icon klebte dadurch am linken Rand der
+    // 20px-Kachel und wirkte gegenüber den zentrierten Badges verrutscht.
+    justify-content: center;
     width: 20px;
     height: 20px;
     border-radius: 5px;
-    background: rgba($color-accent, 0.18);
+    // Achtung: hier NICHT rgba() mit der Sass-Variablen $color-accent nutzen —
+    // die ist eine CSS-Custom-Property, Sass kann daraus kein rgba() berechnen
+    // und gibt ungültiges CSS aus (Badge blieb dadurch ohne Hintergrund).
+    // Immer das -rgb-Triplet verwenden.
+    background: rgba(var(--color-accent-rgb), 0.18);
     flex-shrink: 0;
 
     mat-icon {
       font-size: 13px;
       width: 13px;
       height: 13px;
-      color: $color-accent;
+      // Notiz-Badge: Gelb. Im Hellmodus weiter unten auf ein dunkleres Gold
+      // gesetzt, damit es auf der hellen Fläche lesbar bleibt.
+      color: var(--color-accent);
     }
 
     &--package {
@@ -1702,8 +1800,8 @@
     // einreiht statt kleiner als die übrigen Badges zu wirken.
     &--fresh {
       width: auto;
-      height: 18px;
-      padding: 0 4px;
+      height: 15px;
+      padding: 0 2px;
       border-radius: 6px;
       justify-content: center;
       background: rgba(245, 158, 11, 0.2);
@@ -1781,7 +1879,7 @@
     line-height: 1;
     white-space: nowrap;
     text-shadow: 0 1px 1px rgba(0, 0, 0, 0.18);
-    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08),
+    box-shadow: inset 0 0 0 1px rgba(225, 225, 225, 0.08),
                 0 1px 2px rgba(0, 0, 0, 0.15);
   }
 
@@ -1807,8 +1905,8 @@
     height: 28px;
     border-radius: 6px;
     background: var(--status-color);
-    color: #fff;
-    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1),
+    color: #f0f0f0;
+    box-shadow: inset 0 0 0 1px rgba(225, 225, 225, 0.1),
                 0 1px 2px rgba(0, 0, 0, 0.2);
 
     app-status-icon { line-height: 0; }
@@ -1845,7 +1943,7 @@
   &--primary {
     background: $color-accent;
     color: $color-dark;
-    border-color: $color-accent;
+    border-color: $color-accent-text;
 
     &:hover { background: $color-accent-dark; color: $color-dark; }
   }
@@ -1883,6 +1981,16 @@
     border-color: rgba(var(--t-late-rgb), 0.35);
 
     &:hover { background: rgba(var(--t-late-rgb), 0.25); }
+  }
+
+  // Check-in für zukünftige Reservierungen ergibt keinen Sinn (Gast kann
+  // noch nicht da sein) — Button bleibt sichtbar, aber ausgegraut & inaktiv.
+  &:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+    pointer-events: none;
+
+    &:hover { background: rgba(var(--color-text-rgb), 0.04); }
   }
 }
 
@@ -2006,7 +2114,7 @@
       stroke-width: 3;
       filter: drop-shadow(0 0 6px rgba(var(--color-accent-rgb), 0.55));
     }
-    .placed-table__label-id { color: $color-accent; }
+    // Tischnummer bleibt auch beim Hover neutral — der Glow reicht als Feedback.
   }
 
   &:active .table-svg__body {
@@ -2026,13 +2134,18 @@
     line-height: 1;
   }
 
+  // Tischnummer: bewusst IMMER neutrale Textfarbe (hell: #000, dunkel: #f0f0f0)
+  // und nie die Status- oder Akzentfarbe. Die Status-Farben sind frei
+  // konfigurierbar (status-colors.service) und können beliebig hell oder
+  // gesättigt sein — die Nummer wäre dann z.B. bei "verspätet" (Gelb) auf der
+  // ebenfalls gelben Tischfläche kaum lesbar. Den Status zeigen Füllung,
+  // Kontur und Puls des Tisches bereits eindeutig an.
   &__label-id {
     font-size: 10px;
-    font-weight: 600;
+    font-weight: 700;
     color: $color-text-on-dark;
     letter-spacing: 0.03em;
-    opacity: 0.7;
-    transition: color 0.2s;
+    opacity: 1;
   }
 
   &__label-seats {
@@ -2153,7 +2266,7 @@
       font-size: 12px;
       width: 12px;
       height: 12px;
-      color: #fff;
+      color: #f0f0f0;
     }
   }
 
@@ -2161,7 +2274,7 @@
     pointer-events: auto;
     background: none;
     border: none;
-    color: rgba(255, 255, 255, 0.4);
+    color: var(--color-text-muted);
     cursor: pointer;
     font-size: 13px;
     font-weight: 700;
@@ -2229,7 +2342,6 @@
     stroke: rgba(var(--t-confirmed-rgb), 1);
     stroke-width: 2;
   }
-  &.is-confirmed .placed-table__label-id { color: rgba(var(--t-confirmed-rgb), 1); }
   &.is-confirmed .placed-table__guest    { border-color: rgba(var(--t-confirmed-rgb), 0.55); }
 
   &.is-seated   .table-svg__body {
@@ -2266,7 +2378,6 @@
     stroke-width: 2.5;
     animation: late-pulse 1.6s ease-in-out infinite;
   }
-  &.is-late .placed-table__label-id { color: rgba(var(--t-late-rgb), 1); }
   &.is-late .placed-table__guest    { border-color: rgba(var(--t-late-rgb), 0.65); }
 
   // ── Umplatzier-Modus ────────────────────────────────────────────────
@@ -2277,8 +2388,7 @@
       fill: rgba(var(--color-accent-rgb), 0.22) !important;
       animation: reassign-pulse 1.2s ease-in-out infinite;
     }
-    .placed-table__label-id { color: $color-accent; }
-    .placed-table__guest { border-color: rgba(var(--color-accent-rgb), 0.8); }
+    .placed-table__guest { border-color: $color-accent-text; }
   }
 
   &.is-reassign-target {
@@ -2341,7 +2451,7 @@
   background: linear-gradient(135deg,
     rgba(var(--color-accent-rgb), 0.22),
     rgba(var(--color-accent-rgb), 0.08));
-  border: 1px solid rgba(var(--color-accent-rgb), 0.5);
+  border: 1px solid var(--accent-soft-border);
   border-radius: 10px;
   color: $color-text-on-dark;
   font-size: 13px;
@@ -2351,7 +2461,7 @@
   animation: reassign-hint-in 0.2s ease-out;
 
   mat-icon {
-    color: $color-accent;
+    color: $color-accent-text;
     font-size: 20px;
     width: 20px;
     height: 20px;
@@ -2463,7 +2573,7 @@
     padding: 13px 14px;
     border-radius: 10px;
     border: 1.5px solid $color-border;
-    background: rgba(255, 255, 255, 0.03);
+    background: rgba(225, 225, 225, 0.03);
     color: $color-text-on-dark;
     cursor: pointer;
     text-align: left;
@@ -2488,7 +2598,7 @@
     }
 
     &--move {
-      &:hover { background: rgba(41, 121, 255, 0.12); border-color: $color-primary; }
+      &:hover { background: rgba(var(--color-primary-rgb), 0.12); border-color: $color-primary; }
       mat-icon { color: $color-primary; }
     }
 
@@ -2520,7 +2630,7 @@
 .merge-line {
   position: absolute;
   height: 4px;
-  background: rgba(41, 121, 255, 0.6);
+  background: rgba(var(--color-primary-rgb), 0.6);
   border-radius: 2px;
   pointer-events: none;
 
@@ -2534,7 +2644,7 @@
       position: absolute;
       inset: -3px;
       border-radius: 4px;
-      background: rgba(var(--color-accent-rgb), 0.15);
+      background: var(--accent-soft-bg);
     }
   }
 }
@@ -2654,7 +2764,7 @@
     &--cancel {
       background: transparent;
       color: $color-text-muted;
-      &:hover { color: $color-text-on-dark; background: rgba(255,255,255,0.05); }
+      &:hover { color: $color-text-on-dark; background: rgba(225,225,225,0.05); }
     }
   }
 }
@@ -2666,11 +2776,11 @@
   align-items: center;
   gap: 8px;
   padding: 8px 12px;
-  background: rgba(var(--color-accent-rgb), 0.08);
-  border: 1px solid rgba(var(--color-accent-rgb), 0.3);
+  background: var(--accent-soft-bg);
+  border: 1px solid var(--accent-soft-border);
   border-radius: 8px;
   font-size: 13px;
-  color: $color-accent;
+  color: $color-accent-text;
 
   mat-icon {
     font-size: 16px;
@@ -2686,17 +2796,17 @@
     align-items: center;
     gap: 4px;
     padding: 4px 9px;
-    background: rgba(var(--color-accent-rgb), 0.15);
-    border: 1px solid rgba(var(--color-accent-rgb), 0.4);
+    background: var(--accent-soft-bg);
+    border: 1px solid var(--accent-soft-border);
     border-radius: 20px;
-    color: $color-accent;
+    color: $color-accent-text;
     font-size: 12px;
     font-weight: 700;
     font-family: inherit;
     cursor: pointer;
     transition: background 0.12s;
 
-    &:hover { background: rgba(var(--color-accent-rgb), 0.28); }
+    &:hover { background: var(--accent-soft-bg-hover); }
   }
 
   &__seats {
@@ -2761,7 +2871,12 @@
   margin-bottom: 6px;
 
   &__btn {
-    flex: 1;
+    // flex-basis 0 + min-width 0 → beide Buttons wirklich gleich breit.
+    // Ohne min-width: 0 greift der Flex-Default min-width: auto und jeder
+    // Button bleibt auf seiner Min-Content-Breite stehen — dann ist
+    // "Reservierung" breiter als "Walk-In" (genau der Tablet-Bug).
+    flex: 1 1 0;
+    min-width: 0;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -2774,6 +2889,8 @@
     font-family: inherit;
     font-size: 14px;
     font-weight: 600;
+    line-height: 1.2;
+    white-space: nowrap;
     cursor: pointer;
     transition: all 0.15s;
 
@@ -2789,9 +2906,9 @@
     }
 
     &--active {
-      background: rgba(var(--color-accent-rgb), 0.15);
-      border-color: $color-accent;
-      color: $color-accent;
+      background: var(--accent-soft-bg);
+      border-color: $color-accent-text;
+      color: $color-accent-text;
     }
   }
 }
@@ -2978,7 +3095,7 @@
 // ── Inline-Kalender im Reservierungsdialog ───────────────────────────────
 .inline-cal {
   background: rgba(0, 0, 0, 0.2);
-  border: 1px solid rgba(255,255,255,0.07);
+  border: 1px solid rgba(225,225,225,0.07);
   border-radius: 10px;
   padding: 8px 6px 6px;
   user-select: none;
@@ -3004,7 +3121,7 @@
     transition: background 0.15s, color 0.15s;
     mat-icon { font-size: 22px; width: 22px; height: 22px; }
     &:hover {
-      background: rgba(255,255,255,0.08);
+      background: rgba(225,225,225,0.08);
       color: #d4d4d4;
     }
   }
@@ -3039,6 +3156,7 @@
   }
 
   &__day {
+    position: relative;
     aspect-ratio: 1;
     background: none;
     border: none;
@@ -3054,23 +3172,23 @@
     line-height: 1;
 
     &:hover:not([disabled]):not(.is-selected) {
-      background: rgba(255,255,255,0.09);
+      background: rgba(225,225,225,0.09);
     }
 
     &.is-other-month {
-      color: rgba(255,255,255,0.2);
+      color: rgba(225,225,225,0.2);
     }
 
     &.is-past:not(.is-selected) {
-      color: rgba(255,255,255,0.22);
+      color: rgba(225,225,225,0.22);
     }
 
     // Geschlossener Tag (Wochentag oder Sonderschließung)
     &.is-closed {
-      color: rgba(255,255,255,0.2);
+      color: rgba(225,225,225,0.2);
       cursor: not-allowed;
       text-decoration: line-through;
-      text-decoration-color: rgba(255,255,255,0.2);
+      text-decoration-color: rgba(225,225,225,0.2);
       &:hover { background: none; }
     }
 
@@ -3102,18 +3220,42 @@
 
     // Heute + geschlossen (kein Slot mehr verfügbar)
     &.is-today:not(.is-open):not(.is-selected) {
-      color: rgba(255,255,255,0.38);
+      color: rgba(225,225,225,0.38);
       font-weight: 700;
     }
 
     &.is-selected {
-      background: rgba(var(--color-accent-rgb), 0.15);
+      background: var(--accent-soft-bg);
       border: 2.5px solid $color-accent;
-      color: $color-accent;
+      color: $color-accent-text;
       font-weight: 700;
       border-radius: 7px;
       box-shadow: 0 0 0 1px rgba(var(--color-accent-rgb), 0.2);
     }
+
+    // Ganztägige Raum-Sperrzeit — überschreibt die generische is-closed-Optik
+    // (Grau/durchgestrichen), da sie in der Quellreihenfolge danach kommt.
+    &.is-blocked {
+      background: rgba(239, 68, 68, 0.12);
+      border: 1.5px solid rgba(239, 68, 68, 0.4);
+      color: rgba(239, 68, 68, 0.85);
+      text-decoration: none;
+      cursor: not-allowed;
+      border-radius: 7px;
+
+      &:hover { background: rgba(239, 68, 68, 0.12); }
+    }
+  }
+
+  &__lock-icon {
+    position: absolute;
+    top: 1px;
+    right: 1px;
+    font-size: 9px;
+    width: 9px;
+    height: 9px;
+    line-height: 9px;
+    color: rgba(239, 68, 68, 0.9);
   }
 }
 
@@ -3276,13 +3418,13 @@
   }
 
   &--selected {
-    background: rgba(var(--color-accent-rgb), 0.14);
-    border-color: $color-accent;
+    background: var(--accent-soft-bg);
+    border-color: $color-accent-text;
     border-width: 2px;
     box-shadow: 0 0 0 1px rgba(var(--color-accent-rgb), 0.25);
 
-    .table-inline__num { color: $color-accent; }
-    .table-inline__lbl { color: rgba(var(--color-accent-rgb), 0.75); }
+    .table-inline__num { color: $color-accent-text; }
+    .table-inline__lbl { color: $color-accent-text; }
   }
 
   // Besetzt: leicht gedimmt, aber klickbar (Admin darf Überbuchung erzwingen)
@@ -3320,9 +3462,9 @@
   }
 
   &--merge {
-    border-color: $color-accent;
-    background: rgba(var(--color-accent-rgb), 0.12);
-    .table-inline__num { color: $color-accent; }
+    border-color: $color-accent-text;
+    background: var(--accent-soft-bg);
+    .table-inline__num { color: $color-accent-text; }
   }
 
   // Tisch ist mit einem anderen zusammengeführt (aber noch nicht ausgewählt)
@@ -3344,7 +3486,7 @@
 
   &--selected-full {
     // Gelber Hintergrund wie normale Auswahl, roter Innen-Rahmen (kein Layout-Sprung)
-    background: rgba(var(--color-accent-rgb), 0.14);
+    background: var(--accent-soft-bg);
     box-shadow: inset 0 0 0 2px #e53935;
     .table-inline__num { color: #e53935; font-weight: 700; }
     .table-inline__lbl { color: rgba(229, 57, 53, 0.7); }
@@ -3396,7 +3538,7 @@
   }
 
   &--merge {
-    color: $color-accent;
+    color: $color-accent-text;
     font-size: 10px;
     font-weight: 800;
   }
@@ -3576,7 +3718,7 @@
   padding: 12px 14px;
   border-radius: 10px;
   border: 1.5px solid $color-border;
-  background: rgba(255, 255, 255, 0.04);
+  background: rgba(225, 225, 225, 0.04);
   cursor: pointer;
   text-align: left;
   transition: background 0.12s, border-color 0.12s;
@@ -3618,7 +3760,7 @@
 
   &--cancel {
     mat-icon { color: $color-text-muted; }
-    &:hover { background: rgba(255, 255, 255, 0.04); }
+    &:hover { background: rgba(225, 225, 225, 0.04); }
   }
 }
 
@@ -3716,9 +3858,9 @@
     }
 
     &--active {
-      background: rgba(var(--color-accent-rgb), 0.15);
-      border-color: $color-accent;
-      color: $color-accent;
+      background: var(--accent-soft-bg);
+      border-color: $color-accent-text;
+      color: $color-accent-text;
     }
   }
 }
@@ -3964,8 +4106,8 @@
     gap: 4px;
     padding: 5px 10px;
     border-radius: 7px;
-    border: 1px solid rgba(41, 121, 255, 0.4);
-    background: rgba(41, 121, 255, 0.12);
+    border: 1px solid rgba(var(--color-primary-rgb), 0.4);
+    background: rgba(var(--color-primary-rgb), 0.12);
     color: $color-primary;
     font-size: 12px;
     font-weight: 600;
@@ -3973,7 +4115,7 @@
     font-family: inherit;
     transition: background .15s;
     mat-icon { font-size: 13px; width: 13px; height: 13px; }
-    &:hover { background: rgba(41, 121, 255, 0.22); }
+    &:hover { background: rgba(var(--color-primary-rgb), 0.22); }
   }
 
   &__no {
@@ -4014,7 +4156,7 @@
     inset: 0;
     width: 100%;
     height: 100%;
-    color: rgba(255, 255, 255, 0.15);
+    color: rgba(225, 225, 225, 0.15);
   }
 
   &__initials {
@@ -4022,7 +4164,7 @@
     z-index: 1;
     font-size: 15px;
     font-weight: 800;
-    color: #fff;
+    color: #f0f0f0;
     letter-spacing: 0.5px;
     text-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
   }
@@ -4173,10 +4315,10 @@
     &:hover:not(:disabled) { background: rgba(67, 160, 71, .25); }
   }
   &--seat {
-    background: rgba(41, 121, 255, .12);
-    border-color: rgba(41, 121, 255, .4);
+    background: rgba(var(--color-primary-rgb), .12);
+    border-color: rgba(var(--color-primary-rgb), .4);
     color: $color-primary;
-    &:hover:not(:disabled) { background: rgba(41, 121, 255, .22); }
+    &:hover:not(:disabled) { background: rgba(var(--color-primary-rgb), .22); }
   }
   &--complete {
     background: rgba(0, 150, 136, .12);
@@ -4461,7 +4603,7 @@
 
   &--notes &__icon {
     background: color-mix(in srgb, #{$color-accent} 15%, transparent);
-    mat-icon { color: $color-accent; }
+    mat-icon { color: $color-accent-text; }
   }
 
   &--notes &__val {
@@ -4517,8 +4659,8 @@
   margin: 0 14px 16px;
   padding: 7px 14px;
   border-radius: 8px;
-  border: 1px solid rgba(41, 121, 255, 0.35);
-  background: rgba(41, 121, 255, 0.07);
+  border: 1px solid rgba(var(--color-primary-rgb), 0.35);
+  background: rgba(var(--color-primary-rgb), 0.07);
   color: $color-primary;
   font-size: 12px;
   font-weight: 600;
@@ -4528,7 +4670,7 @@
   font-family: inherit;
 
   mat-icon { font-size: 14px; width: 14px; height: 14px; }
-  &:hover { background: rgba(41, 121, 255, 0.18); }
+  &:hover { background: rgba(var(--color-primary-rgb), 0.18); }
 }
 
 // Kein Gastkartei-Eintrag
@@ -4647,7 +4789,7 @@
   border-radius: 8px;
   border: none;
   background: $color-primary;
-  color: #fff;
+  color: #f0f0f0;
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
@@ -4751,7 +4893,7 @@
       height: 14px;
       left: 3px;
       top: 3px;
-      background: #fff;
+      background: #e1e1e1;
       border-radius: 50%;
       transition: transform .2s;
     }
@@ -4830,7 +4972,7 @@
     height: 30px;
     border-radius: 50%;
     background: $color-primary;
-    color: #fff;
+    color: #f0f0f0;
     font-size: 11px;
     font-weight: 700;
     display: flex;
@@ -4874,6 +5016,27 @@
     border-radius: 20px;
     padding: 1px 7px;
   }
+
+  &__blocked-badge {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: .02em;
+    color: #f87171;
+    flex-shrink: 0;
+    background: rgba(248, 113, 113, .14);
+    border: 1px solid rgba(248, 113, 113, .45);
+    border-radius: 20px;
+    padding: 1px 8px;
+    white-space: nowrap;
+  }
+
+  &--blocked {
+    background: rgba(248, 113, 113, .06);
+
+    &:hover { background: rgba(248, 113, 113, .12); }
+
+    .guest-suggestion__name { color: #f87171; }
+  }
 }
 
 
@@ -4897,14 +5060,14 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      border: 1.5px solid rgba(41, 121, 255, 0.5);
+      border: 1.5px solid rgba(var(--color-primary-rgb), 0.5);
       border-radius: 4px;
-      background: rgba(41, 121, 255, 0.07);
+      background: rgba(var(--color-primary-rgb), 0.07);
       box-sizing: border-box;
       padding: 4px 8px;
 
       .label-text {
-        color: rgba(255, 255, 255, 0.7);
+        color: rgba(225, 225, 225, 0.7);
         font-size: 11px;
         font-weight: 600;
         text-align: center;
@@ -4997,8 +5160,8 @@
     mat-icon { font-size: 16px; width: 16px; height: 16px; color: $color-text-muted; flex-shrink: 0; }
 
     &:hover {
-      background: rgba(var(--color-accent-rgb), 0.12);
-      border-color: $color-accent;
+      background: var(--accent-soft-bg-hover);
+      border-color: $color-accent-text;
     }
   }
 
@@ -5049,7 +5212,7 @@
   border: none;
   border-bottom: 2px solid transparent;
   background: transparent;
-  color: rgba(255, 255, 255, 0.45);
+  color: var(--color-text-muted);
   cursor: pointer;
   transition: color 0.15s ease, border-color 0.15s ease;
   user-select: none;
@@ -5063,12 +5226,12 @@
 }
 
 .sub-filter__chip:hover {
-  color: rgba(255, 255, 255, 0.75);
+  color: rgba(225, 225, 225, 0.75);
 }
 
 .sub-filter__chip--active {
-  color: #fff;
-  border-bottom-color: $color-accent;
+  color: #f0f0f0;
+  border-bottom-color: $color-accent-text;
   filter: drop-shadow(0 1px 4px rgba(255, 183, 0, 0.5));
 }
 
@@ -5232,6 +5395,118 @@
   }
 }
 
+// Kinderstühle-Stepper im Neue-Reservierung-Dialog — unter dem Notiz-Feld
+.rf-kinderstuehle {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: 10px;
+
+  &__row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  &__btn {
+    width: 30px;
+    height: 30px;
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(0, 0, 0, 0.2);
+    border: 1.5px solid $color-border;
+    border-radius: 8px;
+    color: inherit;
+    font-size: 16px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background .15s ease, border-color .15s ease;
+
+    &:hover:not(:disabled) {
+      background: rgba(0, 0, 0, 0.32);
+    }
+
+    &:disabled {
+      opacity: .35;
+      cursor: not-allowed;
+    }
+  }
+
+  &__count {
+    min-width: 22px;
+    text-align: center;
+    font-size: 15px;
+    font-weight: 700;
+  }
+
+  &__hint {
+    margin-left: auto;
+    font-size: 12px;
+    opacity: .65;
+  }
+}
+
+// ── Mobile-Header: kompakter Titel + Menü-Button ─────────────────────────
+// Basis-Regel (unconditional) MUSS hier VOR der @media-Regel stehen, die
+// gleich unten "display: flex/block" setzt — sonst gewinnt bei gleicher
+// Spezifität die später im Quelltext stehende Regel unabhängig vom
+// Media-Match, und Titel/Button blieben auch auf Mobile unsichtbar (gleiches
+// Muster wie .sidebar__mobile-close in sidebar.component.scss).
+.raum-detail__mobile-title,
+.raum-detail__mobile-menu-btn {
+  display: none;
+}
+
+.raum-detail__mobile-title {
+  // Ist jetzt der Trigger-Button für das Raumwechsel-Menü, daher Button-Reset
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 0;
+  background: none;
+  border: none;
+  cursor: pointer;
+  font-size: 15px;
+  font-weight: 600;
+  color: $color-text-on-dark;
+
+  &-text {
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  mat-icon {
+    flex-shrink: 0;
+    font-size: 20px;
+    width: 20px;
+    height: 20px;
+    color: $color-text-muted;
+  }
+}
+
+.raum-detail__mobile-menu-btn {
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  border: 1px solid $color-border;
+  background: rgba(var(--color-text-rgb), 0.06);
+  color: $color-text-on-dark;
+  cursor: pointer;
+  padding: 0;
+
+  svg { width: 18px; height: 18px; }
+
+  &:hover { background: rgba(var(--color-text-rgb), 0.1); }
+}
+
 // ── Haupt-Layout Mobile Fix ───────────────────────────────────────────────
 @media (max-width: 640px) {
   .raum-detail {
@@ -5244,27 +5519,51 @@
     padding: 10px 12px;
     gap: 10px;
     flex-wrap: nowrap;
+    justify-content: space-between;
 
-    // Plan-bearbeiten-Button auf Mobile verstecken (zu wenig Platz)
+    // Volle Kontrollzeile (Raum-Tabs, Übersicht/Einstellungen-Button) auf
+    // Mobile ausblenden — zu wenig Platz. Alles bleibt über den kompakten
+    // Menü-Button (.raum-detail__mobile-menu-btn, siehe oben) erreichbar.
+    .room-tabs,
+    .btn-view-toggle,
+    .plan-settings-btn { display: none; }
+
+    // Plan-bearbeiten-Button auf Mobile verstecken (zu wenig Platz, jetzt im Menü)
     a.btn-secondary { display: none; }
+
+    .raum-detail__mobile-title { display: flex; }
+    .raum-detail__mobile-menu-btn { display: flex; }
   }
 
   .raum-detail__title { font-size: 15px; }
 
-  // Body: nur die Reservierungsliste, kein Tischplan
+  // Body: standardmäßig nur die Reservierungsliste; Tischplan/Timeline lässt
+  // sich über das Mobile-Header-Menü einblenden (mobilePanel-Signal) — für
+  // beide Spalten gleichzeitig ist auf Mobile schlicht nicht genug Breite.
   .raum-detail__body {
     grid-template-columns: 1fr;   // nur eine Spalte
     overflow: hidden;
   }
 
-  // Tischplan auf Mobile ausblenden
+  // Tischplan/Timeline auf Mobile standardmäßig ausgeblendet …
   .raum-detail__right { display: none; }
 
-  // Reservierungs-Panel volle Breite
+  // … außer mobilePanel === 'plan' ist gesetzt (Menü-Umschalter). Höhere
+  // Spezifität (zwei Klassen) gewinnt hier zuverlässig gegen die Regel
+  // direkt darüber — unabhängig von der Reihenfolge im Quelltext.
+  .raum-detail__right.raum-detail__mobile-show {
+    display: flex;
+    width: 100%;
+  }
+
+  // Reservierungs-Panel volle Breite (Standardansicht) …
   .res-panel {
     border-right: none;
     width: 100%;
   }
+
+  // … wird ausgeblendet, sobald auf den Tischplan umgeschaltet wurde.
+  .res-panel.raum-detail__mobile-hide { display: none; }
 
   // Datum-Karte kompakter
   .date-card {
@@ -5275,6 +5574,15 @@
   .btn-row { margin: 0 10px 8px; }
   .filter-tabs { padding: 0 10px; }
   .res-panel__list { padding: 10px 10px 24px; }
+
+  // Tagesverlauf-Leiste (day-load-bar): ab ≤1200px generell ausgeblendet
+  // (siehe Regel weiter oben, Tablet hat keinen Platz dafür) — auf Mobile
+  // aber jetzt gewünscht, da sie hier oberhalb von Tischplan UND
+  // Kalenderübersicht dieselbe Statistik + auf-/zuklappbare Freie-Slots-
+  // Pille zeigt. Diese Regel steht bewusst NACH der ≤1200px-Regel im
+  // Quelltext, damit sie bei gleicher Spezifität gewinnt — Tablet-Bereich
+  // (641–1200px) bleibt dadurch unverändert ausgeblendet.
+  .day-load-bar { display: block; }
 }
 
 // ── Mobile-Indicator: auf Desktop versteckt ──────────────────────────────
@@ -5295,6 +5603,23 @@
   .rf-layout {
     grid-template-columns: 220px 1fr;
     gap: 10px;
+  }
+
+  // Buchungstyp-Toggle: die linke Spalte ist hier nur 220px breit (abzüglich
+  // Panel-Padding ~196px). Nebeneinander passt "Reservierung" nicht mehr in
+  // seine Hälfte, dadurch wurden die beiden Buttons unterschiedlich breit.
+  // Untereinander bekommt jeder die volle Spaltenbreite → gleiche Größe und
+  // der Text bleibt einzeilig lesbar.
+  .type-toggle {
+    flex-direction: column;
+    gap: 5px;
+
+    &__btn {
+      width: 100%;
+      padding: 9px 10px;
+      justify-content: flex-start;
+      gap: 8px;
+    }
   }
 
   .rf-datetime {
@@ -5354,6 +5679,20 @@
   .room-tabs {
     flex: 0 0 auto;
     overflow-x: visible;
+  }
+
+  // Aktions-Buttons wie auf Desktop rechtsbündig.
+  //
+  // Auf Desktop erledigt das .room-tabs { flex: 1 } — hier oben aber bewusst
+  // auf flex: 0 0 auto gesetzt, damit der Header als Ganzes scrollen kann.
+  // Also stattdessen eine auto-Margin am ersten Button.
+  //
+  // Das ist genau das gewünschte Verhalten: eine auto-Margin verteilt nur
+  // POSITIVEN Freiraum. Passt alles nebeneinander → Buttons wandern nach
+  // rechts. Wird es zu eng, ist der Freiraum negativ, die Margin löst sich
+  // zu 0 auf und der Header scrollt wie bisher.
+  .btn-view-toggle {
+    margin-left: auto;
   }
 
   .btn-view-toggle,
@@ -5428,14 +5767,14 @@
       &.is-active .rf-mob-indicator__num {
         background: $color-accent;
         color: $color-dark;
-        border-color: $color-accent;
+        border-color: $color-accent-text;
       }
-      &.is-active .rf-mob-indicator__lbl { color: $color-accent; }
+      &.is-active .rf-mob-indicator__lbl { color: $color-accent-text; }
 
       &.is-done .rf-mob-indicator__num {
-        background: rgba(var(--color-accent-rgb), 0.2);
-        border-color: $color-accent;
-        color: $color-accent;
+        background: var(--accent-soft-bg);
+        border-color: $color-accent-text;
+        color: $color-accent-text;
       }
     }
 
@@ -5772,14 +6111,46 @@
     display: flex;
     flex-wrap: wrap;
     gap: 6px;
+
+    // .sub-filter__chip ist als volle Breite einnehmender Tab gebaut
+    // (width:100%, border-bottom als Indikator). Im Filter-Panel brauchen wir
+    // stattdessen kompakte Pills, die nebeneinander laufen und umbrechen.
+    .sub-filter__chip {
+      width: auto;
+      flex: 0 0 auto;
+      padding: 5px 12px;
+      border: 1px solid $color-border;
+      border-radius: 999px;
+      background: $color-surface;
+      color: $color-text-muted;
+      line-height: 1.6;
+      margin-bottom: 0;
+      white-space: nowrap;
+      filter: none;
+      transition: background 0.15s, border-color 0.15s, color 0.15s;
+
+      &:hover:not(.sub-filter__chip--active) {
+        border-color: rgba(var(--color-primary-rgb), 0.45);
+        color: $color-text-on-dark;
+      }
+
+      // Aktiv: Fläche + kräftigerer Rahmen statt Unterstrich
+      &--active {
+        background: var(--accent-soft-bg);
+        border-color: var(--accent-soft-border);
+        color: $color-accent-text;
+        font-weight: 700;
+        filter: none;
+      }
+    }
   }
 
   &__count {
     display: inline-block;
     font-size: 10px;
     font-weight: 700;
-    background: rgba(var(--color-accent-rgb), 0.22);
-    color: $color-accent;
+    background: var(--accent-soft-bg);
+    color: $color-accent-text;
     padding: 0 5px;
     border-radius: 999px;
     margin-left: 4px;
@@ -5793,9 +6164,9 @@
 // ═══════════════════════════════════════════════════════════════════════════
 :host-context(body:not(.dim-theme):not(.dark-theme)) {
 
-  // ── Header: weißer Hintergrund + klare Trennlinie ───────────────────────
+  // ── Header: heller Grauton + klare Trennlinie ───────────────────────────
   .raum-detail__header {
-    background: #ffffff;
+    background: #f6f6f6;
     border-bottom-color: rgba(0, 0, 0, 0.12);
     box-shadow: 0 1px 4px rgba(0, 0, 0, 0.06);
   }
@@ -5847,8 +6218,10 @@
     border: 1px solid rgba(var(--color-primary-rgb), 0.22);
     box-shadow: 0 2px 8px rgba(var(--color-primary-rgb), 0.08);
 
-    &__label { color: #111; }
-    &__summary { color: rgba(0, 0, 0, 0.55); }
+    // Datum-Label + Kalender-Icon im Primärblau (#004ac6) statt Schwarz/Gold
+    &__label,
+    &__label-icon { color: var(--color-primary); }
+    &__summary { color: #000000; }
   }
 
   // ── Zeitgruppen-Trennzeile: sichtbarer ──────────────────────────────────
@@ -5883,12 +6256,17 @@
     &__name  { color: #111111; font-weight: 600; }
     &__party { color: rgba(0, 0, 0, 0.50); }
     &__sub   { color: rgba(0, 0, 0, 0.50); }
+
+    // Notiz-Badge: das Akzent-Gelb (#ffb700) wäre auf der hellen Kachel
+    // praktisch unsichtbar (~1.7:1). Dunkleres Gold hält die gelbe Bedeutung
+    // und kommt auf rgba(255,183,0,0.18) über Weiß auf ~5:1.
+    &__info-badge--note mat-icon { color: #a16207; }
   }
 
   // ── Status-Badge (Aktiv / Verspätet / …) in Karten ──────────────────────
   .res-row__status-badge {
     font-weight: 700;
-    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.20);
+    box-shadow: inset 0 0 0 1px rgba(225, 225, 225, 0.20);
   }
 
   // ── Filter-Tabs ──────────────────────────────────────────────────────────
@@ -5926,7 +6304,7 @@
 
   // ── Freie-Slot-Einträge (Tagesübersicht-Sidebar) ─────────────────────────
   .tl-free-slot {
-    background: #ffffff;
+    background: #e1e1e1;
     border-color: rgba(0, 0, 0, 0.10);
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
 
@@ -5962,7 +6340,7 @@
   }
 
   .tl-waitlist-entry {
-    background: #ffffff;
+    background: #e1e1e1;
     border-color: rgba(0, 0, 0, 0.10);
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
 
@@ -6026,13 +6404,13 @@
     color: rgba(0, 0, 0, 0.60);
 
     &:hover {
-      background: rgba(0, 0, 0, 0.04);
+      background: #f2f2f2;
       border-color: rgba(0, 0, 0, 0.22);
       color: rgba(0, 0, 0, 0.80);
     }
 
     &--open {
-      background: rgba(0, 0, 0, 0.05);
+      background: #ececec;
       border-color: rgba(0, 0, 0, 0.22);
       color: rgba(0, 0, 0, 0.80);
       box-shadow: none;
@@ -6048,6 +6426,26 @@
     &__label {
       color: rgba(0, 0, 0, 0.40);
     }
+
+    // Pills im Panel: weißer Grund + Rahmen, Fläche nur im Aktiv-Zustand.
+    // border-bottom-color muss explizit zurückgesetzt werden, sonst schlägt
+    // die blaue Tab-Unterstreichung aus .sub-filter__chip--active durch.
+    &__chips .sub-filter__chip {
+      background: #ffffff;
+      border-color: rgba(0, 0, 0, 0.16);
+      color: rgba(0, 0, 0, 0.60);
+
+      &:hover:not(.sub-filter__chip--active) {
+        border-color: rgba(var(--color-primary-rgb), 0.45);
+        color: rgba(0, 0, 0, 0.85);
+      }
+
+      &--active {
+        background: var(--accent-soft-bg);
+        border-color: var(--accent-soft-border);
+        color: #000000;
+      }
+    }
   }
 
   // ── Status-Bar Chips (Aktiv / Verspätet / …) ─────────────────────────────
@@ -6060,14 +6458,19 @@
   }
 
   .sub-filter__chip--active {
-    color: rgba(0, 0, 0, 0.85);
+    color: #000000;
+    border-bottom-color: var(--color-primary);
+    // Der gelbe Glow aus dem Basis-Style passt nicht zum blauen Indikator
+    filter: none;
   }
 
   // ── Filter-Panel Count-Badge (Anzahl neben Chips) ─────────────────────────
-  // $color-accent = #ffb700 (gelb) → auf Weiß kaum sichtbar → dunkles Neutral
+  // $color-accent = #ffb700 (gelb) → auf Weiß kaum sichtbar → weißes Badge
+  // mit dünnem Rahmen, damit es sich vom hellen Header-Grau absetzt
   .filter-panel__count {
-    background: rgba(0, 0, 0, 0.10);
+    background: #ffffff;
     color: rgba(0, 0, 0, 0.65);
+    box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.14);
   }
 
   // ═══════════════════════════════════════════════════════════════════════════
@@ -6112,9 +6515,9 @@
         color: #111;
       }
       &--active {
-        background: rgba(var(--color-accent-rgb), 0.12);
-        border-color: rgba(var(--color-accent-rgb), 0.55);
-        color: #7a5a00;
+        background: var(--accent-soft-bg);
+        border-color: var(--accent-soft-border);
+        color: #000000;
       }
     }
 
@@ -6140,22 +6543,27 @@
           text-decoration-color: rgba(0, 0, 0, 0.22);
           &:hover { background: none; }
         }
+        // Verfügbare Tage: hellerer, wärmerer Orange-Layer als die übrigen
+        // Akzent-Flächen. Hover geht auf den regulären --accent-soft-bg.
         &.is-open:not(.is-selected):not(.is-today) {
-          background: rgba(var(--color-accent-rgb), 0.10);
-          border-color: rgba(var(--color-accent-rgb), 0.30);
-          color: #7a5a00;
-          &:hover { background: rgba(var(--color-accent-rgb), 0.18); border-color: rgba(var(--color-accent-rgb), 0.50); }
+          background: rgb(255 196 127 / 14%);
+          border-color: var(--accent-soft-border);
+          color: #000000;
+          &:hover { background: var(--accent-soft-bg); border-color: var(--accent-soft-border); }
         }
         &.is-today.is-open:not(.is-selected) {
-          background: rgba(var(--color-accent-rgb), 0.10);
-          border-color: rgba(var(--color-accent-rgb), 0.30);
-          color: #7a5a00;
+          background: rgb(255 196 127 / 14%);
+          border-color: var(--accent-soft-border);
+          color: #000000;
         }
+        // Selektierter Tag muss sich vom bloß "geöffneten" Tag abheben
+        // → sattere Fläche + voller Ring statt nur höherer Deckkraft.
         &.is-selected {
-          background: rgba(var(--color-accent-rgb), 0.15);
-          border-color: rgba(var(--color-accent-rgb), 0.55);
-          color: #7a5a00;
-          box-shadow: 0 0 0 1px rgba(var(--color-accent-rgb), 0.20);
+          background: var(--accent-soft-bg-hover);
+          border-color: var(--accent-soft-border);
+          color: #000000;
+          font-weight: 700;
+          box-shadow: 0 0 0 1px var(--accent-soft-border);
         }
       }
     }
@@ -6172,19 +6580,19 @@
         border-color: rgba(0, 0, 0, 0.22);
       }
       &--selected {
-        background: rgba(var(--color-accent-rgb), 0.10);
-        border-color: rgba(var(--color-accent-rgb), 0.50);
-        box-shadow: 0 0 0 1px rgba(var(--color-accent-rgb), 0.15);
-        .table-inline__num { color: #7a5a00; }
-        .table-inline__lbl { color: rgba(122, 90, 0, 0.65); }
+        background: var(--accent-soft-bg);
+        border-color: var(--accent-soft-border);
+        box-shadow: 0 0 0 1px var(--accent-soft-border);
+        .table-inline__num { color: #000000; }
+        .table-inline__lbl { color: rgba(0, 0, 0, 0.65); }
       }
       &--selected-table {
-        background: rgba(var(--color-accent-rgb), 0.10);
-        border-color: rgba(var(--color-accent-rgb), 0.50);
-        .table-inline__num { color: #7a5a00; }
+        background: var(--accent-soft-bg);
+        border-color: var(--accent-soft-border);
+        .table-inline__num { color: #000000; }
       }
       &--selected-full {
-        background: rgba(var(--color-accent-rgb), 0.10);
+        background: var(--accent-soft-bg);
         box-shadow: inset 0 0 0 2px #e53935;
         .table-inline__num { color: #c0392b; }
         .table-inline__lbl { color: rgba(192, 57, 43, 0.65); }
@@ -6196,11 +6604,18 @@
       .table-inline__num { font-size: 15px; }
     }
 
+    // Kinderstühle-Stepper
+    .rf-kinderstuehle__btn {
+      background: rgba(0, 0, 0, 0.04);
+      border-color: rgba(0, 0, 0, 0.14);
+      &:hover:not(:disabled) { background: rgba(0, 0, 0, 0.08); }
+    }
+
     // ── Eingabefelder im Formular ─────────────────────────────────────────────
     .field__input,
     .field__select,
     .field__textarea {
-      background: #ffffff;
+      background: #e1e1e1;
       border-color: rgba(0, 0, 0, 0.18);
       color: #111111;
       &::placeholder { color: rgba(0, 0, 0, 0.35); }
@@ -6249,7 +6664,7 @@
     }
     .field__input,
     .field__textarea {
-      background: #ffffff;
+      background: #e1e1e1;
       border-color: rgba(0, 0, 0, 0.18);
       color: #111111;
       &::placeholder { color: rgba(0, 0, 0, 0.35); }
@@ -6266,16 +6681,16 @@
 :host-context(body.dim-theme) {
 
   .room-tab--active {
-    color: $color-accent;
+    color: $color-accent-text;
 
     .room-tab__meta {
-      color: $color-accent;
+      color: $color-accent-text;
     }
   }
 
   .btn-new--walkin {
-    color: $color-accent;
-    &:hover { color: $color-accent; }
+    color: $color-accent-text;
+    &:hover { color: $color-accent-text; }
   }
 }
 
@@ -6309,11 +6724,12 @@
   flex-direction: column;
   align-items: center;
   gap: 3px;
-  background: rgba(15, 20, 30, 0.88);
+  background: rgba(var(--color-surface-rgb), 0.88);
   border: 1px solid rgba(var(--color-text-rgb), 0.12);
   border-radius: 10px;
   padding: 5px;
   backdrop-filter: blur(6px);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.10);
   pointer-events: all;
 }
 
@@ -6347,7 +6763,7 @@
 .plan-zoom-level {
   font-size: 10px;
   font-weight: 600;
-  color: rgba(var(--color-text-rgb), 0.4);
+  color: rgba(var(--color-text-rgb), 0.55);
   letter-spacing: 0.04em;
   min-width: 28px;
   text-align: center;
@@ -6680,7 +7096,7 @@
   border-radius: 7px;
   border: none !important;
   background: $color-primary !important;
-  color: #fff !important;
+  color: #f0f0f0 !important;
   cursor: pointer;
   flex-shrink: 0;
   transition: filter 0.15s;
@@ -7077,7 +7493,7 @@
     border: none;
     border-radius: 10px;
     background: $color-primary;
-    color: #fff;
+    color: #f0f0f0;
     font-size: 13px;
     font-weight: 700;
     cursor: pointer;

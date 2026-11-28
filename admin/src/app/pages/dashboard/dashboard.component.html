@@ -465,7 +465,7 @@
                       {{ r.party_size }} P
                       @if (r.table_number) {
                         <span class="rcr__dot">·</span>
-                        T{{ r.table_number }}
+                        T{{ getTableDisplay(r) }}
                       }
                     </span>
                   </div>

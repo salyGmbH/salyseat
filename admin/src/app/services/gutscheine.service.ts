@@ -58,8 +58,9 @@ export class GutscheineService {
     return this.http.post<Voucher>(this.base, dto);
   }
 
-  redeem(id: string): Observable<Voucher> {
-    return this.http.put<Voucher>(`${this.base}/${id}/redeem`, {});
+  /** amount weglassen = kompletten Restbetrag einlösen. */
+  redeem(id: string, amount?: number): Observable<Voucher> {
+    return this.http.put<Voucher>(`${this.base}/${id}/redeem`, amount != null ? { amount } : {});
   }
 
   delete(id: string): Observable<void> {

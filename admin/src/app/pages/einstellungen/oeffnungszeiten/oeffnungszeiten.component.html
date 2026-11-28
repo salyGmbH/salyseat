@@ -2,12 +2,16 @@
 <div class="settings-block">
   <div class="page-hero">
     <div class="page-hero__icon"><mat-icon>schedule</mat-icon></div>
-    <div>
+    <div style="flex:1">
       <h2 class="page-hero__title">{{ 'oeffnungszeiten.title' | translate }}</h2>
-      <p class="page-hero__sub">
-        {{ 'oeffnungszeiten.subtitle' | translate }}
-      </p>
+      <p class="page-hero__sub">{{ 'oeffnungszeiten.subtitle' | translate }}</p>
     </div>
+    <button class="info-button" [class.active]="infoOh()" (click)="infoOh.set(!infoOh())">
+      <mat-icon class="icon-info">info</mat-icon>
+    </button>
+  </div>
+  <div class="info-box" [class.open]="infoOh()">
+    {{ 'oeffnungszeiten.info_oh' | translate }}
   </div>
 </div>
 
@@ -33,9 +37,10 @@
 
           <!-- Toggle + Label -->
           <div class="day-row__label">
-            <button class="toggle" [class.toggle--on]="day.open" (click)="toggleDay(day)">
-              <span class="toggle__knob"></span>
-            </button>
+            <label class="toggle">
+              <input type="checkbox" [checked]="day.open" (change)="toggleDay(day)" />
+              <span class="toggle__track"><span class="toggle__thumb"></span></span>
+            </label>
             <span class="day-name">{{ day.label | translate }}</span>
           </div>
 
@@ -87,7 +92,7 @@
         } @else if (savedDays()) {
           <mat-icon>check</mat-icon> {{ 'common.saved' | translate }}
         } @else {
-          <mat-icon>save</mat-icon> {{ 'common.save' | translate }}
+          {{ 'common.save' | translate }}
         }
       </button>
     </div>
@@ -98,13 +103,19 @@
 <div class="settings-block sc-block">
 
   <div class="sc-header">
-    <div>
+    <div style="flex:1">
       <h2 class="section-title">{{ 'oeffnungszeiten.special' | translate }}</h2>
       <p class="section-sub">{{ 'oeffnungszeiten.special_hint' | translate }}</p>
     </div>
+    <button class="info-button" [class.active]="infoSc()" (click)="infoSc.set(!infoSc())">
+      <mat-icon class="icon-info">info</mat-icon>
+    </button>
     <button class="add-btn" (click)="openAddForm()" [disabled]="showAddForm()">
       <mat-icon>add</mat-icon> {{ 'oeffnungszeiten.add_entry' | translate }}
     </button>
+  </div>
+  <div class="info-box" [class.open]="infoSc()">
+    {{ 'oeffnungszeiten.info_sc' | translate }}
   </div>
 
   <!-- Hinzufügen-Formular -->

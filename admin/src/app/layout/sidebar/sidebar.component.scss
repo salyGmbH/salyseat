@@ -25,6 +25,39 @@
   }
 }
 
+// ─── Mobile-Close-Button (X oben rechts, nur im Off-Canvas-Drawer sichtbar) ──
+// Muss VOR dem @media-Block stehen: bei gleicher Spezifität gewinnt sonst
+// (Source-Order-Regel von CSS) diese unconditional display:none-Regel immer
+// gegen das display:flex aus der Media-Query, egal ob die Query greift.
+.sidebar__mobile-close {
+  display: none;
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(225, 225, 225, 0.06);
+  color: $color-text-muted;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  z-index: 1;
+  transition: background 0.2s, color 0.2s;
+
+  mat-icon {
+    font-size: 20px;
+    width: 20px;
+    height: 20px;
+  }
+
+  &:hover {
+    background: rgba(225, 225, 225, 0.12);
+    color: $color-text-on-dark;
+  }
+}
+
 // ─── Mobile ──────────────────────────────────────────────────────────────────
 // Wichtig: 768px war zu hoch angesetzt — viele iPads (z.B. iPad mini,
 // klassisches 9.7"-iPad) sind im Hochformat genau 768px breit und fielen
@@ -37,7 +70,7 @@
     top: 0;
     left: 0;
     height: 100%;
-    width: $sidebar-width !important;
+    width: 85% !important;
     transform: translateX(-100%);
     transition: transform 0.25s ease;
     z-index: 200;
@@ -45,6 +78,10 @@
     &.mobile-open {
       transform: translateX(0);
     }
+  }
+
+  .sidebar__mobile-close {
+    display: flex;
   }
 }
 
@@ -70,6 +107,10 @@
   flex-direction: column;
   padding: 12px 0;
   flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
 }
 
 .nav-item {
@@ -99,9 +140,9 @@
   }
 
   &.active {
-    background-color: rgba(var(--color-accent-rgb), 0.12);
-    color: $color-accent;
-    border-left-color: $color-accent;
+    background-color: var(--accent-soft-bg);
+    color: $color-accent-text;
+    border-left-color: $color-accent-text;
   }
 }
 
@@ -189,7 +230,7 @@
     }
 
     &.active {
-      color: $color-accent;
+      color: $color-accent-text;
     }
   }
 }
@@ -200,8 +241,8 @@
   font-weight: 700;
   padding: 2px 7px;
   border-radius: 20px;
-  background: rgba(var(--color-accent-rgb), 0.15);
-  color: var(--color-accent);
+  background: var(--accent-soft-bg);
+  color: $color-accent-text;
   letter-spacing: 0.3px;
   flex-shrink: 0;
 
@@ -223,7 +264,7 @@
   font-weight: 700;
   border-radius: 999px;
   background: var(--color-accent);
-  color: #fff;
+  color: #f0f0f0;
   flex-shrink: 0;
 }
 
@@ -300,8 +341,8 @@
   border-radius: 0;
   border: none;
   border-left: 3px solid $color-accent;
-  background: rgba(var(--color-accent-rgb), 0.12);
-  color: $color-accent;
+  background: var(--accent-soft-bg);
+  color: $color-accent-text;
   cursor: pointer;
   font-size: 14px;
   font-weight: 500;
@@ -311,14 +352,14 @@
   box-shadow: none;
 
   &:hover {
-    background: rgba(var(--color-accent-rgb), 0.2);
+    background: var(--accent-soft-bg-hover);
   }
 
   // Eingeklappt: zentriert
   &--collapsed {
     justify-content: center;
     padding: 12px 20px;
-    border-left-color: $color-accent;
+    border-left-color: $color-accent-text;
   }
 
   // Ungelesen: pulsierender Glow
@@ -355,8 +396,8 @@
   min-width: 20px;
   height: 20px;
   border-radius: 999px;
-  background: rgba(var(--color-accent-rgb), 0.2);
-  color: $color-accent;
+  background: var(--accent-soft-bg);
+  color: $color-accent-text;
   font-size: 11px;
   font-weight: 700;
   display: flex;
@@ -424,7 +465,7 @@
     width: 18px;
     height: 18px;
     flex-shrink: 0;
-    color: $color-accent;
+    color: $color-accent-text;
   }
 }
 
@@ -451,7 +492,7 @@
     font-size: 20px;
     width: 20px;
     height: 20px;
-    color: $color-accent;
+    color: $color-accent-text;
   }
 
   &:hover {
@@ -548,10 +589,24 @@
 
   // Nav-Item-Labels (Dashboard, Restaurantplan, ...): echtes Schwarz statt
   // dem transparenten $color-text-muted, das im Hellmodus verwaschen/grau wirkt.
-  .nav-item:not(.active) {
+  // Das hervorgehobene Item ist ausgenommen — sonst überschreibt diese Regel
+  // dessen Primärblau und "Raum Übersicht" wird schwarz.
+  .nav-item:not(.active):not(.nav-item--featured) {
     color: #000;
 
     &:hover { color: #000; }
+  }
+
+  // "Raum Übersicht": durchgehend Primärblau (#004ac6) — auch im Hover und im
+  // aktiven Zustand, der sonst auf $color-text-on-dark (= #000) umschaltet.
+  .nav-item--featured {
+    &,
+    &:hover,
+    &.active {
+      color: var(--color-primary);
+
+      mat-icon { color: var(--color-primary); }
+    }
   }
 
   .nav-item--locked {
@@ -559,5 +614,84 @@
     > span:not(.nav-item__plan-badge) {
       color: #000;
     }
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  MOBILE — Nav-Items als Karten (Optik wie "Schnellzugriff" im Dashboard,
+//  nur niedriger). Muss ganz am Dateiende stehen: bei gleicher Spezifität
+//  ("nav-item" vs. "nav-item") gewinnt sonst die weiter oben stehende
+//  Basis-Regel per Source-Order, egal ob diese Media-Query aktiv ist.
+// ═══════════════════════════════════════════════════════════════════════════
+@media (max-width: 640px) {
+  .nav-item {
+    margin: 4px 10px;
+    padding: 10px 12px;
+    gap: 12px;
+    background-color: $color-surface;
+    border: 1px solid $color-border;
+    border-left: 1px solid $color-border;
+    border-radius: 12px;
+
+    mat-icon {
+      width: 32px;
+      height: 32px;
+      font-size: 18px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 9px;
+      background: rgba(var(--color-text-rgb), 0.07);
+      color: $color-text-muted;
+      flex-shrink: 0;
+    }
+
+    &:hover {
+      background-color: $color-surface;
+      border-color: var(--accent-soft-border);
+    }
+
+    &.active {
+      background-color: var(--accent-soft-bg);
+      border-color: var(--accent-soft-border);
+
+      mat-icon {
+        background: var(--accent-soft-bg);
+        color: $color-accent-text;
+      }
+    }
+  }
+
+  .nav-item--featured {
+    margin: 4px 10px 10px;
+    padding: 10px 12px;
+
+    mat-icon {
+      width: 32px;
+      height: 32px;
+      font-size: 20px;
+      border-radius: 9px;
+      background: rgba(var(--color-primary-rgb), 0.15);
+      color: $color-primary;
+    }
+  }
+
+  .nav-item-group .nav-item__expand-btn {
+    height: calc(100% - 8px);
+    top: 4px;
+  }
+
+  .nav-submenu__item {
+    margin: 3px 10px 3px 26px;
+    padding: 8px 12px;
+    background-color: $color-surface;
+    border: 1px solid $color-border;
+    border-radius: 10px;
+  }
+
+  // Ein-/Ausklapp-Toggle (chevron_left/right) ist nur für die Desktop-
+  // Sidebar-Verschmälerung relevant — im mobilen Off-Canvas-Drawer überflüssig.
+  .sidebar__toggle {
+    display: none;
   }
 }

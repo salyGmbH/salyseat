@@ -30,6 +30,16 @@ class ShiftSettings
     #[ORM\Column(type: 'json')]
     private array $minStaff = [2, 2, 2, 2, 2, 1, 1];
 
+    /**
+     * Richtwert für die Personalbedarfs-Warnung: wie viele Gäste kann EIN
+     * Mitarbeiter pro Stunde realistisch bedienen? Bewusst ein einfacher,
+     * vom Tenant selbst einstellbarer Faktor statt einer "gelernten" Quote —
+     * Fine-Dining und Schnellrestaurant unterscheiden sich hier zu stark,
+     * um einen sinnvollen Default automatisch herzuleiten.
+     */
+    #[ORM\Column(type: 'smallint', options: ['unsigned' => true, 'default' => 8])]
+    private int $guestsPerStaffPerHour = 8;
+
     /** Konfigurierbare Zeiten für die built-in Schichten (early/late/night) */
     #[ORM\Column(type: 'json', nullable: true)]
     private ?array $shiftTimes = null;
@@ -50,9 +60,11 @@ class ShiftSettings
     public function getMinStaff(): array    { return $this->minStaff; }
     public function getShiftTimes(): ?array { return $this->shiftTimes; }
     public function getUserShifts(): ?array { return $this->userShifts; }
+    public function getGuestsPerStaffPerHour(): int { return $this->guestsPerStaffPerHour; }
 
     public function setOvertimeLimit(int $limit): void { $this->overtimeLimit = max(1, $limit); }
     public function setMinStaff(array $minStaff): void { $this->minStaff = $minStaff; }
     public function setShiftTimes(?array $shiftTimes): void { $this->shiftTimes = $shiftTimes; }
     public function setUserShifts(?array $userShifts): void { $this->userShifts = $userShifts; }
+    public function setGuestsPerStaffPerHour(int $value): void { $this->guestsPerStaffPerHour = max(1, $value); }
 }

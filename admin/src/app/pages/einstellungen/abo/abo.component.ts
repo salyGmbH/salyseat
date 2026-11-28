@@ -1,9 +1,7 @@
 import { Component, inject, signal } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
 import { MatIconModule } from '@angular/material/icon';
 import { TranslateModule } from '@ngx-translate/core';
 import { PlanService } from '../../../services/plan.service';
-import { AuthService } from '../../../services/auth.service';
 import { Plan } from '../../../services/auth.types';
 
 interface PlanFeatureRow {
@@ -31,11 +29,7 @@ interface PlanCard {
 })
 export class AboComponent {
   readonly planService = inject(PlanService);
-  private readonly auth = inject(AuthService);
-  private readonly http = inject(HttpClient);
 
-  readonly saving      = signal(false);
-  readonly saved       = signal(false);
   readonly infoOpen    = signal(false);
   readonly infoAddons  = signal(false);
 
@@ -62,6 +56,17 @@ export class AboComponent {
   formatPrice(cents: number | undefined | null): string {
     if (cents == null) return '';
     return (cents / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
+  }
+
+  formatDueDate(iso: string | null): string {
+    if (!iso) return '';
+    const [y, m, d] = iso.split('-');
+    return `${d}.${m}.${y}`;
+  }
+
+  contractDurationLabel(): string {
+    const labels: Record<string, string> = { monthly: 'monatlich', yearly: 'jährlich', '2yearly': 'alle 2 Jahre' };
+    return labels[this.planService.contractDuration() ?? ''] ?? '';
   }
 
   readonly plans: PlanCard[] = [
@@ -197,26 +202,9 @@ export class AboComponent {
     return this.planService.currentPlan() === plan;
   }
 
+  /** Rein optisch (Karten-Hervorhebung "besser als aktuell") — kein Klick-Ziel mehr, Plan-Wechsel läuft nur noch über die Superadmin. */
   isUpgrade(plan: Plan): boolean {
     const rank: Record<Plan, number> = { tisch: 1, menu: 2, maitre: 3 };
     return rank[plan] > rank[this.planService.currentPlan()];
-  }
-
-  selectPlan(plan: Plan): void {
-    if (this.saving()) return;
-    this.saving.set(true);
-    this.saved.set(false);
-
-    this.http.patch<{ plan: Plan }>('/api/v1/admin/tenant/settings/plan', { plan }).subscribe({
-      next: () => {
-        this.auth.refreshUser();
-        this.saving.set(false);
-        this.saved.set(true);
-        setTimeout(() => this.saved.set(false), 3000);
-      },
-      error: () => {
-        this.saving.set(false);
-      },
-    });
   }
 }

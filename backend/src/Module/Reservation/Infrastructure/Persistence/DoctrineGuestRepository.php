@@ -50,10 +50,13 @@ class DoctrineGuestRepository extends ServiceEntityRepository implements GuestRe
             // Anfang des Felds ODER direkt nach einem Leerzeichen (z.B.
             // Nachname). Bei der E-Mail reicht der Anfang der Adresse, sonst
             // matchen kurze Buchstabenfolgen wie "la" auch mitten in
-            // "lila@lila.wee" oder "angela@linse-beck.de".
-            $qb->andWhere('g.name LIKE :searchStart OR g.name LIKE :searchWord OR g.email LIKE :searchStart')
+            // "lila@lila.wee" oder "angela@linse-beck.de". Die Telefonnummer
+            // wird an beliebiger Stelle gematcht, da Nutzer Nummern oft ohne
+            // führende Vorwahl/Leerzeichen eingeben.
+            $qb->andWhere('g.name LIKE :searchStart OR g.name LIKE :searchWord OR g.email LIKE :searchStart OR g.phone LIKE :searchAny')
                ->setParameter('searchStart', $search . '%')
-               ->setParameter('searchWord', '% ' . $search . '%');
+               ->setParameter('searchWord', '% ' . $search . '%')
+               ->setParameter('searchAny', '%' . $search . '%');
         }
 
         return $qb->getQuery()->getResult();
@@ -69,9 +72,10 @@ class DoctrineGuestRepository extends ServiceEntityRepository implements GuestRe
         if ($search !== null && $search !== '') {
             // Gleiche Logik wie in listByTenant() — muss synchron bleiben,
             // sonst weicht die Trefferzahl (Pagination) vom Ergebnis ab.
-            $qb->andWhere('g.name LIKE :searchStart OR g.name LIKE :searchWord OR g.email LIKE :searchStart')
+            $qb->andWhere('g.name LIKE :searchStart OR g.name LIKE :searchWord OR g.email LIKE :searchStart OR g.phone LIKE :searchAny')
                ->setParameter('searchStart', $search . '%')
-               ->setParameter('searchWord', '% ' . $search . '%');
+               ->setParameter('searchWord', '% ' . $search . '%')
+               ->setParameter('searchAny', '%' . $search . '%');
         }
 
         return (int) $qb->getQuery()->getSingleScalarResult();

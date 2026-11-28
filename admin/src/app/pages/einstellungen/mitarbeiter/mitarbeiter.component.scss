@@ -13,8 +13,11 @@
   --role-admin:         #ef4444;
   --role-admin-rgb:     239, 68, 68;
 
-  --role-manager:       #2979ff;
-  --role-manager-rgb:   41, 121, 255;
+  // Manager-Blau ist das Brand-Blau und folgt deshalb dem Theme: im Hellmodus
+  // das satte #004ac6, in Dim/Dark das helle #2979ff. Fest verdrahtet blieb es
+  // sonst als einziger Wert auf dem alten Hellblau stehen.
+  --role-manager:       var(--color-primary);
+  --role-manager-rgb:   var(--color-primary-rgb);
 
   --role-staff:         #14b8a6;
   --role-staff-rgb:     20, 184, 166;
@@ -61,8 +64,8 @@
   padding: 0 8px;
   border-radius: 999px;
 
-  background: rgba(var(--color-accent-rgb), 0.15);
-  color: $color-accent;
+  background: var(--accent-soft-bg);
+  color: $color-accent-text;
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.2px;
@@ -79,33 +82,30 @@
 .ghost-button {
   width: 34px;
   height: 34px;
-  border-radius: 8px;
-  border: 1px solid $color-border;
+  border-radius: 50%;
+  border: none;
   background: transparent;
-  color: $color-text-muted;
+  color: $color-accent-text;
   cursor: pointer;
 
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: 0.2s;
+  transition: background .2s, transform .2s;
 
   mat-icon {
-    font-size: 18px;
-    width: 18px;
-    height: 18px;
+    font-size: 20px;
+    width: 20px;
+    height: 20px;
   }
 
   &:hover {
-    border-color: $color-accent;
-    color: $color-accent;
-    background: rgba(var(--color-accent-rgb), 0.06);
+    background: var(--accent-soft-bg-hover);
+    transform: scale(1.05);
   }
 
   &.active {
-    border-color: $color-accent;
-    color: $color-accent;
-    background: rgba(var(--color-accent-rgb), 0.12);
+    background: var(--accent-soft-bg);
   }
 }
 
@@ -136,7 +136,7 @@
   }
 
   &:hover {
-    background: color-mix(in srgb, $color-accent 92%, white);
+    background: color-mix(in srgb, $color-accent 92%, #e1e1e1);
     transform: translateY(-1px);
     box-shadow: 0 4px 14px rgba(var(--color-accent-rgb), 0.36);
   }
@@ -268,7 +268,7 @@
   transition: border-color 0.2s, background 0.2s, transform 0.15s, box-shadow 0.2s;
 
   &:hover {
-    border-color: rgba(var(--color-accent-rgb), 0.35);
+    border-color: var(--accent-soft-border);
     box-shadow: 0 4px 14px rgba(0, 0, 0, 0.06);
     transform: translateY(-1px);
   }
@@ -318,7 +318,7 @@
   font-size: 14px;
   font-weight: 700;
   letter-spacing: 0.3px;
-  color: #fff;
+  color: #f0f0f0;
 
   background: linear-gradient(135deg, $color-accent, color-mix(in srgb, $color-accent 60%, #111));
   flex-shrink: 0;
@@ -412,6 +412,137 @@
     background: rgba(var(--role-staff-rgb), 0.10);
     color: var(--role-staff);
     border-color: rgba(var(--role-staff-rgb), 0.25);
+  }
+}
+
+/* ===================== MITARBEITER-TAGS (Abteilung) ===================== */
+.employee-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.tag-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.tag-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tag-chip {
+  --tag-color: #{$color-accent};
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid $color-border;
+  background: rgba(var(--color-text-rgb), 0.03);
+  color: $color-text-muted;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: 0.15s;
+
+  &:hover { border-color: var(--tag-color); }
+
+  &.active {
+    border-color: var(--tag-color);
+    background: color-mix(in srgb, var(--tag-color) 16%, transparent);
+    color: var(--tag-color);
+  }
+
+  &--add {
+    color: $color-text-muted;
+    background: transparent;
+    border-style: dashed;
+
+    mat-icon { font-size: 15px; width: 15px; height: 15px; }
+  }
+}
+
+.tag-manage-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tag-manage-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: rgba(var(--color-text-rgb), 0.03);
+}
+
+.tag-add-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+
+  input[type="text"] {
+    flex: 1;
+    padding: 10px 12px;
+    border-radius: 9px;
+    border: 1px solid $color-border;
+    background: $color-surface;
+    color: $color-text-on-dark;
+    font-size: 13px;
+    outline: none;
+    transition: border-color 0.18s, box-shadow 0.18s;
+
+    &::placeholder { color: rgba(var(--color-text-rgb), 0.4); }
+
+    &:focus {
+      border-color: $color-accent-text;
+      box-shadow: 0 0 0 3px rgba(var(--color-accent-rgb), 0.18);
+    }
+  }
+
+  // Nativen Color-Picker auf das Border-Radius/Border-Vokabular der übrigen
+  // Felder umstylen, statt den unstyled Browser-Standard-Swatch zu zeigen.
+  input[type="color"] {
+    -webkit-appearance: none;
+    appearance: none;
+    flex-shrink: 0;
+    width: 38px;
+    height: 38px;
+    padding: 0;
+    border-radius: 9px;
+    border: 1px solid $color-border;
+    background: transparent;
+    cursor: pointer;
+
+    &::-webkit-color-swatch-wrapper { padding: 3px; }
+    &::-webkit-color-swatch { border: none; border-radius: 6px; }
+    &::-moz-color-swatch     { border: none; border-radius: 6px; }
+
+    &:focus {
+      border-color: $color-accent-text;
+      box-shadow: 0 0 0 3px rgba(var(--color-accent-rgb), 0.18);
+    }
+  }
+
+  .btn-secondary {
+    flex-shrink: 0;
+    height: 38px;
+
+    &:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+      &:hover { border-color: $color-border; color: $color-text-on-dark; }
+    }
   }
 }
 
@@ -525,45 +656,43 @@
 }
 
 /* ===================== SWITCH ===================== */
-.switch {
+.toggle {
   position: relative;
-  display: inline-block;
-  width: 38px;
-  height: 22px;
-
-  input {
-    opacity: 0;
-    width: 0;
-    height: 0;
-  }
-}
-
-.slider {
-  position: absolute;
-  inset: 0;
-  background: rgba(var(--color-text-rgb), 0.15);
-  border-radius: 999px;
+  display: inline-flex;
   cursor: pointer;
-  transition: 0.2s;
+  flex-shrink: 0;
 
-  &::before {
-    content: "";
+  input { position: absolute; opacity: 0; width: 0; height: 0; }
+
+  &__track {
+    width: 44px;
+    height: 24px;
+    background: rgba(var(--color-text-rgb), 0.12);
+    border-radius: 99px;
+    transition: background 0.2s;
+    position: relative;
+  }
+
+  &__thumb {
     position: absolute;
-    width: 16px;
-    height: 16px;
     top: 3px;
     left: 3px;
-    background: #fff;
+    width: 18px;
+    height: 18px;
     border-radius: 50%;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
-    transition: 0.2s;
+    background: #e1e1e1;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.25);
+    transition: transform 0.2s;
   }
-}
 
-input:checked + .slider {
-  background: $color-accent;
-
-  &::before { transform: translateX(16px); }
+  input:checked ~ .toggle__track {
+    background: var(--accent-soft-bg);
+  }
+  input:checked ~ .toggle__track .toggle__thumb {
+    transform: translateX(20px);
+    background: $color-accent;
+    box-shadow: 0 1px 6px rgba(var(--color-accent-rgb), 0.6);
+  }
 }
 
 /* ===================== EMPTY ===================== */
@@ -592,36 +721,6 @@ input:checked + .slider {
   display: flex;
   justify-content: flex-end;
   margin-top: 18px;
-}
-
-.save-button {
-  padding: 10px 18px;
-  border-radius: 10px;
-  border: none;
-  cursor: pointer;
-
-  background: $color-accent;
-  color: #111;
-  font-weight: 600;
-  font-size: 13px;
-  letter-spacing: 0.1px;
-
-  transition: all 0.25s ease;
-  box-shadow: 0 2px 8px rgba(var(--color-accent-rgb), 0.28);
-
-  &:hover {
-    background: color-mix(in srgb, $color-accent 92%, white);
-    transform: translateY(-1px);
-  }
-
-  &.saved {
-    background: #22c55e;
-    color: #fff;
-    transform: scale(1.03);
-    box-shadow: 0 2px 12px rgba(34, 197, 94, 0.35);
-
-    &:hover { background: color-mix(in srgb, #22c55e 92%, white); }
-  }
 }
 
 /* ===================== MODAL ===================== */
@@ -719,7 +818,7 @@ input:checked + .slider {
     &::placeholder { color: rgba(var(--color-text-rgb), 0.4); }
 
     &:focus {
-      border-color: $color-accent;
+      border-color: $color-accent-text;
       box-shadow: 0 0 0 3px rgba(var(--color-accent-rgb), 0.18);
     }
 
@@ -870,7 +969,7 @@ input:checked + .slider {
       font-size: 16px;
       width: 16px;
       height: 16px;
-      color: $color-accent;
+      color: $color-accent-text;
     }
   }
 
@@ -946,6 +1045,10 @@ input:checked + .slider {
 }
 
 .btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+
   padding: 8px 14px;
   border-radius: 9px;
   border: 1px solid $color-border;
@@ -956,9 +1059,11 @@ input:checked + .slider {
   cursor: pointer;
   transition: 0.18s;
 
+  mat-icon { font-size: 16px; width: 16px; height: 16px; }
+
   &:hover {
-    border-color: $color-accent;
-    color: $color-accent;
+    border-color: $color-accent-text;
+    color: $color-accent-text;
   }
 }
 
@@ -975,7 +1080,7 @@ input:checked + .slider {
   transition: 0.18s;
 
   &:hover {
-    background: color-mix(in srgb, $color-accent 92%, white);
+    background: color-mix(in srgb, $color-accent 92%, #e1e1e1);
     transform: translateY(-1px);
     box-shadow: 0 4px 14px rgba(var(--color-accent-rgb), 0.36);
   }

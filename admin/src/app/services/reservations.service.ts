@@ -122,7 +122,25 @@ export class ReservationsService {
     room_number?: string;
     /** Mitarbeiter-ID-Abfrage (Audit-Trail) — nur gesetzt wenn der Schalter aktiv ist. */
     performed_by_employee_number?: number;
+    kinder_stuehle?: number;
   }): Observable<Reservation> {
     return this.http.post<Reservation>(this.base, payload);
+  }
+
+  /**
+   * Verfügbarkeits-Check für ein Venue/Datum(/Uhrzeit) — nutzt denselben
+   * öffentlichen Endpoint wie das Buchungswidget, damit im Admin-Bereich
+   * (z. B. beim manuellen Anlegen einer Reservierung) live geprüft werden
+   * kann, wie viele Kinderstühle im gewählten Zeitfenster noch frei sind.
+   * `excludeReservationId` verhindert, dass eine gerade bearbeitete
+   * Reservierung ihre eigene Buchung selbst blockiert.
+   */
+  checkAvailability(venueId: string, date: string, time?: string, excludeReservationId?: string): Observable<{ bookedKinderStuehle?: number }> {
+    let qp = new HttpParams().set('venue_id', venueId).set('date', date);
+    if (time)                qp = qp.set('time', time);
+    if (excludeReservationId) qp = qp.set('exclude_reservation_id', excludeReservationId);
+    return this.http.get<{ bookedKinderStuehle?: number }>('/api/v1/widget/availability', { params: qp }).pipe(
+      catchError(() => of({ bookedKinderStuehle: 0 })),
+    );
   }
 }

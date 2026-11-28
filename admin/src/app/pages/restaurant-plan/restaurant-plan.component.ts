@@ -95,6 +95,8 @@ export class RestaurantPlanComponent implements OnInit {
   selectedWallId  = signal<number | null>(null);
   selectedDecorId = signal<number | null>(null);
   editingSeatsId  = signal<number | null>(null);
+  /** Tisch, dessen frei definierbare Tischnummer gerade bearbeitet wird. */
+  editingNumberId = signal<number | null>(null);
 
   /**
    * Kombinieren-Modus: solange gesetzt, wartet der Editor auf den Klick auf
@@ -108,6 +110,10 @@ export class RestaurantPlanComponent implements OnInit {
 
   /** Öffnet/schließt die Übersicht "Welche Tische sind kombiniert?" im Header. */
   combineOverviewOpen = signal(false);
+
+  /** Öffnet/schließt den fixierten Hilfe-Dialog, der die Editor-Funktionen
+   *  (Zusammenstellen vs. Kombinieren, Sperren, Palette, ...) erklärt. */
+  helpOpen = signal(false);
 
   // Edit-Modus: id des geladenen Raums, sonst null = neuer Raum
   editingRoomId  = signal<string | null>(null);
@@ -124,6 +130,10 @@ export class RestaurantPlanComponent implements OnInit {
   deleteConfirmOpen  = signal(false);
   deleteError        = signal<string | null>(null);
   deleteBlockedCount = signal<number | null>(null); // > null = 409, zeigt Force-Option
+
+  /** Sicherheitsabfrage vor dem Aufheben einer Raum-/Tischsperrung, damit ein
+   *  versehentlicher Klick auf den Papierkorb nicht sofort die Sperrung löscht. */
+  unblockConfirm = signal<{ scope: 'room' | 'table'; id: string } | null>(null);
   mergeSeatsInput    = 8;
   roomNameInput      = '';
 
@@ -193,6 +203,10 @@ export class RestaurantPlanComponent implements OnInit {
     return this.savedRooms().find(r => r.id === id)?.isBlockedToday ?? false;
   });
 
+  /** Gesamtzahl aktiver Sperrzeiten (Raum + einzelne Tische) für den Badge
+   *  am "Raum / Tisch sperren"-Button. */
+  readonly totalActiveBlocks = computed(() => this.venueBlocks().length + this.tableBlocksForRoom().length);
+
   readonly saving = signal(false);
 
   ngOnInit(): void {
@@ -234,6 +248,22 @@ export class RestaurantPlanComponent implements OnInit {
       ...decors.map(d => d.id),
     );
     this.nextId = maxId + 1;
+
+    // Sperrzeiten direkt mitladen, damit der Badge am "Raum / Tisch
+    // sperren"-Button auch ohne geöffneten Dialog die korrekte Anzahl zeigt.
+    this.loadBlocksForRoom(room.id);
+  }
+
+  /** Lädt Raum- und Tisch-Sperrzeiten für die angegebene Raum-ID neu. */
+  private loadBlocksForRoom(id: string) {
+    this.roomBlocksSvc.getBlocks(id).subscribe({
+      next: blocks => this.venueBlocks.set(blocks),
+      error: () => this.venueBlocks.set([]),
+    });
+    this.tableBlockSvc.loadForVenue(id).subscribe({
+      next: () => this.tableBlocksForRoom.set(this.tableBlockSvc.blocksForRoom(id)),
+      error: () => this.tableBlocksForRoom.set([]),
+    });
   }
 
   // ── Editor ───────────────────────────────────────────────────────────────
@@ -426,14 +456,7 @@ export class RestaurantPlanComponent implements OnInit {
     this.blockError.set(null);
     this.blockAffectedReservations.set([]);
 
-    this.roomBlocksSvc.getBlocks(id).subscribe({
-      next: blocks => this.venueBlocks.set(blocks),
-      error: () => this.venueBlocks.set([]),
-    });
-    this.tableBlockSvc.loadForVenue(id).subscribe({
-      next: () => this.tableBlocksForRoom.set(this.tableBlockSvc.blocksForRoom(id)),
-      error: () => this.tableBlocksForRoom.set([]),
-    });
+    this.loadBlocksForRoom(id);
     this.blockModalOpen.set(true);
   }
 
@@ -511,7 +534,25 @@ export class RestaurantPlanComponent implements OnInit {
     });
   }
 
-  removeBlock(blockId: string) {
+  /** Öffnet die Sicherheitsabfrage vor dem Aufheben einer Sperrung. */
+  requestUnblock(scope: 'room' | 'table', blockId: string) {
+    this.unblockConfirm.set({ scope, id: blockId });
+  }
+
+  cancelUnblock() {
+    this.unblockConfirm.set(null);
+  }
+
+  /** Nach Bestätigung der Abfrage: tatsächliches Löschen der Sperrung. */
+  confirmUnblock() {
+    const c = this.unblockConfirm();
+    if (!c) return;
+    this.unblockConfirm.set(null);
+    if (c.scope === 'room') this.removeBlock(c.id);
+    else this.removeTableBlock(c.id);
+  }
+
+  private removeBlock(blockId: string) {
     const id = this.editingRoomId();
     if (!id) return;
     this.roomBlocksSvc.deleteBlock(id, blockId).subscribe(() => {
@@ -520,7 +561,7 @@ export class RestaurantPlanComponent implements OnInit {
     });
   }
 
-  removeTableBlock(blockId: string) {
+  private removeTableBlock(blockId: string) {
     const id = this.editingRoomId();
     if (!id) return;
     this.tableBlockSvc.removeBlock(id, blockId).subscribe(() => {
@@ -752,7 +793,7 @@ export class RestaurantPlanComponent implements OnInit {
       const type = this.dragFromPalette as TableType;
       const { w, h } = this.getTableSize(type);
       this.placedTables.update(ts => [...ts, {
-        id: this.nextId++, type,
+        id: this.nextTableId(), type,
         x: Math.max(0, cx - w / 2), y: Math.max(0, cy - h / 2),
         rotation: 0, scale: 1,
         seats: type === 'long' ? 6 : 4,
@@ -916,6 +957,99 @@ export class RestaurantPlanComponent implements OnInit {
     const seats = Math.max(1, Math.min(20, parseInt(raw) || 4));
     this.placedTables.update(ts => ts.map(t => t.id === id ? { ...t, seats } : t));
     this.editingSeatsId.set(null);
+  }
+
+  // ── Frei definierbare Tischnummer ───────────────────────────────────────
+  //
+  // `displayNumber` ist unabhängig von der internen, technischen `id` — die
+  // `id` bleibt intern unverändert (wird z. B. für Reservierungs-Zuordnung
+  // genutzt), `displayNumber` ist rein die dem Gastronomen frei überlassene
+  // Beschriftung (z. B. passend zum eigenen Kassensystem, auch "A1" o. Ä.
+  // möglich). Ist sie leer, wird überall `id` als Anzeige-Fallback genutzt.
+
+  /** Anzeigewert für einen Tisch: eigene Nummer, sonst die technische id. */
+  getDisplayNumber(table: PlacedTable): string {
+    const custom = table.displayNumber?.trim();
+    return custom ? custom : String(table.id);
+  }
+
+  /** Wie getDisplayNumber, aber ausgehend von einer reinen Tisch-id (z. B.
+   *  aus TableBlock.tableId) — sucht den Tisch in placedTables(). */
+  getDisplayNumberById(id: number): string {
+    const t = this.placedTables().find(x => x.id === id);
+    return t ? this.getDisplayNumber(t) : String(id);
+  }
+
+  /**
+   * Nächste freie technische id für einen NEUEN Tisch — zieht aus dem
+   * geteilten `nextId`-Zähler, überspringt dabei aber Werte, deren
+   * String-Form bereits als `displayNumber` (oder id-Fallback) eines
+   * bestehenden Tisches im selben Raum vergeben ist. Verhindert, dass ein
+   * frisch platzierter Tisch stillschweigend dieselbe Nummer zeigt wie ein
+   * Tisch mit manuell vergebener Nummer (siehe applyDisplayNumber — die
+   * dortige Kollisionsprüfung greift nur bei manueller Bearbeitung, nicht
+   * bei automatisch vergebenen ids).
+   */
+  private nextTableId(): number {
+    const taken = new Set(this.placedTables().map(t => this.getDisplayNumber(t).toLowerCase()));
+    let candidate = this.nextId++;
+    while (taken.has(String(candidate).toLowerCase())) {
+      candidate = this.nextId++;
+    }
+    return candidate;
+  }
+
+  /** Fehlermeldung, falls die zuletzt eingegebene Tischnummer im selben Raum
+   *  schon vergeben ist (z. B. an eine andere freie Nummer oder die
+   *  Fallback-id eines anderen Tisches). Wird unter dem Eingabefeld gezeigt,
+   *  solange sie gesetzt ist — der Bearbeitungsmodus bleibt dabei offen. */
+  numberError = signal<string | null>(null);
+
+  openNumberEdit(event: Event, id: number) {
+    event.stopPropagation();
+    this.numberError.set(null);
+    this.editingNumberId.set(id);
+    setTimeout(() => {
+      const input = this.canvasRef.nativeElement.querySelector('.table-number__input') as HTMLInputElement;
+      input?.focus(); input?.select();
+    }, 0);
+  }
+
+  onNumberKeydown(event: KeyboardEvent, id: number) {
+    if (event.key === 'Enter')  this.applyDisplayNumber(id, (event.target as HTMLInputElement).value);
+    if (event.key === 'Escape') { this.numberError.set(null); this.editingNumberId.set(null); }
+  }
+
+  onNumberBlur(event: FocusEvent, id: number) {
+    this.applyDisplayNumber(id, (event.target as HTMLInputElement).value);
+  }
+
+  /**
+   * Prüft vor dem Speichern, ob die Nummer (oder — falls leer — die auf die
+   * id zurückfallende Anzeige) mit einem ANDEREN Tisch im selben Raum
+   * kollidiert. Räume sind unabhängig voneinander: `placedTables()` enthält
+   * immer nur die Tische des gerade bearbeiteten Raums, "4" in Raum A und "4"
+   * in Raum B sind also automatisch kein Konflikt. Bei Kollision wird NICHT
+   * gespeichert, stattdessen bleibt der Bearbeitungsmodus offen und
+   * `numberError` zeigt eine Meldung an.
+   */
+  private applyDisplayNumber(id: number, raw: string) {
+    const trimmed  = raw.trim().slice(0, 6);
+    const effective = trimmed || String(id);
+
+    const conflict = this.placedTables().some(t =>
+      t.id !== id && this.getDisplayNumber(t).toLowerCase() === effective.toLowerCase(),
+    );
+    if (conflict) {
+      this.numberError.set(`Tischnummer „${effective}" ist in diesem Raum schon vergeben.`);
+      return;
+    }
+
+    this.numberError.set(null);
+    this.placedTables.update(ts => ts.map(t =>
+      t.id === id ? { ...t, displayNumber: trimmed || undefined } : t
+    ));
+    this.editingNumberId.set(null);
   }
 
   // ── Sitzplatzpositionen ───────────────────────────────────────────────────
@@ -1183,6 +1317,9 @@ export class RestaurantPlanComponent implements OnInit {
   }
   closeCombineOverview() { this.combineOverviewOpen.set(false); }
 
+  openHelp() { this.helpOpen.set(true); }
+  closeHelp() { this.helpOpen.set(false); }
+
   // ── Merge-Paare für Darstellung ───────────────────────────────────────────
 
   getMergedPairs(): Array<{ a: PlacedTable; b: PlacedTable }> {
@@ -1334,7 +1471,7 @@ export class RestaurantPlanComponent implements OnInit {
         this.palettePointerType = null;
         this.dragFromPalette    = null;
         const { x: wx, y: wy } = this.clientToWorld(event.clientX, event.clientY);
-        const newId = this.nextId++;
+        const newId = (type === 'wall' || this.isDecorType(type)) ? this.nextId++ : this.nextTableId();
 
         if (type === 'wall') {
           this.placedWalls.update(ws => [...ws, { id: newId, x: wx, y: wy, length: 120, rotation: 0 }]);

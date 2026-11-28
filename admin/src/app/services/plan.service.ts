@@ -120,4 +120,40 @@ export class PlanService {
     const labels: Record<Plan, string> = { tisch: 'Tisch', menu: 'Menü', maitre: 'Maître' };
     return labels[from];
   }
+
+  // ── Kostenübersicht (tatsächlich zu zahlender Betrag) ───────────────────────
+
+  /** Vertragsdauer laut Superadmin-Pflege — steuert den Monats-Aufschlag. null = noch nicht festgelegt. */
+  readonly contractDuration = computed(() => this.auth.user()?.contractDuration ?? null);
+
+  /** Nächste rechnerische Fälligkeit (ISO-Datum) — null solange kein Vertragsbeginn hinterlegt ist. */
+  readonly nextDueDate = computed(() => this.auth.user()?.nextDueDate ?? null);
+
+  readonly MONTHLY_SURCHARGE = 1.10;
+
+  /**
+   * Nur die tatsächlich SEPARAT GEBUCHTEN Add-ons (nicht die, die durch den
+   * Plan automatisch enthalten sind — die sind schon im Plan-Preis drin und
+   * dürften sonst doppelt berechnet werden).
+   */
+  readonly purchasedAddons = computed<AddonDefinition[]>(() => {
+    const purchasedKeys = this.auth.user()?.addons ?? [];
+    return this.addons().filter(a => purchasedKeys.includes(a.key) && a.priceCents != null);
+  });
+
+  /**
+   * Gesamtkosten pro Monat in Cent: Plan-Preis + separat gebuchte Add-ons,
+   * inkl. 10%-Monats-Aufschlag falls contractDuration === 'monthly' (spiegelt
+   * denselben Aufschlag, der auch im Superadmin und in der Plan-Vorschau
+   * dieser Seite angezeigt wird). null solange kein Plan-Preis geladen ist.
+   */
+  readonly totalMonthlyCents = computed<number | null>(() => {
+    const planCents = this.prices()?.[this.currentPlan()];
+    if (planCents == null) return null;
+
+    const addonSum = this.purchasedAddons().reduce((sum, a) => sum + (a.priceCents ?? 0), 0);
+    const base = planCents + addonSum;
+
+    return this.contractDuration() === 'monthly' ? Math.round(base * this.MONTHLY_SURCHARGE) : base;
+  });
 }

@@ -35,6 +35,7 @@ final class ListGuestsHandler
                 'allergies'           => $g->getAllergies(),
                 'blocked'             => $g->isBlocked(),
                 'blocked_reason'      => $g->getBlockedReason(),
+                'marketing_opt_out'   => $g->isMarketingOptOut(),
                 'internal_notes'      => $g->getInternalNotes(),
                 'gasttypen'           => $g->getGasttypen(),
                 'hinweise'            => $g->getHinweise(),

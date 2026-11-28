@@ -49,6 +49,50 @@
         {{ t().successSaved }}
       </p>
       <p class="success-hint">{{ t().successConfirmEmail }}</p>
+
+      @if (calendarEvent()) {
+        <div class="calendar-add">
+          <span class="calendar-add__label">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="12" height="12" aria-hidden="true">
+              <rect x="2" y="3.5" width="16" height="14" rx="2.5"/>
+              <line x1="2" y1="8.5" x2="18" y2="8.5"/>
+              <line x1="6.5" y1="1" x2="6.5" y2="5.5"/>
+              <line x1="13.5" y1="1" x2="13.5" y2="5.5"/>
+            </svg>
+            {{ t().calendarAddTitle }}
+          </span>
+          <div class="calendar-add__row">
+            <button type="button" class="calendar-add__btn" (click)="addToGoogleCalendar()">
+              <svg class="calendar-add__icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" width="15" height="15" aria-hidden="true">
+                <rect x="2" y="3.5" width="16" height="14" rx="2.5"/>
+                <line x1="2" y1="8.5" x2="18" y2="8.5"/>
+                <line x1="6.5" y1="1" x2="6.5" y2="5.5"/>
+                <line x1="13.5" y1="1" x2="13.5" y2="5.5"/>
+              </svg>
+              <span>{{ t().calendarGoogle }}</span>
+            </button>
+            <button type="button" class="calendar-add__btn" (click)="addToOutlookCalendar()">
+              <svg class="calendar-add__icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" width="15" height="15" aria-hidden="true">
+                <rect x="2" y="3.5" width="16" height="14" rx="2.5"/>
+                <line x1="2" y1="8.5" x2="18" y2="8.5"/>
+                <line x1="6.5" y1="1" x2="6.5" y2="5.5"/>
+                <line x1="13.5" y1="1" x2="13.5" y2="5.5"/>
+              </svg>
+              <span>{{ t().calendarOutlook }}</span>
+            </button>
+            <button type="button" class="calendar-add__btn" (click)="downloadAppleCalendar()">
+              <svg class="calendar-add__icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" width="15" height="15" aria-hidden="true">
+                <rect x="2" y="3.5" width="16" height="14" rx="2.5"/>
+                <line x1="2" y1="8.5" x2="18" y2="8.5"/>
+                <line x1="6.5" y1="1" x2="6.5" y2="5.5"/>
+                <line x1="13.5" y1="1" x2="13.5" y2="5.5"/>
+              </svg>
+              <span>{{ t().calendarApple }}</span>
+            </button>
+          </div>
+        </div>
+      }
+
       @if (onlineAenderungen() || onlineStornierung()) {
         <div class="success-policy">
           @if (onlineAenderungen()) {
@@ -436,12 +480,15 @@
             @if (timeWasAutoAdjusted()) {
               <div class="widget-alert" role="status" aria-live="polite">{{ t().timeAutoAdjustedHint }}</div>
             }
+            @if (waitlistOnly()) {
+              <div class="widget-alert widget-alert--waitlist" role="status" aria-live="polite">{{ t().waitlistOnlyHint }}</div>
+            }
             @if (cardTischwahlError() && !tischwahlValid()) {
               <div class="widget-alert" role="alert" aria-live="assertive">{{ t().tischwahlInvalidHint }}</div>
             }
 
             <button class="preview-card__cta" type="button" (click)="cardNextStep()">
-              {{ buttonLabel() || t().reserve }}
+              {{ tischwahlCtaLabel() }}
             </button>
 
           } @else if (cardStep() === 2) {
@@ -516,12 +563,12 @@
                        [attr.placeholder]="t().phonePlaceholder" autocomplete="tel" name="cardPhone">
               </div>
 
-              @if (packageBuchungAktiv() && verfuegbarePackages().length > 0) {
+              @if (packageBuchungAktiv() && packagesForSelectedDate().length > 0) {
                 <div class="package-picker">
                   <span class="package-picker__label">{{ t().packagesLabel }} ({{ totalSelectedPackages() }}/{{ people() }})</span>
                   <div class="package-picker__grid">
-                    @for (pkg of verfuegbarePackages(); track pkg.id) {
-                      <div class="package-card package-card--{{ pkg.category }}" [class.is-selected]="packageQuantity(pkg.id) > 0">
+                    @for (pkg of packagesForSelectedDate(); track pkg.id) {
+                      <div class="package-card package-card--{{ pkg.category }}" [class.is-selected]="packageQuantity(pkg.id) > 0" [class.is-unavailable]="!isPackageAvailable(pkg)">
                         <div class="package-card__media">
                           @if (pkg.image) {
                             <img [src]="pkg.image" alt="">
@@ -541,6 +588,11 @@
                             @if (pkg.durationHours) {
                               <span class="package-card__meta-item">{{ pkg.durationHours }}{{ t().packageDurationSuffix }}</span>
                             }
+                            @if (pkg.totalQuantity !== null) {
+                              <span class="package-card__meta-item package-card__meta-item--stock" [class.package-card__meta-item--soldout]="(pkg.remaining ?? 0) <= 0">
+                                {{ (pkg.remaining ?? 0) <= 0 ? t().packageSoldOut : (pkg.remaining + '/' + pkg.totalQuantity + ' ' + t().packageStockAvailable) }}
+                              </span>
+                            }
                           </div>
                           @if (pkg.includes.length > 0) {
                             <ul class="package-card__includes">
@@ -552,15 +604,21 @@
                               }
                             </ul>
                           }
-                          <div class="package-card__stepper">
-                            <button type="button" class="package-card__stepper-btn"
-                                    [disabled]="packageQuantity(pkg.id) === 0"
-                                    (click)="decrementPackage(pkg.id)" aria-label="weniger">−</button>
-                            <span class="package-card__stepper-count">{{ packageQuantity(pkg.id) }}</span>
-                            <button type="button" class="package-card__stepper-btn"
-                                    [disabled]="remainingPackageCapacity() === 0"
-                                    (click)="incrementPackage(pkg.id)" aria-label="mehr">+</button>
-                          </div>
+                          @if (!isPackageAvailable(pkg)) {
+                            <span class="package-card__unavailable-note">
+                              {{ t().packageSoldOut }}
+                            </span>
+                          } @else {
+                            <div class="package-card__stepper">
+                              <button type="button" class="package-card__stepper-btn"
+                                      [disabled]="packageQuantity(pkg.id) === 0"
+                                      (click)="decrementPackage(pkg.id)" aria-label="weniger">−</button>
+                              <span class="package-card__stepper-count">{{ packageQuantity(pkg.id) }}</span>
+                              <button type="button" class="package-card__stepper-btn"
+                                      [disabled]="remainingPackageCapacity() === 0 || (pkg.remaining !== null && packageQuantity(pkg.id) >= pkg.remaining)"
+                                      (click)="incrementPackage(pkg.id)" aria-label="mehr">+</button>
+                            </div>
+                          }
                         </div>
                       </div>
                     }
@@ -611,6 +669,9 @@
                 {{ t().consentText }} <span class="field-required">*</span>
               </span>
             </label>
+            @if (winbackNoticeVisible()) {
+              <p class="winback-hint">{{ t().winbackConsentHint }}</p>
+            }
 
             <div class="preview-card__nav">
               <button class="preview-card__cta"
@@ -632,8 +693,8 @@
                   <div class="kinder-stepper" role="group" [attr.aria-label]="t().childChairs">
                     <button type="button" class="kinder-stepper__btn" [attr.aria-label]="t().childChairs + ' –'" (click)="decKinderStuehle()">−</button>
                     <span class="kinder-stepper__val" role="status" [attr.aria-label]="kinderStuehle() + ' ' + t().childChairs">{{ kinderStuehle() }}</span>
-                    <button type="button" class="kinder-stepper__btn" [attr.aria-label]="t().childChairs + ' +'" (click)="incKinderStuehle()">+</button>
-                    <span class="kinder-stepper__hint" [attr.aria-label]="'maximal ' + kinderStuehleOnline()">max. {{ kinderStuehleOnline() }}</span>
+                    <button type="button" class="kinder-stepper__btn" [attr.aria-label]="t().childChairs + ' +'" [disabled]="kinderStuehle() >= remainingKinderStuehle()" (click)="incKinderStuehle()">+</button>
+                    <span class="kinder-stepper__hint" [attr.aria-label]="'noch verfügbar: ' + remainingKinderStuehle()">noch {{ remainingKinderStuehle() }}</span>
                   </div>
                 </div>
               }
@@ -787,9 +848,9 @@
       ════════════════════════════════════════════════ -->
       @case ('sidebar') {
         <div class="preview-sidebar"
-             [class.has-image]="!!imageUrl()"
-             [style.background-image]="imageUrl() ? 'url(' + imageUrl() + ')' : null">
-          @if (!imageUrl()) {
+             [class.has-image]="!!sidebarImage()"
+             [style.background-image]="sidebarImage() ? 'url(' + sidebarImage() + ')' : null">
+          @if (!sidebarImage()) {
             <div class="preview-sidebar__placeholder">
               <span>🖼</span>
               <span>Hintergrundbild</span>
@@ -973,12 +1034,15 @@
               @if (timeWasAutoAdjusted()) {
                 <div class="widget-alert" role="status" aria-live="polite">{{ t().timeAutoAdjustedHint }}</div>
               }
+              @if (waitlistOnly()) {
+                <div class="widget-alert widget-alert--waitlist" role="status" aria-live="polite">{{ t().waitlistOnlyHint }}</div>
+              }
               @if (sidebarTischwahlError() && !tischwahlValid()) {
                 <div class="widget-alert" role="alert" aria-live="assertive">{{ t().tischwahlInvalidHint }}</div>
               }
 
               <button class="preview-sidebar__cta" type="button" (click)="sidebarNextStep()">
-                {{ buttonLabel() || t().reserve }}
+                {{ tischwahlCtaLabel() }}
               </button>
 
             } @else if (sidebarStep() === 2) {
@@ -1062,12 +1126,12 @@
                        [attr.placeholder]="t().phonePlaceholder" autocomplete="tel" name="sbPhone">
               </div>
 
-              @if (packageBuchungAktiv() && verfuegbarePackages().length > 0) {
+              @if (packageBuchungAktiv() && packagesForSelectedDate().length > 0) {
                 <div class="package-picker">
                   <span class="package-picker__label">{{ t().packagesLabel }} ({{ totalSelectedPackages() }}/{{ people() }})</span>
                   <div class="package-picker__grid">
-                    @for (pkg of verfuegbarePackages(); track pkg.id) {
-                      <div class="package-card package-card--{{ pkg.category }}" [class.is-selected]="packageQuantity(pkg.id) > 0">
+                    @for (pkg of packagesForSelectedDate(); track pkg.id) {
+                      <div class="package-card package-card--{{ pkg.category }}" [class.is-selected]="packageQuantity(pkg.id) > 0" [class.is-unavailable]="!isPackageAvailable(pkg)">
                         <div class="package-card__media">
                           @if (pkg.image) {
                             <img [src]="pkg.image" alt="">
@@ -1087,6 +1151,11 @@
                             @if (pkg.durationHours) {
                               <span class="package-card__meta-item">{{ pkg.durationHours }}{{ t().packageDurationSuffix }}</span>
                             }
+                            @if (pkg.totalQuantity !== null) {
+                              <span class="package-card__meta-item package-card__meta-item--stock" [class.package-card__meta-item--soldout]="(pkg.remaining ?? 0) <= 0">
+                                {{ (pkg.remaining ?? 0) <= 0 ? t().packageSoldOut : (pkg.remaining + '/' + pkg.totalQuantity + ' ' + t().packageStockAvailable) }}
+                              </span>
+                            }
                           </div>
                           @if (pkg.includes.length > 0) {
                             <ul class="package-card__includes">
@@ -1098,15 +1167,21 @@
                               }
                             </ul>
                           }
-                          <div class="package-card__stepper">
-                            <button type="button" class="package-card__stepper-btn"
-                                    [disabled]="packageQuantity(pkg.id) === 0"
-                                    (click)="decrementPackage(pkg.id)" aria-label="weniger">−</button>
-                            <span class="package-card__stepper-count">{{ packageQuantity(pkg.id) }}</span>
-                            <button type="button" class="package-card__stepper-btn"
-                                    [disabled]="remainingPackageCapacity() === 0"
-                                    (click)="incrementPackage(pkg.id)" aria-label="mehr">+</button>
-                          </div>
+                          @if (!isPackageAvailable(pkg)) {
+                            <span class="package-card__unavailable-note">
+                              {{ t().packageSoldOut }}
+                            </span>
+                          } @else {
+                            <div class="package-card__stepper">
+                              <button type="button" class="package-card__stepper-btn"
+                                      [disabled]="packageQuantity(pkg.id) === 0"
+                                      (click)="decrementPackage(pkg.id)" aria-label="weniger">−</button>
+                              <span class="package-card__stepper-count">{{ packageQuantity(pkg.id) }}</span>
+                              <button type="button" class="package-card__stepper-btn"
+                                      [disabled]="remainingPackageCapacity() === 0 || (pkg.remaining !== null && packageQuantity(pkg.id) >= pkg.remaining)"
+                                      (click)="incrementPackage(pkg.id)" aria-label="mehr">+</button>
+                            </div>
+                          }
                         </div>
                       </div>
                     }
@@ -1153,6 +1228,9 @@
                   {{ t().consentText }} <span class="field-required">*</span>
                 </span>
               </label>
+              @if (winbackNoticeVisible()) {
+                <p class="winback-hint">{{ t().winbackConsentHint }}</p>
+              }
 
               <div class="preview-sidebar__nav">
                 <button class="preview-sidebar__cta"
@@ -1178,8 +1256,8 @@
                   <div class="kinder-stepper" role="group" [attr.aria-label]="t().childChairs">
                     <button type="button" class="kinder-stepper__btn" [attr.aria-label]="t().childChairs + ' –'" (click)="decKinderStuehle()">−</button>
                     <span class="kinder-stepper__val" role="status" [attr.aria-label]="kinderStuehle() + ' ' + t().childChairs">{{ kinderStuehle() }}</span>
-                    <button type="button" class="kinder-stepper__btn" [attr.aria-label]="t().childChairs + ' +'" (click)="incKinderStuehle()">+</button>
-                    <span class="kinder-stepper__hint" [attr.aria-label]="'maximal ' + kinderStuehleOnline()">max. {{ kinderStuehleOnline() }}</span>
+                    <button type="button" class="kinder-stepper__btn" [attr.aria-label]="t().childChairs + ' +'" [disabled]="kinderStuehle() >= remainingKinderStuehle()" (click)="incKinderStuehle()">+</button>
+                    <span class="kinder-stepper__hint" [attr.aria-label]="'noch verfügbar: ' + remainingKinderStuehle()">noch {{ remainingKinderStuehle() }}</span>
                   </div>
                 </div>
               }
@@ -1450,67 +1528,124 @@
       @case ('stacked') {
         <div class="preview-stacked" [class.is-step-2]="stackedStep() === 2" [class.has-picker-open]="stackedOpenPicker() !== null">
 
+          <!-- ── Fortschritts-Leiste, oben in die Kachel integriert ─────────────
+               Ersetzt die frühere „Live"-Badge: volle Breite, fest im Kopf der
+               Kachel, zeigt Schritt-Nummer + Kurzlabel für den aktuellen Stand.
+          -->
+          <nav class="preview-stacked__topsteps" [attr.aria-label]="t().bookingProgress">
+            <span class="preview-stacked__step"
+                  [class.is-active]="stackedVisibleStep() === 1"
+                  [class.is-done]="stackedVisibleStep() > 1"
+                  [class.is-filled]="stackedVisibleStep() >= 1"
+                  [attr.aria-current]="stackedVisibleStep() === 1 ? 'step' : null"
+                  [attr.aria-label]="'1: ' + t().stepDate">
+              <span class="preview-stacked__step-fill" aria-hidden="true"></span>
+              <span class="preview-stacked__step-content">
+                <span class="preview-stacked__step-icon" aria-hidden="true">
+                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" width="14" height="14">
+                    <rect x="2" y="3.5" width="16" height="14" rx="2.5"/>
+                    <line x1="2" y1="8.5" x2="18" y2="8.5"/>
+                    <line x1="6.5" y1="1" x2="6.5" y2="5.5"/>
+                    <line x1="13.5" y1="1" x2="13.5" y2="5.5"/>
+                  </svg>
+                </span>
+                <span class="preview-stacked__step-label">{{ t().stepDate }}</span>
+              </span>
+            </span>
+            <span class="preview-stacked__step"
+                  [class.is-active]="stackedVisibleStep() === 2"
+                  [class.is-done]="stackedVisibleStep() > 2"
+                  [class.is-filled]="stackedVisibleStep() >= 2"
+                  [attr.aria-current]="stackedVisibleStep() === 2 ? 'step' : null"
+                  [attr.aria-label]="'2: ' + t().stepContact">
+              <span class="preview-stacked__step-fill" aria-hidden="true"></span>
+              <span class="preview-stacked__step-content">
+                <span class="preview-stacked__step-icon" aria-hidden="true">
+                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" width="14" height="14">
+                    <circle cx="10" cy="6" r="3"/>
+                    <path d="M3 18c0-3.866 3.134-7 7-7s7 3.134 7 7"/>
+                  </svg>
+                </span>
+                <span class="preview-stacked__step-label">{{ t().stepContact }}</span>
+              </span>
+            </span>
+            @if (hasExtrasStep()) {
+              <span class="preview-stacked__step"
+                    [class.is-active]="stackedVisibleStep() === 3"
+                    [class.is-done]="stackedVisibleStep() > 3"
+                    [class.is-filled]="stackedVisibleStep() >= 3"
+                    [attr.aria-current]="stackedVisibleStep() === 3 ? 'step' : null"
+                    [attr.aria-label]="'3: ' + t().stepExtras">
+                <span class="preview-stacked__step-fill" aria-hidden="true"></span>
+                <span class="preview-stacked__step-content">
+                  <span class="preview-stacked__step-icon" aria-hidden="true">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" width="14" height="14">
+                      <path d="M10 2l1.8 5.2L17 9l-5.2 1.8L10 16l-1.8-5.2L3 9l5.2-1.8z"/>
+                    </svg>
+                  </span>
+                  <span class="preview-stacked__step-label">{{ t().stepExtras }}</span>
+                </span>
+              </span>
+              <span class="preview-stacked__step" [class.is-active]="stackedVisibleStep() === 4"
+                    [class.is-filled]="stackedVisibleStep() >= 4"
+                    [attr.aria-current]="stackedVisibleStep() === 4 ? 'step' : null"
+                    [attr.aria-label]="'4: ' + t().stepSummary">
+                <span class="preview-stacked__step-fill" aria-hidden="true"></span>
+                <span class="preview-stacked__step-content">
+                  <span class="preview-stacked__step-icon" aria-hidden="true">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" width="14" height="14">
+                      <path d="M4 6h12M4 10h8M4 14h6"/>
+                    </svg>
+                  </span>
+                  <span class="preview-stacked__step-label">{{ t().stepSummary }}</span>
+                </span>
+              </span>
+            } @else {
+              <span class="preview-stacked__step" [class.is-active]="stackedVisibleStep() === 3"
+                    [class.is-filled]="stackedVisibleStep() >= 3"
+                    [attr.aria-current]="stackedVisibleStep() === 3 ? 'step' : null"
+                    [attr.aria-label]="'3: ' + t().stepSummary">
+                <span class="preview-stacked__step-fill" aria-hidden="true"></span>
+                <span class="preview-stacked__step-content">
+                <span class="preview-stacked__step-icon" aria-hidden="true">
+                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" width="14" height="14">
+                    <path d="M4 6h12M4 10h8M4 14h6"/>
+                  </svg>
+                </span>
+                <span class="preview-stacked__step-label">{{ t().stepSummary }}</span>
+                </span>
+              </span>
+            }
+          </nav>
+
+          <div class="preview-stacked__accent" aria-hidden="true">
+            <span class="preview-stacked__accent-fill"
+                  [style.width.%]="(stackedVisibleStep() / stackedTotalSteps()) * 100"></span>
+          </div>
+
           <div class="preview-stacked__head">
-            <div class="preview-stacked__head-top">
-              @if (stackedStep() > 1) {
+            @if (stackedStep() > 1) {
+              <div class="preview-stacked__head-top">
                 <button class="preview-stacked__topbar-back" type="button" [attr.aria-label]="t().back" (click)="stackedPrevStep()">
                   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16" aria-hidden="true">
                     <polyline points="13,4 7,10 13,16"/>
                   </svg>
                 </button>
-              } @else {
-                <div class="preview-stacked__live">
-                  <span class="preview-stacked__live-dot" aria-hidden="true"></span>
-                  <span class="preview-stacked__live-label">{{ t().liveBooking }}</span>
-                </div>
-              }
-              <nav class="preview-stacked__steps" [attr.aria-label]="t().bookingProgress">
-                <span class="preview-stacked__step"
-                      [class.is-active]="stackedVisibleStep() === 1"
-                      [class.is-done]="stackedVisibleStep() > 1"
-                      [attr.aria-current]="stackedVisibleStep() === 1 ? 'step' : null"
-                      [attr.aria-label]="'1: ' + t().stepDate">1</span>
-                <span class="preview-stacked__step-bar" [class.is-done]="stackedVisibleStep() > 1" aria-hidden="true"></span>
-                <span class="preview-stacked__step"
-                      [class.is-active]="stackedVisibleStep() === 2"
-                      [class.is-done]="stackedVisibleStep() > 2"
-                      [attr.aria-current]="stackedVisibleStep() === 2 ? 'step' : null"
-                      [attr.aria-label]="'2: ' + t().stepContact">2</span>
-                <span class="preview-stacked__step-bar" [class.is-done]="stackedVisibleStep() > 2" aria-hidden="true"></span>
-                @if (hasExtrasStep()) {
-                  <span class="preview-stacked__step"
-                        [class.is-active]="stackedVisibleStep() === 3"
-                        [class.is-done]="stackedVisibleStep() > 3"
-                        [attr.aria-current]="stackedVisibleStep() === 3 ? 'step' : null"
-                        [attr.aria-label]="'3: ' + t().stepExtras">3</span>
-                  <span class="preview-stacked__step-bar" [class.is-done]="stackedVisibleStep() > 3" aria-hidden="true"></span>
-                  <span class="preview-stacked__step" [class.is-active]="stackedVisibleStep() === 4"
-                        [attr.aria-current]="stackedVisibleStep() === 4 ? 'step' : null"
-                        [attr.aria-label]="'4: ' + t().stepSummary">4</span>
-                } @else {
-                  <span class="preview-stacked__step" [class.is-active]="stackedVisibleStep() === 3"
-                        [attr.aria-current]="stackedVisibleStep() === 3 ? 'step' : null"
-                        [attr.aria-label]="'3: ' + t().stepSummary">3</span>
+                @if (stackedStep() === 2 && stackedWasOnSummary()) {
+                  <button class="preview-stacked__topbar-fwd" type="button" [attr.aria-label]="t().nextToSummary" (click)="stackedGoToSummary()">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16" aria-hidden="true">
+                      <polyline points="7,4 13,10 7,16"/>
+                    </svg>
+                  </button>
                 }
-              </nav>
-              @if (stackedStep() === 2 && stackedWasOnSummary()) {
-                <button class="preview-stacked__topbar-fwd" type="button" [attr.aria-label]="t().nextToSummary" (click)="stackedGoToSummary()">
-                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16" aria-hidden="true">
-                    <polyline points="7,4 13,10 7,16"/>
-                  </svg>
-                </button>
-              }
-            </div>
+              </div>
+            }
             <header class="preview-stacked__header">
               <h4 class="preview-stacked__title">{{ headingTitle() }}</h4>
               @if (showSubtitle() && headingSubtitle()) {
                 <p class="preview-stacked__subtitle">{{ headingSubtitle() }}</p>
               }
             </header>
-            <div class="preview-stacked__accent" aria-hidden="true">
-              <span class="preview-stacked__accent-fill"
-                    [style.width.%]="(stackedVisibleStep() / stackedTotalSteps()) * 100"></span>
-            </div>
           </div>
 
           @if (needsVenuePick()) {
@@ -1809,12 +1944,15 @@
             @if (timeWasAutoAdjusted()) {
               <div class="widget-alert" role="status" aria-live="polite">{{ t().timeAutoAdjustedHint }}</div>
             }
+            @if (waitlistOnly()) {
+              <div class="widget-alert widget-alert--waitlist" role="status" aria-live="polite">{{ t().waitlistOnlyHint }}</div>
+            }
             @if (stackedTischwahlError() && !tischwahlValid()) {
               <div class="widget-alert" role="alert" aria-live="assertive">{{ t().tischwahlInvalidHint }}</div>
             }
 
             <button class="preview-stacked__cta" type="button" (click)="stackedNextStep()">
-              <span>{{ buttonLabel() || t().reserve }}</span>
+              <span>{{ tischwahlCtaLabel() }}</span>
               <span>→</span>
             </button>
 
@@ -1890,12 +2028,12 @@
                        [attr.placeholder]="t().phonePlaceholder" autocomplete="tel" name="stPhone">
               </div>
 
-              @if (packageBuchungAktiv() && verfuegbarePackages().length > 0) {
+              @if (packageBuchungAktiv() && packagesForSelectedDate().length > 0) {
                 <div class="package-picker">
                   <span class="package-picker__label">{{ t().packagesLabel }} ({{ totalSelectedPackages() }}/{{ people() }})</span>
                   <div class="package-picker__grid">
-                    @for (pkg of verfuegbarePackages(); track pkg.id) {
-                      <div class="package-card package-card--{{ pkg.category }}" [class.is-selected]="packageQuantity(pkg.id) > 0">
+                    @for (pkg of packagesForSelectedDate(); track pkg.id) {
+                      <div class="package-card package-card--{{ pkg.category }}" [class.is-selected]="packageQuantity(pkg.id) > 0" [class.is-unavailable]="!isPackageAvailable(pkg)">
                         <div class="package-card__media">
                           @if (pkg.image) {
                             <img [src]="pkg.image" alt="">
@@ -1915,6 +2053,11 @@
                             @if (pkg.durationHours) {
                               <span class="package-card__meta-item">{{ pkg.durationHours }}{{ t().packageDurationSuffix }}</span>
                             }
+                            @if (pkg.totalQuantity !== null) {
+                              <span class="package-card__meta-item package-card__meta-item--stock" [class.package-card__meta-item--soldout]="(pkg.remaining ?? 0) <= 0">
+                                {{ (pkg.remaining ?? 0) <= 0 ? t().packageSoldOut : (pkg.remaining + '/' + pkg.totalQuantity + ' ' + t().packageStockAvailable) }}
+                              </span>
+                            }
                           </div>
                           @if (pkg.includes.length > 0) {
                             <ul class="package-card__includes">
@@ -1926,15 +2069,21 @@
                               }
                             </ul>
                           }
-                          <div class="package-card__stepper">
-                            <button type="button" class="package-card__stepper-btn"
-                                    [disabled]="packageQuantity(pkg.id) === 0"
-                                    (click)="decrementPackage(pkg.id)" aria-label="weniger">−</button>
-                            <span class="package-card__stepper-count">{{ packageQuantity(pkg.id) }}</span>
-                            <button type="button" class="package-card__stepper-btn"
-                                    [disabled]="remainingPackageCapacity() === 0"
-                                    (click)="incrementPackage(pkg.id)" aria-label="mehr">+</button>
-                          </div>
+                          @if (!isPackageAvailable(pkg)) {
+                            <span class="package-card__unavailable-note">
+                              {{ t().packageSoldOut }}
+                            </span>
+                          } @else {
+                            <div class="package-card__stepper">
+                              <button type="button" class="package-card__stepper-btn"
+                                      [disabled]="packageQuantity(pkg.id) === 0"
+                                      (click)="decrementPackage(pkg.id)" aria-label="weniger">−</button>
+                              <span class="package-card__stepper-count">{{ packageQuantity(pkg.id) }}</span>
+                              <button type="button" class="package-card__stepper-btn"
+                                      [disabled]="remainingPackageCapacity() === 0 || (pkg.remaining !== null && packageQuantity(pkg.id) >= pkg.remaining)"
+                                      (click)="incrementPackage(pkg.id)" aria-label="mehr">+</button>
+                            </div>
+                          }
                         </div>
                       </div>
                     }
@@ -1983,9 +2132,12 @@
                 {{ t().consentText }} <span class="field-required">*</span>
               </span>
             </label>
+            @if (winbackNoticeVisible()) {
+              <p class="winback-hint">{{ t().winbackConsentHint }}</p>
+            }
 
             @if (state() === 'error') {
-              <div class="widget-alert" role="alert" aria-live="assertive" style="margin: 0 20px;">{{ errorMessage() }}</div>
+              <div class="widget-alert" role="alert" aria-live="assertive">{{ errorMessage() }}</div>
             }
 
             <div class="preview-stacked__nav">
@@ -2010,8 +2162,8 @@
                   <div class="kinder-stepper" role="group" [attr.aria-label]="t().childChairs">
                     <button type="button" class="kinder-stepper__btn" [attr.aria-label]="t().childChairs + ' –'" (click)="decKinderStuehle()">−</button>
                     <span class="kinder-stepper__val" role="status" [attr.aria-label]="kinderStuehle() + ' ' + t().childChairs">{{ kinderStuehle() }}</span>
-                    <button type="button" class="kinder-stepper__btn" [attr.aria-label]="t().childChairs + ' +'" (click)="incKinderStuehle()">+</button>
-                    <span class="kinder-stepper__hint" [attr.aria-label]="'maximal ' + kinderStuehleOnline()">max. {{ kinderStuehleOnline() }}</span>
+                    <button type="button" class="kinder-stepper__btn" [attr.aria-label]="t().childChairs + ' +'" [disabled]="kinderStuehle() >= remainingKinderStuehle()" (click)="incKinderStuehle()">+</button>
+                    <span class="kinder-stepper__hint" [attr.aria-label]="'noch verfügbar: ' + remainingKinderStuehle()">noch {{ remainingKinderStuehle() }}</span>
                   </div>
                 </div>
               }
@@ -2765,7 +2917,7 @@
                       @if (tischartenAktiv() && tischartenModus() === 'plan' && selectedTableId() !== null) {
                         <div class="plan-selected-badge">
                           <span class="plan-selected-badge__icon">✓</span>
-                          <span class="plan-selected-badge__text">Tisch #{{ selectedTableId() }} {{ t().tableSelected }}</span>
+                          <span class="plan-selected-badge__text">Tisch #{{ getDisplayNumberById(selectedTableId()) }} {{ t().tableSelected }}</span>
                           <button type="button" class="plan-selected-badge__change" (click)="tischplanOverlayOpen.set(true)">{{ t().changeTable }}</button>
                         </div>
                       }
@@ -2776,8 +2928,8 @@
                           <div class="kinder-stepper">
                             <button type="button" class="kinder-stepper__btn" (click)="decKinderStuehle()">−</button>
                             <span class="kinder-stepper__val">{{ kinderStuehle() }}</span>
-                            <button type="button" class="kinder-stepper__btn" (click)="incKinderStuehle()">+</button>
-                            <span class="kinder-stepper__hint">max. {{ kinderStuehleOnline() }}</span>
+                            <button type="button" class="kinder-stepper__btn" [disabled]="kinderStuehle() >= remainingKinderStuehle()" (click)="incKinderStuehle()">+</button>
+                            <span class="kinder-stepper__hint">noch {{ remainingKinderStuehle() }}</span>
                           </div>
                         </div>
                       }
@@ -2830,12 +2982,12 @@
                           </div>
                         </div>
                       }
-                      @if (packageBuchungAktiv() && verfuegbarePackages().length > 0) {
+                      @if (packageBuchungAktiv() && packagesForSelectedDate().length > 0) {
                         <div class="package-picker">
                           <span class="package-picker__label">{{ t().packagesLabel }} ({{ totalSelectedPackages() }}/{{ people() }})</span>
                           <div class="package-picker__grid">
-                            @for (pkg of verfuegbarePackages(); track pkg.id) {
-                              <div class="package-card package-card--{{ pkg.category }}" [class.is-selected]="packageQuantity(pkg.id) > 0">
+                            @for (pkg of packagesForSelectedDate(); track pkg.id) {
+                              <div class="package-card package-card--{{ pkg.category }}" [class.is-selected]="packageQuantity(pkg.id) > 0" [class.is-unavailable]="!isPackageAvailable(pkg)">
                                 <div class="package-card__media">
                                   @if (pkg.image) {
                                     <img [src]="pkg.image" alt="">
@@ -2855,6 +3007,11 @@
                                     @if (pkg.durationHours) {
                                       <span class="package-card__meta-item">{{ pkg.durationHours }}{{ t().packageDurationSuffix }}</span>
                                     }
+                                    @if (pkg.totalQuantity !== null) {
+                                      <span class="package-card__meta-item package-card__meta-item--stock" [class.package-card__meta-item--soldout]="(pkg.remaining ?? 0) <= 0">
+                                        {{ (pkg.remaining ?? 0) <= 0 ? t().packageSoldOut : (pkg.remaining + '/' + pkg.totalQuantity + ' ' + t().packageStockAvailable) }}
+                                      </span>
+                                    }
                                   </div>
                                   @if (pkg.includes.length > 0) {
                                     <ul class="package-card__includes">
@@ -2866,15 +3023,21 @@
                                       }
                                     </ul>
                                   }
-                                  <div class="package-card__stepper">
-                                    <button type="button" class="package-card__stepper-btn"
-                                            [disabled]="packageQuantity(pkg.id) === 0"
-                                            (click)="decrementPackage(pkg.id)" aria-label="weniger">−</button>
-                                    <span class="package-card__stepper-count">{{ packageQuantity(pkg.id) }}</span>
-                                    <button type="button" class="package-card__stepper-btn"
-                                            [disabled]="remainingPackageCapacity() === 0"
-                                            (click)="incrementPackage(pkg.id)" aria-label="mehr">+</button>
-                                  </div>
+                                  @if (!isPackageAvailable(pkg)) {
+                                    <span class="package-card__unavailable-note">
+                                      {{ t().packageSoldOut }}
+                                    </span>
+                                  } @else {
+                                    <div class="package-card__stepper">
+                                      <button type="button" class="package-card__stepper-btn"
+                                              [disabled]="packageQuantity(pkg.id) === 0"
+                                              (click)="decrementPackage(pkg.id)" aria-label="weniger">−</button>
+                                      <span class="package-card__stepper-count">{{ packageQuantity(pkg.id) }}</span>
+                                      <button type="button" class="package-card__stepper-btn"
+                                              [disabled]="remainingPackageCapacity() === 0 || (pkg.remaining !== null && packageQuantity(pkg.id) >= pkg.remaining)"
+                                              (click)="incrementPackage(pkg.id)" aria-label="mehr">+</button>
+                                    </div>
+                                  }
                                 </div>
                               </div>
                             }
@@ -2899,6 +3062,9 @@
                       {{ t().consentText }} <span class="field-required">*</span>
                     </span>
                   </label>
+                  @if (winbackNoticeVisible()) {
+                    <p class="winback-hint">{{ t().winbackConsentHint }}</p>
+                  }
                 </div>
               </section>
 
@@ -2988,6 +3154,9 @@
             @if (plannerStep() < 4 && timeWasAutoAdjusted()) {
               <div class="widget-alert" role="status" aria-live="polite">{{ t().timeAutoAdjustedHint }}</div>
             }
+            @if (plannerStep() < 4 && waitlistOnly()) {
+              <div class="widget-alert widget-alert--waitlist" role="status" aria-live="polite">{{ t().waitlistOnlyHint }}</div>
+            }
             @if (plannerStep() < 4 && plannerTischwahlError() && !tischwahlValid()) {
               <div class="widget-alert" role="alert" aria-live="assertive">{{ t().tischwahlInvalidHint }}</div>
             }
@@ -2997,9 +3166,9 @@
               @if (plannerStep() < 4) {
                 <button class="preview__cta preview-planner__cta"
                         type="button"
-                        [attr.aria-label]="t().next"
+                        [attr.aria-label]="waitlistOnly() ? t().waitlistHint : t().next"
                         (click)="plannerNext()">
-                  {{ t().next }}
+                  {{ waitlistOnly() ? t().waitlistHint : t().next }}
                   <span class="preview-planner__cta-icon" aria-hidden="true">›</span>
                 </button>
               } @else if (plannerStep() === 4) {
@@ -3068,7 +3237,7 @@
                   [disabled]="selectedTableId() === null"
                   (click)="tischplanOverlayConfirm()">
             @if (selectedTableId() !== null) {
-              Tisch #{{ selectedTableId() }} {{ t().confirmTable }}
+              Tisch #{{ getDisplayNumberById(selectedTableId()) }} {{ t().confirmTable }}
             } @else {
               {{ t().tapTable }}
             }

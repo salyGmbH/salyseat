@@ -7,7 +7,7 @@
       <p class="page-hero__sub">{{ 'kunden.subtitle' | translate }}</p>
     </div>
     <button class="info-button" [class.active]="infoOpen()" (click)="infoOpen.set(!infoOpen())">
-      <mat-icon>info</mat-icon>
+      <mat-icon class="icon-info">info</mat-icon>
     </button>
   </div>
   <div class="info-box" [class.open]="infoOpen()">
@@ -593,6 +593,22 @@
                 </label>
               }
 
+              <div class="field field--toggle">
+                <div class="toggle-info">
+                  <mat-icon>unsubscribe</mat-icon>
+                  <div>
+                    <span class="field__label">{{ 'kunden.marketing_opt_out' | translate }}</span>
+                    <span class="field__sub">{{ 'kunden.marketing_opt_out_hint' | translate }}</span>
+                  </div>
+                </div>
+                <label class="toggle">
+                  <input type="checkbox"
+                         [checked]="editMarketingOptOut()"
+                         (change)="editMarketingOptOut.set(!editMarketingOptOut())" />
+                  <span class="toggle__track"><span class="toggle__thumb"></span></span>
+                </label>
+              </div>
+
             </div>
           }
 
@@ -802,7 +818,7 @@
                     [min]="todayIso" />
                 </div>
                 <button
-                  class="reminder-form__save"
+                  class="save-button reminder-form__save"
                   [disabled]="!newReminderNote().trim() || !newReminderDate()"
                   (click)="addReminder()">
                   <mat-icon>check</mat-icon>
@@ -857,7 +873,7 @@
                 <mat-icon>mail_off</mat-icon>
                 <p>{{ 'kunden.no_email' | translate }}</p>
                 <div class="mail-no-email__hint">
-                  <mat-icon>info_outline</mat-icon>
+                  <mat-icon class="icon-info">info_outline</mat-icon>
                   Bitte trage zuerst im Tab <strong>Profil</strong> eine E-Mail-Adresse ein, um eine E-Mail versenden zu können.
                 </div>
                 <button class="mail-no-email__goto" (click)="activeTab.set('profil')">

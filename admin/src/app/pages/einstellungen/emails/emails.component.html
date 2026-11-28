@@ -8,7 +8,7 @@
         {{ 'emails.title' | translate }}
       </h2>
       <button class="info-button" [class.active]="mailInfo" (click)="toggleMailInfo()">
-        <mat-icon>info</mat-icon>
+        <mat-icon class="icon-info">info</mat-icon>
       </button>
     </div>
 
@@ -48,7 +48,7 @@
         {{ 'emails.language' | translate }}
       </h2>
       <button class="info-button" [class.active]="languageInfo" (click)="toggleLanguageInfo()">
-        <mat-icon>info</mat-icon>
+        <mat-icon class="icon-info">info</mat-icon>
       </button>
     </div>
     <div class="info-box" [class.open]="languageInfo">{{ 'emails.lang_hint' | translate }}</div>
@@ -292,7 +292,7 @@
 
             <!-- Info-Text -->
             <div class="ep-placeholder ep-placeholder--info" *ngIf="!currentMailContent.infoText">
-              <mat-icon>info_outline</mat-icon>
+              <mat-icon class="icon-info">info_outline</mat-icon>
               <span>Info-Text</span>
             </div>
             <div class="ep-custom-text" *ngIf="currentMailContent.infoText" [style.font-family]="fontFamily">

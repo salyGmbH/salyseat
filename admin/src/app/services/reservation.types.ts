@@ -29,6 +29,8 @@ export interface Reservation {
   source?: 'online' | 'admin' | 'walk_in';
   // Gebuchte Packages mit Menge (falls im Widget ausgewählt) — Name/Preis als Snapshot zum Buchungszeitpunkt
   packages?: ReservationPackage[];
+  // Anzahl reservierter Kinderstühle
+  kinder_stuehle?: number;
 }
 
 export interface ReservationPackage {

@@ -1,9 +1,10 @@
 @use '../../../styles/variables' as *;
 
+// Linksbündig wie alle anderen Seiten: kein "margin: 0 auto" (zentrierte den
+// Inhalt ab 1100px+Layout-Padding) und kein Eigen-Padding — der Seitenabstand
+// kommt einheitlich von .admin-layout__content.
 .hg {
-  padding: 32px;
-  max-width: 1100px;
-  margin: 0 auto;
+  max-width: 1400px;
 }
 
 // ── Header ──────────────────────────────────────────────────────────────────
@@ -13,7 +14,7 @@
 .hg__title {
   display: flex; align-items: center; gap: 10px;
   margin: 0 0 4px; font-size: 24px; font-weight: 700; color: $color-text-on-dark;
-  mat-icon { color: $color-accent; font-size: 28px; width: 28px; height: 28px; }
+  mat-icon { color: $color-accent-text; font-size: 28px; width: 28px; height: 28px; }
 }
 .hg__subtitle { margin: 0; font-size: 14px; color: $color-text-muted; }
 
@@ -22,7 +23,7 @@
   position: relative; display: flex; align-items: center;
   background: $color-surface; border: 1px solid $color-border;
   border-radius: 10px; padding: 0 14px; margin-bottom: 20px;
-  &:focus-within { border-color: $color-accent; }
+  &:focus-within { border-color: $color-accent-text; }
 }
 .hg__search-icon {
   color: $color-text-muted; font-size: 20px; width: 20px; height: 20px;
@@ -54,14 +55,14 @@
   mat-icon { font-size: 17px; width: 17px; height: 17px; }
 
   &--active {
-    color: $color-accent;
-    border-bottom-color: $color-accent;
+    color: $color-accent-text;
+    border-bottom-color: $color-accent-text;
     font-weight: 600;
   }
   &:hover:not(&--active) { color: $color-text-on-dark; }
 }
 .hg__tab-count {
-  background: rgba(255,255,255,.08); border-radius: 10px;
+  background: rgba(225,225,225,.08); border-radius: 10px;
   padding: 1px 7px; font-size: 11px; font-weight: 700;
 }
 
@@ -83,7 +84,7 @@
   border-radius: 12px; padding: 18px;
   display: flex; gap: 14px; align-items: flex-start;
   transition: border-color .15s;
-  &:hover { border-color: $color-accent; }
+  &:hover { border-color: $color-accent-text; }
 
   &--highlight {
     border-color: rgba(249, 115, 22, 0.7);
@@ -116,7 +117,7 @@
   mat-icon { font-size: 13px; width: 13px; height: 13px; }
 
   &--persons {
-    background: rgba(255,255,255,.07);
+    background: rgba(225,225,225,.07);
     color: $color-text-muted;
   }
   &--breakfast {
@@ -126,7 +127,7 @@
 }
 .hg__card-room {
   display: flex; align-items: center; gap: 4px;
-  font-size: 13px; font-weight: 600; color: $color-accent;
+  font-size: 13px; font-weight: 600; color: $color-accent-text;
   margin-bottom: 4px;
   mat-icon { font-size: 14px; width: 14px; height: 14px; }
 }
@@ -170,7 +171,7 @@
 .hg__spinner {
   width: 20px; height: 20px; border-radius: 50%;
   border: 2px solid $color-border;
-  border-top-color: $color-accent;
+  border-top-color: $color-accent-text;
   animation: spin .7s linear infinite;
 }
 @keyframes spin { to { transform: rotate(360deg); } }

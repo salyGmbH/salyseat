@@ -31,6 +31,8 @@ export interface PlacedTable {
   originalSeats?: number;
   /** IDs der Tische, mit denen dieser Tisch kombinierbar ist (bidirektional) */
   combinableWith?: number[];
+  /** Frei wählbare Anzeigenummer (z. B. "A1"), sonst wird die id angezeigt */
+  displayNumber?: string;
 }
 
 export interface PlacedWall {

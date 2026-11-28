@@ -22,6 +22,7 @@ interface ApiSettings {
   overtime_limit: number; min_staff: number[];
   shift_times?: SpSettings['shiftTimes'] | null;
   user_shifts?: SpSettings['userShifts'] | null;
+  guests_per_staff_per_hour: number;
 }
 
 interface ApiWage {
@@ -33,10 +34,13 @@ interface ApiSwap {
   date: string; status: string; note: string; created_at: number;
 }
 
+export type WorkingTimeViolation = 'max_hours' | 'missing_break_30' | 'missing_break_45' | 'rest_period';
+
 interface ApiTimeClockEntry {
   id: string; employee_id: string; employee_name: string;
   clock_in_at: string; clock_out_at: string | null;
   note: string; duration_minutes: number; open: boolean;
+  violations: WorkingTimeViolation[];
 }
 
 interface ApiTimeClockReport {
@@ -53,6 +57,7 @@ export interface TimeClockEntry {
   note: string;
   durationMinutes: number;
   open: boolean;
+  violations: WorkingTimeViolation[];
 }
 
 export interface TimeClockSummaryRow {
@@ -96,10 +101,11 @@ export class SchichtplanungService {
 
   private toSettings(a: ApiSettings): SpSettings {
     return {
-      overtimeLimit: a.overtime_limit,
-      minStaff:      a.min_staff,
-      shiftTimes:    a.shift_times ?? undefined,
-      userShifts:    a.user_shifts ?? undefined,
+      overtimeLimit:         a.overtime_limit,
+      minStaff:              a.min_staff,
+      shiftTimes:            a.shift_times ?? undefined,
+      userShifts:            a.user_shifts ?? undefined,
+      guestsPerStaffPerHour: a.guests_per_staff_per_hour,
     };
   }
 
@@ -117,6 +123,7 @@ export class SchichtplanungService {
       note:            a.note,
       durationMinutes: a.duration_minutes,
       open:            a.open,
+      violations:      a.violations ?? [],
     };
   }
 
@@ -247,10 +254,11 @@ export class SchichtplanungService {
 
   saveSettings(settings: SpSettings): Observable<SpSettings> {
     const body = {
-      overtime_limit: settings.overtimeLimit,
-      min_staff:      settings.minStaff,
-      shift_times:    settings.shiftTimes ?? null,
-      user_shifts:    settings.userShifts ?? null,
+      overtime_limit:             settings.overtimeLimit,
+      min_staff:                  settings.minStaff,
+      shift_times:                settings.shiftTimes ?? null,
+      user_shifts:                settings.userShifts ?? null,
+      guests_per_staff_per_hour:  settings.guestsPerStaffPerHour,
     };
     return new Observable(obs => {
       this.http.put<ApiSettings>(`${this.base}/settings`, body).subscribe({
@@ -332,18 +340,23 @@ export class SchichtplanungService {
     });
   }
 
-  loadTimeClockLive(): Observable<TimeClockEntry[]> {
+  /**
+   * `employeeNumber` identifiziert die aufrufende Person (Mitarbeiter-ID-
+   * Abfrage in der Zeiterfassung) — das Backend entscheidet serverseitig
+   * anhand der ECHTEN Rolle, ob alle oder nur die eigenen Einträge zurückkommen.
+   */
+  loadTimeClockLive(employeeNumber: number): Observable<TimeClockEntry[]> {
     return new Observable(obs => {
-      this.http.get<ApiTimeClockEntry[]>(`${this.base}/time-clock/live`).subscribe({
+      this.http.get<ApiTimeClockEntry[]>(`${this.base}/time-clock/live?employeeNumber=${employeeNumber}`).subscribe({
         next: list => { obs.next(list.map(a => this.toTimeClockEntry(a))); obs.complete(); },
         error: err => obs.error(err),
       });
     });
   }
 
-  loadTimeClockReport(from: string, to: string): Observable<TimeClockReport> {
+  loadTimeClockReport(from: string, to: string, employeeNumber: number): Observable<TimeClockReport> {
     return new Observable(obs => {
-      this.http.get<ApiTimeClockReport>(`${this.base}/time-clock/report?from=${from}&to=${to}`).subscribe({
+      this.http.get<ApiTimeClockReport>(`${this.base}/time-clock/report?from=${from}&to=${to}&employeeNumber=${employeeNumber}`).subscribe({
         next: r => {
           obs.next({
             entries: r.entries.map(a => this.toTimeClockEntry(a)),

@@ -140,6 +140,7 @@ class ReservationController extends AbstractController
                 hotelRoomNumber: ($data['room_number'] ?? '') !== '' ? (string) $data['room_number'] : null,
                 performedByEmployeeNumber: $performedByNumber,
                 performedByName:           $performedByName,
+                kinderStuehle:   max(0, (int) ($data['kinder_stuehle'] ?? 0)),
             ));
         } catch (\DomainException $e) {
             return $this->json(['error' => $e->getMessage()], Response::HTTP_UNPROCESSABLE_ENTITY);
@@ -147,6 +148,7 @@ class ReservationController extends AbstractController
 
         return $this->json(ReservationDto::fromEntity($reservation)->toArray(), Response::HTTP_CREATED);
     }
+
     #[Route('', name: 'admin_reservation_list', methods: ['GET'])]
     public function list(Request $request, #[CurrentUser] User $user): JsonResponse
     {

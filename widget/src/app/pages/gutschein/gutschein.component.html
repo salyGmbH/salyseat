@@ -22,7 +22,7 @@
       <div class="gc-card__head">
         <div class="gc-card__restaurant">{{ restaurantName() }}</div>
         <h1 class="gc-card__title">Sichere Zahlung</h1>
-        <p class="gc-card__sub">{{ fmt(amount()) }} · Für {{ recipientName }}</p>
+        <p class="gc-card__sub">{{ fmt(totalAmount()) }} · Für {{ recipientName }}</p>
       </div>
 
       <div class="gc-section">
@@ -43,7 +43,7 @@
             <span class="gc-spinner gc-spinner--sm"></span>
             Verarbeite…
           } @else {
-            {{ fmt(amount()) }} zahlen
+            {{ fmt(totalAmount()) }} zahlen
           }
         </button>
       </div>
@@ -459,9 +459,24 @@
           <span class="gc-voucher-box__expiry">Gültig bis {{ fmtDate(result.expiresAt) }}</span>
         </div>
       </div>
-      <p class="gc-success-hint">
-        Der Gutschein-Code kann beim Restaurant eingelöst werden.
-      </p>
+      @if (result.deliveryMethod === 'post') {
+        <div class="gc-postal-notice" role="note">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/><line x1="12" y1="12" x2="12" y2="17"/><line x1="9.5" y1="14.5" x2="14.5" y2="14.5"/></svg>
+          <div>
+            <strong>Dein Gutschein wird per Post verschickt.</strong>
+            <p>
+              Wir drucken ihn aus und senden ihn in den nächsten Tagen an:<br>
+              {{ result.postalAddress?.name }}<br>
+              {{ result.postalAddress?.street }}<br>
+              {{ result.postalAddress?.zip }} {{ result.postalAddress?.city }}, {{ result.postalAddress?.country }}
+            </p>
+          </div>
+        </div>
+      } @else {
+        <p class="gc-success-hint">
+          Der Gutschein-Code kann beim Restaurant eingelöst werden.
+        </p>
+      }
       <button class="gc-download-btn"
               (click)="downloadVoucher()"
               aria-label="Gutschein als PDF herunterladen oder drucken">

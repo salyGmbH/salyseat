@@ -1,5 +1,9 @@
 @use '../../../styles/variables' as *;
 
+// Gemeinsame Styles für die „In-Vorbereitung"-Platzhalter-Seiten
+// (Benachrichtigungen, Öffnungszeiten, Integrationen, Backup, Branding, Kunden).
+// Einmalig hier, damit Updates nur an einer Stelle passieren.
+
 .settings-block {
   background: $color-surface;
   border: 1px solid $color-border;
@@ -19,8 +23,8 @@
     width: 48px;
     height: 48px;
     border-radius: 12px;
-    background: rgba(var(--color-accent-rgb), 0.15);
-    color: $color-accent;
+    background: var(--accent-soft-bg);
+    color: $color-accent-text;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -85,7 +89,7 @@
   transition: border-color 0.18s, background 0.18s, transform 0.15s;
 
   &:hover {
-    border-color: rgba(var(--color-accent-rgb), 0.3);
+    border-color: var(--accent-soft-border);
     transform: translateY(-1px);
   }
 

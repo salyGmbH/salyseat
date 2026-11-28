@@ -46,6 +46,11 @@ export class GutscheineComponent implements OnInit {
   redeemCode = '';
   redeemState: 'idle' | 'found' | 'not_found' | 'already_done' = 'idle';
   redeemTarget: Voucher | null = null;
+  /** Vorausgefüllt mit dem vollen Restbetrag, vom Nutzer aber auf einen Teilbetrag änderbar
+   *  (z.B. 50€-Gutschein, Rechnung über 20€ → 30€ Restbetrag bleiben stehen). */
+  redeemAmount = 0;
+  redeemError: string | null = null;
+  redeeming = false;
 
   // UI-Feedback
   copiedLink = false;
@@ -164,6 +169,8 @@ export class GutscheineComponent implements OnInit {
     this.redeemCode = '';
     this.redeemState = 'idle';
     this.redeemTarget = null;
+    this.redeemAmount = 0;
+    this.redeemError = null;
     this.showRedeemModal = true;
   }
 
@@ -175,14 +182,29 @@ export class GutscheineComponent implements OnInit {
       if (v.status !== 'active') { this.redeemState = 'already_done'; this.redeemTarget = v; return; }
       this.redeemState = 'found';
       this.redeemTarget = v;
+      this.redeemAmount = v.remainingAmount;
+      this.redeemError = null;
     });
   }
 
   confirmRedeem(): void {
     if (!this.redeemTarget) return;
-    this.svc.redeem(this.redeemTarget.id).subscribe(updated => {
-      this.vouchers.update(list => list.map(x => x.id === updated.id ? updated : x));
-      this.showRedeemModal = false;
+    if (this.redeemAmount <= 0 || this.redeemAmount > this.redeemTarget.remainingAmount) {
+      this.redeemError = this.translate.instant('gutscheine.redeem_amount_invalid');
+      return;
+    }
+    this.redeeming = true;
+    this.redeemError = null;
+    this.svc.redeem(this.redeemTarget.id, this.redeemAmount).subscribe({
+      next: updated => {
+        this.vouchers.update(list => list.map(x => x.id === updated.id ? updated : x));
+        this.redeeming = false;
+        this.showRedeemModal = false;
+      },
+      error: () => {
+        this.redeeming = false;
+        this.redeemError = this.translate.instant('gutscheine.redeem_error');
+      },
     });
   }
 

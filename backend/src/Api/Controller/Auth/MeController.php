@@ -33,6 +33,10 @@ class MeController extends AbstractController
             'tenantId' => $tenant?->getId()->toRfc4122(),
             'plan'     => $tenant?->getPlan() ?? 'tisch',
             'addons'   => $addons,
+            // Read-only Vertragsfakten für die Kostenübersicht (Einstellungen →
+            // Abo) — gepflegt ausschließlich vom Superadmin, hier nur Anzeige.
+            'contractDuration' => $tenant?->getContractDuration(),
+            'nextDueDate'      => $tenant?->nextDueDate()?->format('Y-m-d'),
         ]);
         // Plan/Add-ons können sich jederzeit von außen (Superadmin) ändern —
         // diese Antwort darf der Browser unter keinen Umständen zwischenspeichern.

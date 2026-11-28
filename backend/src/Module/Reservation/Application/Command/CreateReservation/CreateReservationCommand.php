@@ -14,6 +14,8 @@ final readonly class CreateReservationCommand
         public \DateTimeImmutable $startsAt,
         public ?string $guestPhone = null,
         public ?string $guestNotes = null,
+        public ?string $guestFirstName = null,
+        public ?string $occasion = null,
         public ?int $tableNumber = null,
         /** Mehrfach-Tischauswahl (zusammengelegte Tische) — null/leer = nur $tableNumber. */
         public ?array $tableIds = null,
@@ -30,5 +32,7 @@ final readonly class CreateReservationCommand
          * @var array<int, array{package_id: string, quantity: int}>|null
          */
         public ?array $packages = null,
+        /** Anzahl gewünschter Kinderstühle — wird serverseitig gegen das online konfigurierte Limit geprüft. */
+        public int $kinderStuehle = 0,
     ) {}
 }

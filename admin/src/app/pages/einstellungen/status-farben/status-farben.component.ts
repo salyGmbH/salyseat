@@ -71,6 +71,7 @@ export class StatusFarbenComponent implements OnInit {
   // =========================
   sampleReservations = [
     { key: 'waiting',   time: '12:00', name: 'Müller',   party: 4, table: 3 },
+    { key: 'confirmed', time: '12:15', name: 'Braun',    party: 2, table: 2 },
     { key: 'active',    time: '12:30', name: 'Schmidt',  party: 2, table: 7 },
     { key: 'late',      time: '13:00', name: 'Kaiser',   party: 6, table: 12 },
     // Standard-Dauer abgelaufen → Tisch ist nominell belegt aber Zeit überzogen
@@ -240,7 +241,7 @@ export class StatusFarbenComponent implements OnInit {
     const g = (rgb >> 8) & 0xff;
     const b = rgb & 0xff;
     const brightness = (r * 299 + g * 587 + b * 114) / 1000;
-    return brightness > 150 ? '#000' : '#fff';
+    return brightness > 150 ? '#000' : '#f0f0f0';
   }
 
   // =========================

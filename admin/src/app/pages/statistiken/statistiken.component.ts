@@ -1,4 +1,5 @@
 import { Component, AfterViewInit, inject, signal, computed } from '@angular/core';
+import { Router } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
 import { DecimalPipe } from '@angular/common';
 import { TranslateModule } from '@ngx-translate/core';
@@ -16,7 +17,7 @@ const topLabelsPlugin = {
         const v = dataset.data[index];
         if (!v) return;
         ctx.save();
-        ctx.fillStyle = 'rgba(255,255,255,0.80)';
+        ctx.fillStyle = 'rgba(225,225,225,0.80)';
         ctx.font = '600 11px Roboto, sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'bottom';
@@ -36,6 +37,13 @@ const topLabelsPlugin = {
 })
 export class StatistikenComponent implements AfterViewInit {
   private readonly svc = inject(StatistikenService);
+  private readonly router = inject(Router);
+
+  /** Öffnet das bestehende Kundenprofil-Modal auf der Kunden-Seite (dieselbe
+   *  Deep-Link-Logik, die dort auch für ?guest=<id>-Links aus E-Mails genutzt wird). */
+  openGuestProfile(guestId: string): void {
+    this.router.navigate(['/einstellungen/kunden'], { queryParams: { guest: guestId } });
+  }
 
   // ─── Filter ──────────────────────────────────────────────────────────────────
   readonly MONTHS = [

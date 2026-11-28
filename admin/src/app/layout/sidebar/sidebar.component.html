@@ -1,5 +1,9 @@
 <aside class="sidebar" [class.collapsed]="collapsed()" [class.mobile-open]="layout.mobileOpen()">
 
+  <button type="button" class="sidebar__mobile-close" (click)="layout.closeMobile()" aria-label="Menü schließen">
+    <mat-icon>close</mat-icon>
+  </button>
+
   <div class="sidebar__logo">
     <img class="sidebar__logo-dark" src="images/black-logo.png" alt="SALY">
     <img class="sidebar__logo-light" src="images/white-logo.png" alt="SALY">

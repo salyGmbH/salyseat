@@ -87,11 +87,47 @@ class Voucher
         $this->createdAt       = new \DateTimeImmutable();
     }
 
-    public function redeem(): void
+    /**
+     * Löst einen (Teil-)Betrag gegen den Restbetrag ein — z.B. Gast hat einen
+     * 50€-Gutschein, isst für 20€, danach bleiben 30€ als Restbetrag stehen und
+     * der Status bleibt 'active'. Erst wenn der Restbetrag auf 0 fällt, wechselt
+     * der Status auf 'redeemed'. redeemedAt wird bei jeder Teileinlösung
+     * aktualisiert (zeigt "zuletzt eingelöst am").
+     */
+    public function redeemPartial(float $amount): void
     {
-        $this->status          = 'redeemed';
-        $this->remainingAmount = '0.00';
+        $amount = round($amount, 2);
+        if ($amount <= 0.0) {
+            throw new \DomainException('Der Einlösebetrag muss größer als 0 sein.');
+        }
+        if ($amount > (float) $this->remainingAmount + 0.001) {
+            throw new \DomainException('Der Einlösebetrag darf den Restbetrag nicht übersteigen.');
+        }
+
+        $remaining = round((float) $this->remainingAmount - $amount, 2);
+        $this->remainingAmount = number_format(max(0.0, $remaining), 2, '.', '');
         $this->redeemedAt      = new \DateTimeImmutable();
+
+        if ($remaining <= 0.0) {
+            $this->status = 'redeemed';
+        }
+    }
+
+    /**
+     * Prüft, ob der Gutschein sein Ablaufdatum überschritten hat und noch als
+     * 'active' geführt wird, und setzt den Status in diesem Fall auf 'expired'.
+     * Wird nirgends automatisch per Cron ausgeführt, sondern lazy bei jedem
+     * Lesezugriff (list/lookup/redeem) aufgerufen — der Aufrufer muss bei
+     * Rückgabewert true selbst speichern. Bereits eingelöste Gutscheine bleiben
+     * 'redeemed', auch wenn ihr Ablaufdatum inzwischen verstrichen ist.
+     */
+    public function refreshExpiryStatus(): bool
+    {
+        if ($this->status === 'active' && $this->expiresAt < new \DateTimeImmutable('today')) {
+            $this->status = 'expired';
+            return true;
+        }
+        return false;
     }
 
     public function getId(): Uuid                       { return $this->id; }

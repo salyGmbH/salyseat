@@ -1,6 +1,48 @@
 @use '../../../../styles/variables' as *;
 @use '../_placeholder' as *;
 
+// ── Info-Button & Info-Box ────────────────────────────────────────────────────
+.info-button {
+  background: none;
+  border: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: $color-accent-text;
+  padding: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  transition: background .2s, transform .2s;
+
+  mat-icon { font-size: 20px; }
+
+  &:hover { background: var(--accent-soft-bg-hover); transform: scale(1.05); }
+  &.active { background: var(--accent-soft-bg); }
+}
+
+.info-box {
+  background: rgba(var(--color-primary-rgb), 0.08);
+  border: 1px solid rgba(var(--color-primary-rgb), 0.2);
+  color: $color-text-muted;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 12px;
+  line-height: 1.4;
+  overflow: hidden;
+  max-height: 0;
+  opacity: 0;
+  transform: translateY(-6px);
+  transition: all 0.25s ease;
+  margin-top: 8px;
+
+  &.open {
+    max-height: 200px;
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 // ── Block-Abstand ─────────────────────────────────────────────────────────────
 
 .settings-block {
@@ -139,13 +181,13 @@
   align-items: center;
   gap: 12px;
   padding: 12px 14px;
-  background: rgba(var(--color-accent-rgb), 0.1);
-  border: 1px solid rgba(var(--color-accent-rgb), 0.35);
+  background: var(--accent-soft-bg);
+  border: 1px solid var(--accent-soft-border);
   border-radius: 10px;
   margin-bottom: 16px;
 
   > mat-icon {
-    color: $color-accent;
+    color: $color-accent-text;
     font-size: 20px;
     width: 20px;
     height: 20px;
@@ -172,9 +214,9 @@
     gap: 5px;
     padding: 7px 14px;
     border-radius: 8px;
-    border: 1px solid rgba(var(--color-accent-rgb), 0.5);
-    background: rgba(var(--color-accent-rgb), 0.12);
-    color: $color-accent;
+    border: 1px solid var(--accent-soft-border);
+    background: var(--accent-soft-bg);
+    color: $color-accent-text;
     font-size: 12px;
     font-weight: 600;
     cursor: pointer;
@@ -182,7 +224,7 @@
     transition: background 0.15s;
 
     mat-icon { font-size: 16px; width: 16px; height: 16px; }
-    &:hover { background: rgba(var(--color-accent-rgb), 0.22); }
+    &:hover { background: var(--accent-soft-bg-hover); }
   }
 }
 
@@ -209,36 +251,6 @@
   display: flex;
   justify-content: flex-end;
   margin-top: 4px;
-}
-
-.save-button {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 10px 20px;
-  border-radius: 10px;
-  border: none;
-  cursor: pointer;
-  background: $color-accent;
-  color: #fff;
-  font-weight: 600;
-  font-size: 13px;
-  transition: all 0.2s;
-
-  mat-icon { font-size: 18px; width: 18px; height: 18px; }
-
-  &:hover:not(:disabled) {
-    background: $color-accent-dark;
-  }
-
-  &:disabled { opacity: 0.6; cursor: not-allowed; }
-
-  &--saved {
-    background: $color-success;
-    &:hover:not(:disabled) { background: $color-success; }
-  }
-
-  &--loading { background: $color-text-muted; }
 }
 
 .spin {

@@ -44,6 +44,7 @@ export class ReservierungenComponent {
   info4 = signal(false); // Getränke-Erinnerung
   info5 = signal(false); // VIP-Schwelle
   info7 = signal(false); // Gast-Sperrung
+  info8 = signal(false); // Rückgewinnungs-Mail
 
   // ── Getränke-Erinnerung ──────────────────────────────────────────────────────
   getraenkeOn      = signal<boolean>(this.getraenke.enabled());
@@ -58,6 +59,14 @@ export class ReservierungenComponent {
   autoCheckout      = signal<boolean>(false);
   savedAutoCheckout = signal<boolean>(false);
   info6             = signal(false);
+
+  // ── Rückgewinnungs-Mail ("Wir vermissen Sie") ──────────────────────────────
+  winbackEnabled       = signal<boolean>(false);
+  winbackInactiveWeeks = signal<number>(8);
+  winbackCooldownWeeks = signal<number>(8);
+  winbackMessage        = '';
+  savedWinback          = signal<boolean>(false);
+  readonly winbackWeekPresets = [4, 6, 8, 12, 16];
 
   constructor() {
     // Gleicher Grund/gleicher Fix wie unten: getraenkeOn/getraenkeMinutes werden
@@ -96,6 +105,12 @@ export class ReservierungenComponent {
       const vip = s.vipThreshold ?? 5;
       this.vipThreshold.set(vip);
       this.vipThresholdInput = vip;
+
+      const wb = s.guestWinbackSettings;
+      this.winbackEnabled.set(wb?.enabled ?? false);
+      this.winbackInactiveWeeks.set(wb?.inactiveWeeks ?? 8);
+      this.winbackCooldownWeeks.set(wb?.cooldownWeeks ?? 8);
+      this.winbackMessage = s.emailSettings?.content?.['guest_winback']?.footerText ?? '';
     });
   }
 
@@ -218,6 +233,11 @@ export class ReservierungenComponent {
 
     this.noShowThreshold.set(null);
     this.autoCheckout.set(false);
+
+    this.winbackEnabled.set(false);
+    this.winbackInactiveWeeks.set(8);
+    this.winbackCooldownWeeks.set(8);
+    this.winbackMessage = '';
   }
 
   saveDuration(): void {
@@ -264,5 +284,38 @@ export class ReservierungenComponent {
     this.tenantSettings.save({ ...this.tenantSettings.snapshot, vipThreshold: t }).subscribe();
     this.savedVipThreshold.set(true);
     setTimeout(() => this.savedVipThreshold.set(false), 2000);
+  }
+
+  toggleWinback(): void { this.winbackEnabled.update(v => !v); }
+  setWinbackInactiveWeeks(n: number): void { this.winbackInactiveWeeks.set(Math.max(1, Math.min(52, n))); }
+  setWinbackCooldownWeeks(n: number): void { this.winbackCooldownWeeks.set(Math.max(1, Math.min(52, n))); }
+
+  saveWinback(): void {
+    const snapshot = this.tenantSettings.snapshot;
+
+    // emailSettings.content wird von der "E-Mails"-Seite beim Speichern komplett
+    // überschrieben (kein Deep-Merge dort) — hier daher selbst sauber mergen,
+    // damit der Text für confirmation/reminder/cancel/no_show/guest_review
+    // nicht durch das Speichern dieser Karte verloren geht.
+    const email = snapshot.emailSettings ?? {};
+    const content = { ...(email.content ?? {}) };
+    content['guest_winback'] = {
+      footerText: this.winbackMessage,
+      infoText:   '',
+      signature:  content['guest_winback']?.signature ?? 'Mit freundlichen Grüßen,\nIhr Restaurantteam',
+    };
+
+    this.tenantSettings.save({
+      ...snapshot,
+      guestWinbackSettings: {
+        enabled:       this.winbackEnabled(),
+        inactiveWeeks: this.winbackInactiveWeeks(),
+        cooldownWeeks: this.winbackCooldownWeeks(),
+      },
+      emailSettings: { ...email, content },
+    }).subscribe();
+
+    this.savedWinback.set(true);
+    setTimeout(() => this.savedWinback.set(false), 2000);
   }
 }

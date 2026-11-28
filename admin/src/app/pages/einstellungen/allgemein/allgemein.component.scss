@@ -7,6 +7,7 @@
   border-radius: 14px;
   padding: 16px;
   margin-bottom: 16px;
+  max-width: 1400px;
 }
 
 /* ===================== HEADER ===================== */
@@ -41,7 +42,7 @@
   align-items: center;
   justify-content: center;
 
-  color: $color-accent;
+  color: $color-accent-text;
   padding: 6px;
   border-radius: 50%;
   transition: 0.2s;
@@ -51,12 +52,12 @@
   }
 
   &:hover {
-    background: rgba(var(--color-accent-rgb), 0.1);
+    background: var(--accent-soft-bg-hover);
     transform: scale(1.05);
   }
 
   &.active {
-    background: rgba(var(--color-accent-rgb), 0.15);
+    background: var(--accent-soft-bg);
   }
 }
 
@@ -108,13 +109,13 @@
     transition: 0.2s;
 
     &.active {
-      background: rgba(var(--color-accent-rgb), 0.15);
-      border-color: $color-accent;
-      color: $color-accent;
+      background: var(--accent-soft-bg);
+      border-color: $color-accent-text;
+      color: $color-accent-text;
     }
 
     &:hover {
-      border-color: $color-accent;
+      border-color: $color-accent-text;
     }
   }
 }
@@ -159,38 +160,6 @@
 }
 
 /* ===================== BUTTON ===================== */
-.save-button {
-  display: inline-flex;
-  align-items: center;
-  width: 100%;
-  padding: 8px 22px;
-  border-radius: 10px;
-  border: 1px solid rgba(var(--color-primary-rgb), 0.55);
-  background: rgba(var(--color-primary-rgb), 0.10);
-  color: var(--color-primary);
-  font-weight: 600;
-  font-size: 13px;
-  cursor: pointer;
-  box-shadow: 0 0 10px rgba(var(--color-primary-rgb), 0.18),
-              inset 0 0 0 1px rgba(var(--color-primary-rgb), 0.08);
-  transition: all 0.2s ease;
-
-  &:hover {
-    border-color: var(--color-primary);
-    background: rgba(var(--color-primary-rgb), 0.16);
-    box-shadow: 0 0 16px rgba(var(--color-primary-rgb), 0.30),
-                inset 0 0 0 1px rgba(var(--color-primary-rgb), 0.12);
-  }
-
-  &.saved {
-    border-color: rgba(var(--color-success-rgb), 0.55);
-    background: rgba(var(--color-success-rgb), 0.10);
-    color: var(--color-success);
-    box-shadow: 0 0 10px rgba(var(--color-success-rgb), 0.18),
-                inset 0 0 0 1px rgba(var(--color-success-rgb), 0.08);
-  }
-}
-
 /* ===================== RESPONSIVE ===================== */
 @media (min-width: 600px) {
 
@@ -206,9 +175,6 @@
     font-size: 13px;
   }
 
-  .save-button {
-    width: auto;
-  }
 }
 
 @media (min-width: 992px) {
@@ -227,12 +193,175 @@
     font-size: 14px;
   }
 
-  .save-button {
-    padding: 12px 20px;
-    font-size: 14px;
-    border-radius: 12px;
+}
+/* ===================== SECTION DESC ===================== */
+.section-desc {
+  font-size: 13px;
+  color: $color-text-muted;
+  line-height: 1.5;
+  margin: 0 0 4px;
+}
+
+/* ===================== KONTODATEN-FELDER ===================== */
+.bank-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin: 16px 0;
+}
+
+.bank-field {
+  &__label {
+    display: block;
+    font-size: 13px;
+    font-weight: 600;
+    color: $color-text-on-dark;
+    margin-bottom: 6px;
+  }
+
+  &__input {
+    width: 100%;
+    box-sizing: border-box;
+    height: 40px;
+    border: 1px solid $color-border;
+    border-radius: 8px;
+    background: rgba(var(--color-text-rgb), 0.02);
+    padding: 0 12px;
+    font-size: 13px;
+    color: $color-text-on-dark;
+    font-family: inherit;
+    outline: none;
+    transition: border-color .15s;
+
+    &:focus { border-color: $color-primary; }
+    &::placeholder { color: $color-text-muted; }
+  }
+
+  &__hint {
+    margin: 4px 0 0;
+    font-size: 11px;
+    color: $color-text-muted;
+
+    &--error { color: $color-danger; }
   }
 }
+
+/* ===================== TOGGLE ROW (Kontodaten-Mandat) ===================== */
+.toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 16px;
+  border: 1px solid $color-border;
+  border-radius: 11px;
+  background: rgba(var(--color-text-rgb), 0.02);
+  transition: border-color 0.15s, background 0.15s;
+  margin-top: 4px;
+
+  &--disabled { opacity: 0.5; }
+
+  &__text {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+
+    strong {
+      font-size: 14px;
+      font-weight: 600;
+      color: $color-text-on-dark;
+    }
+
+    span {
+      font-size: 12px;
+      color: $color-text-muted;
+      line-height: 1.4;
+    }
+  }
+}
+
+.toggle {
+  position: relative;
+  display: inline-flex;
+  cursor: pointer;
+  flex-shrink: 0;
+
+  input { position: absolute; opacity: 0; width: 0; height: 0; }
+
+  &__track {
+    width: 44px;
+    height: 24px;
+    background: rgba(var(--color-text-rgb), 0.12);
+    border-radius: 99px;
+    transition: background 0.2s;
+    position: relative;
+  }
+
+  &__thumb {
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: #e1e1e1;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.25);
+    transition: transform 0.2s;
+  }
+
+  input:checked ~ .toggle__track {
+    background: var(--accent-soft-bg);
+  }
+
+  input:checked ~ .toggle__track .toggle__thumb {
+    transform: translateX(20px);
+    background: $color-accent;
+    box-shadow: 0 1px 6px rgba(var(--color-accent-rgb), 0.6);
+  }
+
+  input:disabled ~ .toggle__track {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+}
+
+/* ===================== WARNUNG / FEHLER ===================== */
+.no-key-warning {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 10px 12px;
+  background: var(--accent-soft-bg);
+  border: 1px solid var(--accent-soft-border);
+  border-radius: 8px;
+  font-size: 12px;
+  color: $color-accent-text;
+
+  mat-icon { font-size: 16px; width: 16px; height: 16px; flex-shrink: 0; }
+}
+
+.settings-error {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  background: rgba(var(--color-danger-rgb, 229, 57, 53), 0.08);
+  border: 1px solid rgba(var(--color-danger-rgb, 229, 57, 53), 0.25);
+  border-radius: 8px;
+  color: $color-danger;
+  font-size: 13px;
+  margin-top: 14px;
+
+  mat-icon { font-size: 18px; width: 18px; height: 18px; flex-shrink: 0; }
+}
+
+.spin { animation: spin 0.9s linear infinite; }
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+
 /* ===================== MODULE GRID ===================== */
 .module-grid {
   display: grid;
@@ -300,8 +429,8 @@
   height: 38px;
   border-radius: 10px;
 
-  background: rgba(var(--color-accent-rgb), 0.12);
-  color: $color-accent;
+  background: var(--accent-soft-bg);
+  color: $color-accent-text;
 
   mat-icon {
     font-size: 20px;

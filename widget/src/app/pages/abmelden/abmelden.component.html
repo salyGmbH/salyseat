@@ -1,0 +1,26 @@
+<div class="ab">
+
+  @if (state() === 'loading') {
+    <div class="ab-card ab-card--center">
+      <div class="ab-spinner"></div>
+      <p>Wird bearbeitet …</p>
+    </div>
+  }
+
+  @if (state() === 'invalid') {
+    <div class="ab-card ab-card--center">
+      <span class="ab-icon">⚠️</span>
+      <h1>Link ungültig</h1>
+      <p>Dieser Abmelde-Link ist nicht (mehr) gültig.</p>
+    </div>
+  }
+
+  @if (state() === 'success') {
+    <div class="ab-card ab-card--center">
+      <span class="ab-icon">✓</span>
+      <h1>Abmeldung bestätigt</h1>
+      <p>{{ guestName() }}, du erhältst ab sofort keine automatischen Erinnerungs-Mails mehr von uns. Bestätigungen zu deinen Reservierungen sind davon nicht betroffen.</p>
+    </div>
+  }
+
+</div>

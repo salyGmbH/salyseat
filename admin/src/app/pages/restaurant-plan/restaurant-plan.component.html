@@ -20,20 +20,17 @@
     } @else {
       <div class="rooms-grid">
         @for (room of savedRooms(); track room.id) {
-          <button class="room-card" [class.room-card--blocked]="room.isBlockedToday" (click)="editRoom(room.id)">
+          <!-- Keine "Gesperrt"-Optik mehr hier: eine Raum-/Tischsperrung
+               betrifft nur Reservierungen, der Plan-Editor bleibt normal
+               nutzbar — sonst wirkt es fälschlich so, als könne man hier
+               nichts mehr ändern. -->
+          <button class="room-card" (click)="editRoom(room.id)">
             <div class="room-card__icon">
-              @if (room.isBlockedToday) {
-                <mat-icon>block</mat-icon>
-              } @else {
-                <mat-icon>edit</mat-icon>
-              }
+              <mat-icon>edit</mat-icon>
             </div>
             <div class="room-card__body">
               <h3 class="room-card__name">
                 {{ room.name }}
-                @if (room.isBlockedToday) {
-                  <span class="room-card__blocked-badge">{{ 'restaurant_plan.blocked_badge' | translate }}</span>
-                }
               </h3>
               <div class="room-card__meta">
                 <span><mat-icon>table_restaurant</mat-icon>{{ room.tableCount }} {{ 'restaurant_plan.tables' | translate }}</span>
@@ -68,19 +65,15 @@
         </span>
       }
       @if (editingRoomId()) {
-        @if (currentRoomIsBlocked()) {
-          <span class="room-blocked-indicator">
-            <mat-icon>block</mat-icon> {{ 'restaurant_plan.blocked_now' | translate }}
-          </span>
-          <button class="btn-header btn-header--lift" (click)="liftAllActiveBlocks()">
-            <mat-icon>lock_open</mat-icon> {{ 'restaurant_plan.lift_block' | translate }}
-          </button>
-        }
-        <button class="btn-header btn-header--lock" [class.btn-header--active]="venueBlocks().length > 0" (click)="openBlockModal()">
+        <!-- Sperren/Aufheben laufen jetzt ausschließlich über den
+             "Raum / Tisch sperren"-Dialog (inkl. Sicherheitsabfrage beim
+             Aufheben) — der separate Indikator + Schnell-Aufheben-Button
+             daneben entfällt daher. -->
+        <button class="btn-header btn-header--lock" [class.btn-header--active]="totalActiveBlocks() > 0" (click)="openBlockModal()">
           <mat-icon>block</mat-icon>
           {{ 'restaurant_plan.block_room' | translate }}
-          @if (venueBlocks().length > 0) {
-            <span class="btn-header__badge">{{ venueBlocks().length }}</span>
+          @if (totalActiveBlocks() > 0) {
+            <span class="btn-header__badge">{{ totalActiveBlocks() }}</span>
           }
         </button>
         <button class="btn-header btn-header--danger" (click)="openDeleteConfirm()">
@@ -155,7 +148,7 @@
       <div class="palette__item palette__item--wide" draggable="true" (dragstart)="onPaletteDragStart($event, 'label')" (pointerdown)="onPalettePointerDown($event, 'label')">
         <svg viewBox="0 0 120 40" class="wall-svg table-svg--wide">
           <rect x="2" y="2" width="116" height="36" rx="4" fill="#1a1f2e" stroke="#2979ff" stroke-width="1.6"/>
-          <text x="60" y="26" text-anchor="middle" font-family="Roboto, sans-serif" font-size="13" font-weight="600" fill="#ffffff" opacity="0.8">Textfeld</text>
+          <text x="60" y="26" text-anchor="middle" font-family="Roboto, sans-serif" font-size="13" font-weight="600" fill="#e1e1e1" opacity="0.8">Textfeld</text>
         </svg>
         <span>Textfeld</span>
       </div>
@@ -308,6 +301,13 @@
         <button class="zoom-btn" (click)="zoomOut()" title="Verkleinern"><mat-icon>remove</mat-icon></button>
         <button class="zoom-btn zoom-btn--reset" (click)="zoomReset()" title="Zurücksetzen"><mat-icon>center_focus_strong</mat-icon></button>
       </div>
+
+      <!-- Fixierter Hilfe-Button: erklärt Gastronomen die Editor-Funktionen
+           (Zusammenstellen vs. Kombinieren, Sperren, Palette, ...) im Detail. -->
+      <button type="button" class="help-fab" (pointerdown)="$event.stopPropagation()" (click)="openHelp()">
+        <mat-icon class="icon-info">help_outline</mat-icon>
+        <span class="help-fab__label">{{ 'restaurant_plan.help_button' | translate }}</span>
+      </button>
 
       <!-- Hinweis-Banner im Kombinieren-Modus -->
       @if (combineLinkSourceId() !== null) {
@@ -567,6 +567,25 @@
             </svg>
           }
 
+          <div class="table-number"
+               [style.transform]="'translate(-50%, -50%) rotate(' + (-table.rotation) + 'deg)'"
+               (pointerdown)="$event.stopPropagation()">
+            @if (editingNumberId() === table.id) {
+              <input class="table-number__input" type="text" maxlength="6"
+                     [class.table-number__input--error]="numberError()"
+                     [value]="table.displayNumber || ''"
+                     [placeholder]="table.id.toString()"
+                     (keydown)="onNumberKeydown($event, table.id)"
+                     (blur)="onNumberBlur($event, table.id)"
+                     (pointerdown)="$event.stopPropagation()">
+              @if (numberError()) {
+                <div class="table-number__error" (pointerdown)="$event.stopPropagation()">{{ numberError() }}</div>
+              }
+            } @else {
+              <span class="table-number__label" (click)="openNumberEdit($event, table.id)">{{ getDisplayNumber(table) }}</span>
+            }
+          </div>
+
           @if (selectedTableId() === table.id) {
             <div class="handle handle--delete" (pointerdown)="$event.stopPropagation()" (click)="removeTable($event, table.id)"><mat-icon>close</mat-icon></div>
             <div class="handle handle--rotate" (pointerdown)="onRotateHandleMouseDown($event, table.id, 'table')"><mat-icon>refresh</mat-icon></div>
@@ -606,12 +625,20 @@
 
       <!-- ── Dialoge ──────────────────────────────────────────────────── -->
 
-      @if (mergeConfirmDialog() || mergeSeatsDialog() || splitDialog() !== null || saveDialogOpen() || discardDialogOpen() || deleteConfirmOpen() || blockModalOpen() || combineOverviewOpen()) {
-        <div class="dialog-backdrop" (click)="cancelMerge(); cancelSplit(); cancelSaveDialog(); cancelDiscard(); cancelDelete(); closeBlockModal(); closeCombineOverview()"></div>
+      @if (mergeConfirmDialog() || mergeSeatsDialog() || splitDialog() !== null || saveDialogOpen() || discardDialogOpen() || deleteConfirmOpen() || blockModalOpen() || combineOverviewOpen() || helpOpen()) {
+        <div class="dialog-backdrop" (click)="cancelMerge(); cancelSplit(); cancelSaveDialog(); cancelDiscard(); cancelDelete(); closeBlockModal(); closeCombineOverview(); closeHelp()"></div>
+      }
+
+      <!-- Eigenes, höher liegendes Backdrop für die Unblock-Sicherheitsabfrage,
+           damit ein Klick daneben NUR die Abfrage schließt und nicht auch
+           gleich den darunterliegenden Sperr-Dialog. -->
+      @if (unblockConfirm()) {
+        <div class="dialog-backdrop dialog-backdrop--top" (click)="cancelUnblock()"></div>
       }
 
       @if (discardDialogOpen()) {
         <div class="dialog">
+          <button type="button" class="dialog__close" (click)="cancelDiscard()" [title]="'common.close' | translate"><mat-icon>close</mat-icon></button>
           <div class="dialog__icon dialog__icon--split"><mat-icon>warning</mat-icon></div>
           <h3 class="dialog__title">{{ 'restaurant_plan.leave_confirm' | translate }}</h3>
           <p class="dialog__text">{{ 'restaurant_plan.leave_hint' | translate }}</p>
@@ -624,6 +651,7 @@
 
       @if (deleteConfirmOpen()) {
         <div class="dialog">
+          <button type="button" class="dialog__close" (click)="cancelDelete()" [title]="'common.close' | translate"><mat-icon>close</mat-icon></button>
           <div class="dialog__icon dialog__icon--danger"><mat-icon>delete_forever</mat-icon></div>
           <h3 class="dialog__title">{{ 'restaurant_plan.delete_room_title' | translate }}</h3>
           <p class="dialog__text">{{ 'restaurant_plan.delete_room_text' | translate:{ name: currentRoomName() } }}</p>
@@ -648,7 +676,8 @@
       }
 
       @if (blockModalOpen()) {
-        <div class="dialog dialog--block-modal" (click)="$event.stopPropagation()">
+        <div class="dialog dialog--block-modal" (click)="$event.stopPropagation()" (wheel)="$event.stopPropagation()">
+          <button type="button" class="dialog__close" (click)="closeBlockModal()" [title]="'common.close' | translate"><mat-icon>close</mat-icon></button>
           <div class="dialog__icon dialog__icon--block"><mat-icon>block</mat-icon></div>
           <h3 class="dialog__title">{{ 'restaurant_plan.block_room_title' | translate }}</h3>
           <p class="dialog__text">{{ 'restaurant_plan.block_room_hint' | translate:{ name: currentRoomName() } }}</p>
@@ -675,7 +704,7 @@
                         (change)="blockTableId = $any($event.target).value ? +$any($event.target).value : null">
                   <option value="" disabled>{{ 'restaurant_plan.block_table_ph' | translate }}</option>
                   @for (t of placedTables(); track t.id) {
-                    <option [value]="t.id">{{ 'restaurant_plan.table_short' | translate }} {{ t.id }} ({{ t.seats }} {{ 'restaurant_plan.seats_short' | translate }})</option>
+                    <option [value]="t.id">{{ 'restaurant_plan.table_short' | translate }} {{ getDisplayNumber(t) }} ({{ t.seats }} {{ 'restaurant_plan.seats_short' | translate }}) – {{ currentRoomName() }}</option>
                   }
                 </select>
               </label>
@@ -700,20 +729,21 @@
               <span>{{ 'restaurant_plan.block_full_day' | translate }}</span>
             </label>
 
-            @if (!blockFullDay) {
-              <div class="block-form__row">
-                <label class="block-form__field">
-                  <span>{{ 'restaurant_plan.block_from_time' | translate }}</span>
-                  <input type="time" class="block-form__input" [value]="blockTimeFrom"
-                         (input)="blockTimeFrom = $any($event.target).value">
-                </label>
-                <label class="block-form__field">
-                  <span>{{ 'restaurant_plan.block_to_time' | translate }}</span>
-                  <input type="time" class="block-form__input" [value]="blockTimeTo"
-                         (input)="blockTimeTo = $any($event.target).value">
-                </label>
-              </div>
-            }
+            <!-- Immer sichtbar (nicht mehr hinter "Ganztägig sperren" versteckt) —
+                 bei aktivem Ganztägig-Toggle nur deaktiviert, da die Werte dann
+                 beim Speichern ohnehin ignoriert werden (siehe saveBlock()). -->
+            <div class="block-form__row" [class.block-form__row--disabled]="blockFullDay">
+              <label class="block-form__field">
+                <span>{{ 'restaurant_plan.block_from_time' | translate }}</span>
+                <input type="time" class="block-form__input" [value]="blockTimeFrom" [disabled]="blockFullDay"
+                       (input)="blockTimeFrom = $any($event.target).value">
+              </label>
+              <label class="block-form__field">
+                <span>{{ 'restaurant_plan.block_to_time' | translate }}</span>
+                <input type="time" class="block-form__input" [value]="blockTimeTo" [disabled]="blockFullDay"
+                       (input)="blockTimeTo = $any($event.target).value">
+              </label>
+            </div>
 
             <label class="block-form__field block-form__field--full">
               <span>{{ 'restaurant_plan.block_reason' | translate }} <small>({{ 'common.optional' | translate }})</small></span>
@@ -772,15 +802,15 @@
                       <span class="block-list__reason">{{ block.reason }}</span>
                     }
                   </div>
-                  <button class="block-list__delete" (click)="removeBlock(block.id)" title="Löschen">
-                    <mat-icon>close</mat-icon>
+                  <button class="block-list__delete" (click)="requestUnblock('room', block.id)" [title]="'restaurant_plan.unblock_tooltip' | translate">
+                    <mat-icon>delete</mat-icon>
                   </button>
                 </div>
               }
               @for (block of tableBlocksForRoom(); track block.id) {
                 <div class="block-list__item">
                   <div class="block-list__info">
-                    <span class="block-list__scope-tag block-list__scope-tag--table">{{ 'restaurant_plan.table_short' | translate }} {{ block.tableId }}</span>
+                    <span class="block-list__scope-tag block-list__scope-tag--table">{{ 'restaurant_plan.table_short' | translate }} {{ getDisplayNumberById(block.tableId) }}</span>
                     <span class="block-list__dates">
                       {{ block.dateFrom }}
                       @if (block.dateFrom !== block.dateTo) { → {{ block.dateTo }} }
@@ -794,8 +824,8 @@
                       <span class="block-list__reason">{{ block.reason }}</span>
                     }
                   </div>
-                  <button class="block-list__delete" (click)="removeTableBlock(block.id)" title="Löschen">
-                    <mat-icon>close</mat-icon>
+                  <button class="block-list__delete" (click)="requestUnblock('table', block.id)" [title]="'restaurant_plan.unblock_tooltip' | translate">
+                    <mat-icon>delete</mat-icon>
                   </button>
                 </div>
               }
@@ -808,8 +838,28 @@
         </div>
       }
 
+      @if (unblockConfirm(); as uc) {
+        <div class="dialog dialog--top" (click)="$event.stopPropagation()">
+          <button type="button" class="dialog__close" (click)="cancelUnblock()" [title]="'common.close' | translate"><mat-icon>close</mat-icon></button>
+          <div class="dialog__icon dialog__icon--danger"><mat-icon>warning</mat-icon></div>
+          <h3 class="dialog__title">{{ 'restaurant_plan.unblock_confirm_title' | translate }}</h3>
+          <p class="dialog__text">
+            @if (uc.scope === 'room') {
+              {{ 'restaurant_plan.unblock_room_text' | translate }}
+            } @else {
+              {{ 'restaurant_plan.unblock_table_text' | translate }}
+            }
+          </p>
+          <div class="dialog__actions">
+            <button class="dialog__btn dialog__btn--secondary" (click)="cancelUnblock()">{{ 'common.cancel' | translate }}</button>
+            <button class="dialog__btn dialog__btn--danger" (click)="confirmUnblock()">{{ 'restaurant_plan.unblock_confirm_yes' | translate }}</button>
+          </div>
+        </div>
+      }
+
       @if (saveDialogOpen()) {
         <div class="dialog">
+          <button type="button" class="dialog__close" (click)="cancelSaveDialog()" [title]="'common.close' | translate"><mat-icon>close</mat-icon></button>
           <div class="dialog__icon dialog__icon--merge"><mat-icon>save</mat-icon></div>
           <h3 class="dialog__title">
             @if (editingRoomId()) { {{ 'restaurant_plan.save_changes' | translate }} } @else { {{ 'restaurant_plan.room_name_question' | translate }} }
@@ -839,6 +889,7 @@
 
       @if (mergeConfirmDialog()) {
         <div class="dialog">
+          <button type="button" class="dialog__close" (click)="cancelMerge()" [title]="'common.close' | translate"><mat-icon>close</mat-icon></button>
           <div class="dialog__icon dialog__icon--merge"><mat-icon>table_restaurant</mat-icon></div>
           <h3 class="dialog__title">{{ 'restaurant_plan.merge_confirm' | translate }}</h3>
           <p class="dialog__text">{{ 'restaurant_plan.merge_hint' | translate }}</p>
@@ -851,6 +902,7 @@
 
       @if (mergeSeatsDialog()) {
         <div class="dialog">
+          <button type="button" class="dialog__close" (click)="cancelMerge()" [title]="'common.close' | translate"><mat-icon>close</mat-icon></button>
           <div class="dialog__icon dialog__icon--people"><mat-icon>people</mat-icon></div>
           <h3 class="dialog__title">{{ 'restaurant_plan.persons_question' | translate }}</h3>
           <p class="dialog__text">{{ 'restaurant_plan.persons_hint' | translate }}</p>
@@ -867,6 +919,7 @@
 
       @if (splitDialog() !== null) {
         <div class="dialog">
+          <button type="button" class="dialog__close" (click)="cancelSplit()" [title]="'common.close' | translate"><mat-icon>close</mat-icon></button>
           <div class="dialog__icon dialog__icon--split"><mat-icon>link_off</mat-icon></div>
           <h3 class="dialog__title">{{ 'restaurant_plan.split_confirm' | translate }}</h3>
           <p class="dialog__text">{{ 'restaurant_plan.split_hint' | translate }}</p>
@@ -878,7 +931,8 @@
       }
 
       @if (combineOverviewOpen()) {
-        <div class="dialog dialog--combine-overview">
+        <div class="dialog dialog--combine-overview" (wheel)="$event.stopPropagation()">
+          <button type="button" class="dialog__close" (click)="closeCombineOverview()" [title]="'common.close' | translate"><mat-icon>close</mat-icon></button>
           <div class="dialog__icon dialog__icon--combine"><mat-icon>link</mat-icon></div>
           <h3 class="dialog__title">{{ 'restaurant_plan.combinations_overview_title' | translate }}</h3>
           <p class="dialog__text">{{ 'restaurant_plan.combinations_overview_hint' | translate }}</p>
@@ -887,7 +941,7 @@
               <li class="combine-overview-list__item">
                 <span class="combine-overview-list__tables">
                   @for (id of group.tableIds; track id; let last = $last) {
-                    <span class="combine-overview-list__table-chip">#{{ id }}</span>@if (!last) { <mat-icon class="combine-overview-list__plus">add</mat-icon> }
+                    <span class="combine-overview-list__table-chip">#{{ getDisplayNumberById(id) }}</span>@if (!last) { <mat-icon class="combine-overview-list__plus">add</mat-icon> }
                   }
                 </span>
                 <span class="combine-overview-list__seats">
@@ -898,6 +952,125 @@
           </ul>
           <div class="dialog__actions">
             <button class="dialog__btn dialog__btn--primary" (click)="closeCombineOverview()">{{ 'common.close' | translate }}</button>
+          </div>
+        </div>
+      }
+
+      @if (helpOpen()) {
+        <div class="dialog dialog--help" (wheel)="$event.stopPropagation()">
+          <button type="button" class="dialog__close" (click)="closeHelp()" [title]="'common.close' | translate"><mat-icon>close</mat-icon></button>
+          <div class="dialog__icon dialog__icon--help"><mat-icon class="icon-info">help_outline</mat-icon></div>
+          <h3 class="dialog__title">{{ 'restaurant_plan.help_title' | translate }}</h3>
+          <p class="dialog__text">{{ 'restaurant_plan.help_intro' | translate }}</p>
+          <p class="help-diagram-legend">
+            <span class="help-diagram-legend__dot"></span>
+            {{ 'restaurant_plan.help_diagram_hint' | translate }}
+          </p>
+
+          <ul class="help-list">
+            <li class="help-list__item">
+              <div class="help-list__icon"><mat-icon>table_restaurant</mat-icon></div>
+              <div class="help-list__body">
+                <h4 class="help-list__title">{{ 'restaurant_plan.help_tables_title' | translate }}</h4>
+                <p class="help-list__text">{{ 'restaurant_plan.help_tables_text' | translate }}</p>
+              </div>
+            </li>
+            <li class="help-list__item">
+              <!-- Mini-Abbild des echten Tisches inkl. aller Bedien-Punkte:
+                   nur der hier relevante Punkt (Sitzplätze, grün) ist
+                   eingefärbt, alle anderen sind bewusst ausgegraut — so sieht
+                   man sofort, welches Symbol am echten Tisch gemeint ist. -->
+              <div class="help-diagram">
+                <div class="help-diagram__table"></div>
+                <div class="help-diagram__handle help-diagram__handle--delete"><mat-icon>close</mat-icon></div>
+                <div class="help-diagram__handle help-diagram__handle--rotate"><mat-icon>refresh</mat-icon></div>
+                <div class="help-diagram__handle help-diagram__handle--split"><mat-icon>link_off</mat-icon></div>
+                <div class="help-diagram__handle help-diagram__handle--seats is-focus"><mat-icon>person</mat-icon></div>
+                <div class="help-diagram__handle help-diagram__handle--combine"><mat-icon>add_link</mat-icon></div>
+                <div class="help-diagram__handle help-diagram__handle--resize"></div>
+              </div>
+              <div class="help-list__body">
+                <h4 class="help-list__title">{{ 'restaurant_plan.help_seats_title' | translate }}</h4>
+                <p class="help-list__text">{{ 'restaurant_plan.help_seats_text' | translate }}</p>
+              </div>
+            </li>
+            <li class="help-list__item">
+              <div class="help-diagram">
+                <div class="help-diagram__table help-diagram__table--focus"></div>
+                <div class="help-diagram__handle help-diagram__handle--delete"><mat-icon>close</mat-icon></div>
+                <div class="help-diagram__handle help-diagram__handle--rotate is-focus"><mat-icon>refresh</mat-icon></div>
+                <div class="help-diagram__handle help-diagram__handle--split"><mat-icon>link_off</mat-icon></div>
+                <div class="help-diagram__handle help-diagram__handle--seats"><mat-icon>person</mat-icon></div>
+                <div class="help-diagram__handle help-diagram__handle--combine"><mat-icon>add_link</mat-icon></div>
+                <div class="help-diagram__handle help-diagram__handle--resize is-focus"></div>
+              </div>
+              <div class="help-list__body">
+                <h4 class="help-list__title">{{ 'restaurant_plan.help_move_title' | translate }}</h4>
+                <p class="help-list__text">{{ 'restaurant_plan.help_move_text' | translate }}</p>
+              </div>
+            </li>
+            <li class="help-list__item">
+              <div class="help-list__icon help-list__icon--merge"><mat-icon>call_merge</mat-icon></div>
+              <div class="help-list__body">
+                <h4 class="help-list__title">{{ 'restaurant_plan.help_merge_title' | translate }}</h4>
+                <p class="help-list__text">{{ 'restaurant_plan.help_merge_text' | translate }}</p>
+              </div>
+            </li>
+            <li class="help-list__item">
+              <div class="help-diagram">
+                <div class="help-diagram__table"></div>
+                <div class="help-diagram__handle help-diagram__handle--delete"><mat-icon>close</mat-icon></div>
+                <div class="help-diagram__handle help-diagram__handle--rotate"><mat-icon>refresh</mat-icon></div>
+                <div class="help-diagram__handle help-diagram__handle--split"><mat-icon>link_off</mat-icon></div>
+                <div class="help-diagram__handle help-diagram__handle--seats"><mat-icon>person</mat-icon></div>
+                <div class="help-diagram__handle help-diagram__handle--combine is-focus"><mat-icon>add_link</mat-icon></div>
+                <div class="help-diagram__handle help-diagram__handle--resize"></div>
+              </div>
+              <div class="help-list__body">
+                <h4 class="help-list__title">{{ 'restaurant_plan.help_combine_title' | translate }}</h4>
+                <p class="help-list__text">{{ 'restaurant_plan.help_combine_text' | translate }}</p>
+              </div>
+            </li>
+          </ul>
+
+          <p class="dialog__warn">
+            <mat-icon class="icon-info">info</mat-icon>
+            <span>{{ 'restaurant_plan.help_combine_note' | translate }}</span>
+          </p>
+
+          <ul class="help-list">
+            <li class="help-list__item">
+              <div class="help-list__icon"><mat-icon>wallpaper</mat-icon></div>
+              <div class="help-list__body">
+                <h4 class="help-list__title">{{ 'restaurant_plan.help_decor_title' | translate }}</h4>
+                <p class="help-list__text">{{ 'restaurant_plan.help_decor_text' | translate }}</p>
+              </div>
+            </li>
+            <li class="help-list__item">
+              <div class="help-list__icon help-list__icon--block"><mat-icon>block</mat-icon></div>
+              <div class="help-list__body">
+                <h4 class="help-list__title">{{ 'restaurant_plan.help_block_title' | translate }}</h4>
+                <p class="help-list__text">{{ 'restaurant_plan.help_block_text' | translate }}</p>
+              </div>
+            </li>
+            <li class="help-list__item">
+              <div class="help-list__icon"><mat-icon>save</mat-icon></div>
+              <div class="help-list__body">
+                <h4 class="help-list__title">{{ 'restaurant_plan.help_save_title' | translate }}</h4>
+                <p class="help-list__text">{{ 'restaurant_plan.help_save_text' | translate }}</p>
+              </div>
+            </li>
+            <li class="help-list__item">
+              <div class="help-list__icon help-list__icon--danger"><mat-icon>delete_outline</mat-icon></div>
+              <div class="help-list__body">
+                <h4 class="help-list__title">{{ 'restaurant_plan.help_delete_title' | translate }}</h4>
+                <p class="help-list__text">{{ 'restaurant_plan.help_delete_text' | translate }}</p>
+              </div>
+            </li>
+          </ul>
+
+          <div class="dialog__actions">
+            <button class="dialog__btn dialog__btn--primary" (click)="closeHelp()">{{ 'common.close' | translate }}</button>
           </div>
         </div>
       }

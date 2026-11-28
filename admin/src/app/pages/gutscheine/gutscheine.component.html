@@ -111,7 +111,7 @@
       </div>
     </div>
     <div class="gc__pm-info-box">
-      <mat-icon>info</mat-icon>
+      <mat-icon class="icon-info">info</mat-icon>
       <span>{{ 'gutscheine.pm_note' | translate }}</span>
     </div>
   </div>
@@ -123,10 +123,10 @@
         <div class="gc__pm-title"><mat-icon>local_shipping</mat-icon> Postversand</div>
         <div class="gc__pm-sub">Kunden können den Gutschein per Post als gedruckte Karte erhalten.</div>
       </div>
-      <button class="gc__pm-toggle" [class.gc__pm-toggle--on]="postalEnabled()"
-              (click)="togglePostal()" [title]="postalEnabled() ? 'Deaktivieren' : 'Aktivieren'">
-        <mat-icon>{{ postalEnabled() ? 'toggle_on' : 'toggle_off' }}</mat-icon>
-      </button>
+      <label class="toggle" [title]="postalEnabled() ? 'Deaktivieren' : 'Aktivieren'">
+        <input type="checkbox" [checked]="postalEnabled()" (change)="togglePostal()" />
+        <span class="toggle__track"><span class="toggle__thumb"></span></span>
+      </label>
     </div>
 
     @if (postalEnabled()) {
@@ -144,7 +144,8 @@
                    placeholder="z.B. 4.90">
             <span class="gc__postal-cost-currency">€</span>
           </div>
-          <button class="gc__postal-cost-save"
+          <button class="save-button"
+                  [class.saved]="postalSaved"
                   [disabled]="postalSaving"
                   (click)="savePostalConfig()">
             @if (postalSaving) { <mat-icon class="spin">sync</mat-icon> }
@@ -154,7 +155,7 @@
         </div>
         @if (postalShippingCost() !== null) {
           <div class="gc__postal-cost-hint">
-            <mat-icon>info</mat-icon>
+            <mat-icon class="icon-info">info</mat-icon>
             Kunden zahlen beim Kauf eines 50 €-Gutscheins per Post: <strong>{{ (50 + (postalShippingCost() ?? 0)) | number:'1.2-2' }} €</strong>
             (50 € + {{ postalShippingCost() | number:'1.2-2' }} € Versand)
           </div>
@@ -435,14 +436,19 @@
         }
         @if (redeemState === 'already_done') {
           <div class="gc-redeem-feedback gc-redeem-feedback--warn">
-            <mat-icon>info</mat-icon>
+            <mat-icon class="icon-info">info</mat-icon>
             {{ 'gutscheine.redeem_already_done' | translate }}
             {{ redeemTarget?.status === 'redeemed' ? ('gutscheine.redeem_already_redeemed' | translate) : ('gutscheine.redeem_already_expired' | translate) }}.
           </div>
         }
         @if (redeemState === 'found' && redeemTarget) {
           <div class="gc-redeem-preview">
-            <div class="gc-redeem-preview__amount">{{ fmt(redeemTarget.amount) }}</div>
+            <div class="gc-redeem-preview__amount">
+              {{ fmt(redeemTarget.remainingAmount) }}
+              @if (redeemTarget.remainingAmount !== redeemTarget.amount) {
+                <span class="gc__amount-orig">/ {{ fmt(redeemTarget.amount) }}</span>
+              }
+            </div>
             <div class="gc-redeem-preview__meta">
               <strong>{{ redeemTarget.recipientName }}</strong>
               @if (redeemTarget.message) { <span>· „{{ redeemTarget.message }}"</span> }
@@ -451,13 +457,29 @@
               {{ 'gutscheine.redeem_valid_until' | translate }} {{ fmtDate(redeemTarget.expiresAt) }}
             </div>
           </div>
+
+          <div class="gc-modal__field">
+            <label class="gc-modal__label">{{ 'gutscheine.redeem_amount_label' | translate }}</label>
+            <input type="number" class="gc-modal__input"
+                   [(ngModel)]="redeemAmount"
+                   min="0.01" [max]="redeemTarget.remainingAmount" step="0.01">
+            <div class="gc-modal__hint">
+              {{ 'gutscheine.redeem_amount_hint' | translate }}
+            </div>
+          </div>
+
+          @if (redeemError) {
+            <div class="gc-redeem-feedback gc-redeem-feedback--error">
+              <mat-icon>error</mat-icon> {{ redeemError }}
+            </div>
+          }
         }
       </div>
 
       <div class="gc-modal__actions">
         <button class="gc__btn gc__btn--secondary" (click)="showRedeemModal = false">{{ 'gutscheine.btn_cancel' | translate }}</button>
         @if (redeemState === 'found') {
-          <button class="gc__btn gc__btn--primary" (click)="confirmRedeem()">
+          <button class="gc__btn gc__btn--primary" [disabled]="redeeming" (click)="confirmRedeem()">
             <mat-icon>done_all</mat-icon> {{ 'gutscheine.btn_redeem_now' | translate }}
           </button>
         }

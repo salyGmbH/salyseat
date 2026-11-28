@@ -208,7 +208,7 @@ export class EmailsComponent implements OnInit {
       this.cardColor       = '#1F232C';
     } else {
       this.backgroundColor = '#F5F7FA';
-      this.cardColor       = '#FFFFFF';
+      this.cardColor       = '#E1E1E1';
     }
   }
 
@@ -299,7 +299,11 @@ export class EmailsComponent implements OnInit {
         borderRadius:    this.borderRadius,
         fontFamily:      this.fontFamily,
       },
-      content: this.perMailContent,
+      // perMailContent kennt nur die 4 hier editierbaren Mail-Typen — ohne den
+      // Merge mit dem zuvor geladenen content würden andernorts gepflegte
+      // Texte (z.B. guest_review, guest_winback) beim Speichern hier komplett
+      // verloren gehen, obwohl diese Seite sie gar nicht anzeigt.
+      content: { ...(snapshot.emailSettings?.content ?? {}), ...this.perMailContent },
       social: { instagram: this.instagram, facebook: this.facebook, tiktok: this.tiktok },
       attachments: this.attachments.map(({ url, name, assignedMails }) => ({ url, name, assignedMails })),
       headerImage: this.headerImage,

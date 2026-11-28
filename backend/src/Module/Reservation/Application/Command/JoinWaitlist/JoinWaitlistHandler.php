@@ -8,6 +8,7 @@ use App\Messenger\Message\SendWaitlistNotification;
 use App\Module\Reservation\Domain\Entity\WaitlistEntry;
 use App\Module\Reservation\Domain\Repository\WaitlistEntryRepositoryInterface;
 use App\Module\Venue\Domain\Entity\Venue;
+use App\Shared\Phone\PhoneNumberNormalizer;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
@@ -71,6 +72,10 @@ final class JoinWaitlistHandler
             }
         }
 
+        $normalizedGuestPhone = ($cmd->guestPhone !== null && $cmd->guestPhone !== '')
+            ? PhoneNumberNormalizer::normalize($cmd->guestPhone)
+            : $cmd->guestPhone;
+
         $entry = new WaitlistEntry(
             tenant:         $tenant,
             venue:          $venue,
@@ -78,7 +83,7 @@ final class JoinWaitlistHandler
             partySize:      $cmd->partySize,
             guestName:      $cmd->guestName,
             guestEmail:     $cmd->guestEmail,
-            guestPhone:     $cmd->guestPhone,
+            guestPhone:     $normalizedGuestPhone,
             notes:          $cmd->notes,
             guestFirstName: $cmd->guestFirstName,
         );

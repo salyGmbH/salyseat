@@ -9,20 +9,6 @@
         <p class="gd__sub">{{ 'gutschein_designer.subtitle' | translate }}</p>
       </div>
     </div>
-    <div class="gd__head-actions">
-      <button class="gd__btn gd__btn--ghost" (click)="reset()">
-        <mat-icon>restart_alt</mat-icon> {{ 'gutschein_designer.reset' | translate }}
-      </button>
-      <button class="gd__btn gd__btn--primary" (click)="save()" [disabled]="saving()">
-        @if (saving()) {
-          <mat-icon>hourglass_empty</mat-icon> {{ 'gutschein_designer.saving' | translate }}
-        } @else if (savedFlash()) {
-          <mat-icon>check</mat-icon> {{ 'gutschein_designer.saved' | translate }}
-        } @else {
-          <mat-icon>save</mat-icon> {{ 'gutschein_designer.save' | translate }}
-        }
-      </button>
-    </div>
   </div>
 
   <!-- ══ Layout: Editor | Vorschau ══════════════════════════════════════════ -->
@@ -95,7 +81,12 @@
 
         @if (bgMode() === 'image') {
           <div class="gd__field">
-            @if (bgImage()) {
+            @if (bgUploading()) {
+              <div class="gd__upload-zone gd__upload-zone--busy">
+                <mat-icon class="gd__spin">autorenew</mat-icon>
+                <span>{{ 'gutschein_designer.uploading' | translate }}</span>
+              </div>
+            } @else if (bgImage()) {
               <div class="gd__bg-preview">
                 <img [src]="bgImage()" alt="Hintergrundbild">
                 <button class="gd__bg-clear" (click)="clearBgImage()" title="Entfernen">
@@ -106,12 +97,41 @@
               <label class="gd__upload-zone">
                 <mat-icon>add_photo_alternate</mat-icon>
                 <span>{{ 'gutschein_designer.tab_image' | translate }}</span>
-                <input type="file" accept="image/*" style="display:none"
-                       (change)="onBgImageSelected($event)">
+                <input type="file" accept="image/jpeg,image/png,image/webp,image/gif"
+                       style="display:none" (change)="onBgImageSelected($event)">
               </label>
+            }
+            @if (bgUploadError()) {
+              <div class="gd__actions-error">
+                <mat-icon>error_outline</mat-icon> {{ bgUploadError() }}
+              </div>
             }
           </div>
         }
+
+        <!-- Kachelfarbe — gilt für Farb- wie Bildhintergrund, deshalb außerhalb
+             der beiden @if-Blöcke. -->
+        <div class="gd__field">
+          <label class="gd__label">{{ 'gutschein_designer.label_card_color' | translate }}</label>
+          <div class="gd__color-row">
+            <input class="gd__color-picker" type="color" [ngModel]="cardColorPickerValue()"
+                   (ngModelChange)="setCardColor($event)">
+            <div class="gd__presets">
+              <button class="gd__preset-swatch gd__preset-swatch--auto"
+                      [class.gd__preset-swatch--active]="cardColor() === null"
+                      (click)="resetCardColor()"
+                      [title]="'gutschein_designer.card_color_auto' | translate">
+                <mat-icon>auto_awesome</mat-icon>
+              </button>
+              @for (c of cardColorPresets; track c) {
+                <button class="gd__preset-swatch" [style.background]="c"
+                        [class.gd__preset-swatch--active]="cardColor() === c"
+                        (click)="setCardColor(c)" [title]="c"></button>
+              }
+            </div>
+          </div>
+          <div class="gd__hint">{{ 'gutschein_designer.card_color_hint' | translate }}</div>
+        </div>
       </div>
 
       <!-- 03  Typografie -->
@@ -230,7 +250,8 @@
 
       <div class="gd__preview-shell" [ngStyle]="previewStyle()">
         <!-- Gutschein-Karte -->
-        <div class="gd__pv-card" [style.border-radius]="'var(--gc-radius)'">
+        <div class="gd__pv-card" [style.border-radius]="'var(--gc-radius)'"
+             [style.background]="previewSurface()">
 
           <!-- Karten-Kopf -->
           <div class="gd__pv-head">
@@ -286,5 +307,32 @@
     </div><!-- /preview -->
 
   </div><!-- /layout -->
+
+  <!-- ══ Aktionsleiste — klebt am unteren Rand ══════════════════════════════
+       Gleicher Aufbau wie .settings-actions im Widget-Designer: der Editor ist
+       lang, die Buttons sollen ohne Hochscrollen erreichbar bleiben. -->
+  <div class="gd__actions">
+    @if (saveError()) {
+      <span class="gd__actions-error">
+        <mat-icon>error_outline</mat-icon> {{ saveError() }}
+      </span>
+    } @else {
+      <span class="gd__actions-hint">{{ 'gutschein_designer.save_hint' | translate }}</span>
+    }
+    <div class="gd__actions-buttons">
+      <button class="gd__btn gd__btn--ghost" (click)="reset()" [disabled]="saving()">
+        <mat-icon>restart_alt</mat-icon> {{ 'gutschein_designer.reset' | translate }}
+      </button>
+      <button class="gd__btn gd__btn--primary" (click)="save()" [disabled]="saving()">
+        @if (saving()) {
+          <mat-icon class="gd__spin">autorenew</mat-icon> {{ 'gutschein_designer.saving' | translate }}
+        } @else if (savedFlash()) {
+          <mat-icon>check</mat-icon> {{ 'gutschein_designer.saved' | translate }}
+        } @else {
+          <mat-icon>save</mat-icon> {{ 'gutschein_designer.save' | translate }}
+        }
+      </button>
+    </div>
+  </div>
 
 </div>

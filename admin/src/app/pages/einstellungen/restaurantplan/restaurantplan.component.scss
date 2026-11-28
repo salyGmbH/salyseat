@@ -1,0 +1,523 @@
+@use '../../../../styles/variables' as *;
+
+.rp-page {
+  max-width: 1400px;
+}
+
+// ── Header ────────────────────────────────────────────────────────────────────
+
+.rp-header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 32px;
+
+  &__icon {
+    width: 48px;
+    height: 48px;
+    border-radius: 12px;
+    background: rgba(var(--color-primary-rgb), 0.14);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+
+    mat-icon {
+      font-size: 24px;
+      width: 24px;
+      height: 24px;
+      color: $color-primary;
+    }
+  }
+
+  &__title {
+    margin: 0 0 2px;
+    font-size: 20px;
+    font-weight: 700;
+    color: $color-text-on-dark;
+  }
+
+  &__sub {
+    margin: 0;
+    font-size: 13px;
+    color: $color-text-muted;
+  }
+
+  &__link {
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 16px;
+    border: 1px solid $color-border;
+    border-radius: 8px;
+    color: $color-text-muted;
+    text-decoration: none;
+    font-size: 13px;
+    font-weight: 500;
+    transition: border-color 0.15s, color 0.15s;
+
+    mat-icon { font-size: 16px; width: 16px; height: 16px; }
+    &:hover  { border-color: $color-primary; color: $color-primary; }
+  }
+}
+
+// ── Empty ─────────────────────────────────────────────────────────────────────
+
+.rp-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  padding: 60px 24px;
+  background: $color-surface;
+  border-radius: 12px;
+  border: 1px solid $color-border;
+  text-align: center;
+  color: $color-text-muted;
+
+  mat-icon { font-size: 40px; width: 40px; height: 40px; }
+  p { margin: 0; font-size: 14px; }
+}
+
+// ── Raum-Tabs ─────────────────────────────────────────────────────────────────
+
+.rp-tabs {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 24px;
+}
+
+.rp-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  border-radius: 8px;
+  border: 1px solid $color-border;
+  background: $color-surface;
+  color: $color-text-muted;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s;
+
+  &.is-active {
+    background: rgba(var(--color-primary-rgb), 0.14);
+    border-color: $color-primary;
+    color: $color-primary;
+  }
+
+  &:hover:not(.is-active) {
+    border-color: rgba(var(--color-text-rgb), 0.3);
+    color: $color-text-on-dark;
+  }
+
+  &__badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: 9px;
+    background: rgba(239, 68, 68, 0.25);
+    color: #f87171;
+    font-size: 10px;
+    font-weight: 700;
+  }
+}
+
+// ── Tisch-Sektion ─────────────────────────────────────────────────────────────
+
+.rp-section {
+  &__header {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+
+  &__title {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: $color-text-on-dark;
+
+    mat-icon { font-size: 16px; width: 16px; height: 16px; color: $color-accent-text; }
+  }
+
+  &__hint {
+    font-size: 12px;
+    color: $color-text-muted;
+  }
+}
+
+// ── Tisch-Grid ────────────────────────────────────────────────────────────────
+
+.rp-table-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 12px;
+}
+
+.rp-table-card {
+  background: $color-surface;
+  border: 1px solid $color-border;
+  border-radius: 12px;
+  overflow: hidden;
+  transition: border-color 0.15s;
+
+  &.has-blocks {
+    border-color: rgba(239, 68, 68, 0.45);
+  }
+
+  &__head {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 14px 14px 14px 14px;
+  }
+
+  &__icon {
+    position: relative;
+    width: 44px;
+    height: 44px;
+    border-radius: 8px;
+    background: rgba(var(--color-primary-rgb), 0.1);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    color: $color-primary;
+
+    svg { width: 28px; height: 28px; }
+
+    &.is-blocked {
+      background: rgba(239, 68, 68, 0.15);
+      color: #f87171;
+    }
+  }
+
+  &__lock {
+    position: absolute;
+    bottom: -4px;
+    right: -4px;
+    font-size: 13px !important;
+    width: 13px !important;
+    height: 13px !important;
+    background: #ef4444;
+    color: #f0f0f0;
+    border-radius: 50%;
+    padding: 2px;
+    font-size: 10px !important;
+  }
+
+  &__info {
+    flex: 1;
+    min-width: 0;
+  }
+
+  &__id {
+    display: block;
+    font-size: 14px;
+    font-weight: 600;
+    color: $color-text-on-dark;
+  }
+
+  &__seats {
+    display: block;
+    font-size: 12px;
+    color: $color-text-muted;
+  }
+
+  &__add {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    border-radius: 6px;
+    border: 1px dashed $color-border;
+    background: none;
+    color: $color-text-muted;
+    cursor: pointer;
+    transition: all 0.15s;
+
+    mat-icon { font-size: 18px; width: 18px; height: 18px; }
+
+    &:hover {
+      border-color: $color-primary;
+      color: $color-primary;
+      background: rgba(var(--color-primary-rgb), 0.08);
+    }
+  }
+
+  &__blocks {
+    border-top: 1px solid $color-border;
+    padding: 8px 0;
+  }
+}
+
+// ── Block-Zeile ───────────────────────────────────────────────────────────────
+
+.rp-block {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px;
+  transition: background 0.1s;
+
+  &:hover { background: rgba(var(--color-text-rgb), 0.04); }
+
+  &.is-active { background: rgba(239, 68, 68, 0.08); }
+
+  &__info { flex: 1; min-width: 0; }
+
+  &__range {
+    display: block;
+    font-size: 12px;
+    font-weight: 500;
+    color: $color-text-on-dark;
+  }
+
+  &__reason {
+    display: block;
+    font-size: 11px;
+    color: $color-text-muted;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  &__now {
+    display: inline-block;
+    margin-top: 2px;
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: rgba(239, 68, 68, 0.2);
+    color: #f87171;
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+
+  &__remove {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    border-radius: 4px;
+    border: none;
+    background: none;
+    color: $color-text-muted;
+    cursor: pointer;
+    flex-shrink: 0;
+
+    mat-icon { font-size: 14px; width: 14px; height: 14px; }
+    &:hover { background: rgba(239, 68, 68, 0.15); color: #f87171; }
+  }
+}
+
+// ── Buttons ───────────────────────────────────────────────────────────────────
+
+.rp-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 18px;
+  border-radius: 8px;
+  border: none;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: none;
+  transition: all 0.15s;
+
+  mat-icon { font-size: 16px; width: 16px; height: 16px; }
+
+  &--primary {
+    background: $color-primary;
+    color: $color-white;
+    &:hover { filter: brightness(1.1); }
+  }
+
+  &--ghost {
+    background: transparent;
+    border: 1px solid $color-border;
+    color: $color-text-muted;
+    &:hover { border-color: rgba(var(--color-text-rgb), 0.35); color: $color-text-on-dark; }
+  }
+}
+
+// ── Modal ─────────────────────────────────────────────────────────────────────
+
+.rp-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  background: rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(2px);
+  animation: rp-fade 0.15s ease;
+}
+
+.rp-modal {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 201;
+  width: min(440px, calc(100vw - 32px));
+  background: $color-dark;
+  border: 1px solid $color-border;
+  border-radius: 16px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+  overflow: hidden;
+  animation: rp-modal-in 0.18s cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  &__header {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 20px 20px 16px;
+    border-bottom: 1px solid $color-border;
+  }
+
+  &__icon {
+    width: 42px;
+    height: 42px;
+    border-radius: 10px;
+    background: rgba(239, 68, 68, 0.15);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    color: #f87171;
+
+    mat-icon { font-size: 22px; width: 22px; height: 22px; }
+  }
+
+  &__title {
+    margin: 0 0 2px;
+    font-size: 15px;
+    font-weight: 700;
+    color: $color-text-on-dark;
+  }
+
+  &__sub {
+    margin: 0;
+    font-size: 12px;
+    color: $color-text-muted;
+  }
+
+  &__close {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    background: none;
+    border: none;
+    border-radius: 6px;
+    color: $color-text-muted;
+    cursor: pointer;
+
+    mat-icon { font-size: 18px; width: 18px; height: 18px; }
+    &:hover { background: rgba(var(--color-text-rgb), 0.08); color: $color-white; }
+  }
+
+  &__body {
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  &__footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+    padding: 12px 20px 16px;
+    border-top: 1px solid $color-border;
+  }
+}
+
+// ── Formular ──────────────────────────────────────────────────────────────────
+
+.rp-form-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.rp-form-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+
+  span {
+    font-size: 12px;
+    font-weight: 600;
+    color: $color-text-muted;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+
+  small { text-transform: none; font-weight: 400; }
+
+  &--full { grid-column: 1 / -1; }
+}
+
+.rp-form-input {
+  padding: 9px 12px;
+  background: rgba(var(--color-text-rgb), 0.05);
+  border: 1px solid $color-border;
+  border-radius: 8px;
+  color: $color-text-on-dark;
+  font-size: 14px;
+  outline: none;
+  transition: border-color 0.15s;
+
+  &:focus { border-color: $color-primary; }
+
+  &::-webkit-calendar-picker-indicator { filter: invert(0.5); }
+}
+
+.rp-toggle-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  font-size: 13px;
+  color: $color-text-on-dark;
+
+  input { accent-color: $color-primary; width: 16px; height: 16px; cursor: pointer; }
+}
+
+.rp-form-error {
+  margin: 0;
+  padding: 8px 12px;
+  background: rgba(239, 68, 68, 0.12);
+  border: 1px solid rgba(239, 68, 68, 0.3);
+  border-radius: 6px;
+  color: #f87171;
+  font-size: 12px;
+}
+
+@keyframes rp-modal-in {
+  from { opacity: 0; transform: translate(-50%, -48%) scale(0.94); }
+  to   { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+}
+
+@keyframes rp-fade {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}

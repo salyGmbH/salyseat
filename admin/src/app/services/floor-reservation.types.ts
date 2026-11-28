@@ -39,6 +39,8 @@ export interface FloorReservation {
   source?:               string | null;
   hotelRoomNumber?:      string | null;
   packages?:             FloorReservationPackage[];
+  /** Anzahl gebuchter Kinderstühle (0/undefined = keine). */
+  kinderStuehle?:        number;
   createdAt: number;
   updatedAt: number;
   /**

@@ -35,6 +35,8 @@ export class LoginComponent implements OnInit {
     { labelKey: 'login_settings.session_30d',   seconds: 2592000 },
   ];
 
+  readonly infoOpen = signal(false);
+
   selectedTtl  = signal(3600);
   saving       = signal(false);
   saved        = signal(false);

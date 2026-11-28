@@ -7,7 +7,7 @@
 .settings-container {
   display: flex;
   flex-direction: column;
-  max-width: 1100px;
+  max-width: 1400px;
 }
 
 .settings-block {
@@ -53,15 +53,15 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  color: $color-accent;
+  color: $color-accent-text;
   padding: 6px;
   border-radius: 50%;
   transition: 0.2s;
   flex-shrink: 0;
 
   mat-icon { font-size: 20px; }
-  &:hover { background: rgba(var(--color-accent-rgb), 0.10); }
-  &.active { background: rgba(var(--color-accent-rgb), 0.15); }
+  &:hover { background: var(--accent-soft-bg-hover); }
+  &.active { background: var(--accent-soft-bg); }
 }
 
 .info-box {
@@ -169,7 +169,7 @@
   background: rgba(var(--color-text-rgb), 0.04);
   cursor: pointer;
   transition: border-color 0.15s;
-  &:hover { border-color: $color-accent; }
+  &:hover { border-color: $color-accent-text; }
 }
 
 .color-swatch {
@@ -513,11 +513,11 @@
     color: $color-text-muted;
     padding: 0 4px;
 
-    &:hover  { border-color: $color-accent; color: $color-text-on-dark; }
+    &:hover  { border-color: $color-accent-text; color: $color-text-on-dark; }
     &.active {
-      background: rgba(var(--color-accent-rgb), 0.18);
-      border-color: $color-accent;
-      color: $color-accent;
+      background: var(--accent-soft-bg);
+      border-color: $color-accent-text;
+      color: $color-accent-text;
       font-weight: 800;
     }
   }
@@ -531,7 +531,7 @@
     padding: 3px 4px;
     opacity: 0.38;
 
-    &:hover  { opacity: 0.7; border-color: $color-accent; }
+    &:hover  { opacity: 0.7; border-color: $color-accent-text; }
     &.active { opacity: 1; border-color: rgba(var(--color-text-rgb), 0.3); background: rgba(var(--color-text-rgb), 0.06); }
 
     &__letter {
@@ -556,7 +556,7 @@
   flex-wrap: wrap;
 
   &__name  { font-weight: 600; color: $color-text-on-dark; }
-  &__markers { color: $color-accent; font-size: 10px; }
+  &__markers { color: $color-accent-text; font-size: 10px; }
   &__sep   { color: $color-text-muted; }
   &__allergen { font-weight: 700; color: $color-text-muted; font-size: 11px; letter-spacing: 0.04em; }
   &__price { margin-left: auto; font-weight: 700; color: $color-primary; }
@@ -602,9 +602,9 @@
     min-width: 24px;
     height: 24px;
     border-radius: 6px;
-    background: rgba(var(--color-accent-rgb), 0.15);
-    border: 1px solid rgba(var(--color-accent-rgb), 0.35);
-    color: $color-accent;
+    background: var(--accent-soft-bg);
+    border: 1px solid var(--accent-soft-border);
+    color: $color-accent-text;
     font-size: 11px;
     font-weight: 800;
     flex-shrink: 0;
@@ -772,7 +772,7 @@
 .mp-footnotes {
   margin-top: 16px;
   padding-top: 12px;
-  border-top: 1px solid rgba(255,255,255,0.12);
+  border-top: 1px solid rgba(225,225,225,0.12);
   display: flex;
   flex-direction: column;
   gap: 3px;
@@ -790,7 +790,7 @@
 .mp-allergen-legend {
   margin-top: 14px;
   padding-top: 12px;
-  border-top: 1px solid rgba(255,255,255,0.12);
+  border-top: 1px solid rgba(225,225,225,0.12);
 
   &__title {
     margin: 0 0 8px;
@@ -817,37 +817,6 @@
 }
 
 // ─── Save Button ──────────────────────────────────────────────────────────────
-.save-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  justify-content: center;
-  padding: 10px 22px;
-  border-radius: 10px;
-  border: 1px solid rgba(var(--color-primary-rgb), 0.55);
-  background: rgba(var(--color-primary-rgb), 0.10);
-  color: $color-primary;
-  font-weight: 600;
-  font-size: 14px;
-  cursor: pointer;
-  box-shadow: 0 0 10px rgba(var(--color-primary-rgb), 0.18), inset 0 0 0 1px rgba(var(--color-primary-rgb), 0.08);
-  transition: all 0.2s ease;
-  mat-icon { font-size: 18px; width: 18px; height: 18px; }
-
-  &:hover {
-    background: rgba(var(--color-primary-rgb), 0.16);
-    box-shadow: 0 0 16px rgba(var(--color-primary-rgb), 0.30), inset 0 0 0 1px rgba(var(--color-primary-rgb), 0.12);
-  }
-
-  &--saved {
-    border-color: rgba(var(--color-success-rgb), 0.55);
-    background: rgba(var(--color-success-rgb), 0.10);
-    color: $color-success;
-    box-shadow: 0 0 10px rgba(var(--color-success-rgb), 0.18), inset 0 0 0 1px rgba(var(--color-success-rgb), 0.08);
-  }
-}
-
 // ─── Font-Karten ─────────────────────────────────────────────────────────────
 .font-grid {
   display: grid;
@@ -873,13 +842,13 @@
   transition: border-color 0.15s, transform 0.15s, background 0.15s, box-shadow 0.15s;
 
   &:hover {
-    border-color: rgba(var(--color-accent-rgb), 0.5);
+    border-color: var(--accent-soft-border);
     transform: translateY(-1px);
   }
 
   &.is-active {
-    border-color: $color-accent;
-    background: rgba(var(--color-accent-rgb), 0.08);
+    border-color: $color-accent-text;
+    background: var(--accent-soft-bg);
     box-shadow: 0 0 0 3px rgba(var(--color-accent-rgb), 0.15);
   }
 
@@ -919,7 +888,7 @@
   }
 
   &__check {
-    color: $color-accent;
+    color: $color-accent-text;
     font-size: 16px !important;
     width: 16px !important;
     height: 16px !important;
@@ -949,35 +918,6 @@
 }
 
 // ─── Save Button ──────────────────────────────────────────────────────────────
-.save-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 10px 20px;
-  border: none;
-  border-radius: 10px;
-  background: $color-primary;
-  color: #fff;
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background 0.2s, opacity 0.2s;
-
-  mat-icon { font-size: 18px; width: 18px; height: 18px; }
-
-  &:hover:not(:disabled) { background: darken(#2563eb, 8%); }
-  &:disabled { opacity: 0.6; cursor: not-allowed; }
-
-  &--saved {
-    background: $color-success;
-    &:hover:not(:disabled) { background: darken(#16a34a, 8%); }
-  }
-
-  &--loading {
-    mat-icon { animation: spin 1s linear infinite; }
-  }
-}
-
 @keyframes spin {
   from { transform: rotate(0deg); }
   to   { transform: rotate(360deg); }
@@ -1002,7 +942,7 @@
 
   &:hover {
     background: $color-primary;
-    color: #fff;
+    color: #f0f0f0;
   }
 }
 
@@ -1058,7 +998,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #fff;
+  background: #e1e1e1;
   border-radius: 12px;
   padding: 10px;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);

@@ -30,7 +30,7 @@ export class KundeDetailComponent implements OnChanges {
   activeTab     = signal<'allgemein' | 'vertrag' | 'adresse' | 'rechnung' | 'notizen' | 'whatsapp'>('allgemein');
 
   /** Add-on-Katalog, dynamisch von /api/v1/superadmin/addons geladen. */
-  readonly addonCatalog = signal<{ key: string; label: string; icon: string }[]>([]);
+  readonly addonCatalog = signal<{ key: string; label: string; icon: string; priceCents: number | null }[]>([]);
   addonSaving = signal<string | null>(null);
   /** Wird bei jedem Add-on-Toggle mit der aktuellen Tenant-Antwort befüllt, damit die
    *  Kundenliste beim Schließen des Modals auch ohne "Speichern"-Klick aktualisiert wird. */
@@ -75,10 +75,17 @@ export class KundeDetailComponent implements OnChanges {
   cancellationPeriod = '';
   contractStart      = '';
 
+  // Kontodaten (SEPA-Lastschrift Abo) — geteilte Quelle mit dem Tenant-eigenen
+  // Admin (Einstellungen → Allgemein). kontoinhaber/iban/bic hier editierbar,
+  // das Mandat selbst nur lesend (siehe TenantsController::updateDetails).
+  bankKontoinhaber = '';
+  bankIban         = '';
+  bankBic          = '';
+
   constructor() {
     this.pricing.getPrices().subscribe(p => this.prices.set(p));
     this.addonsSvc.list().subscribe(list => {
-      this.addonCatalog.set(list.map(a => ({ key: a.key, label: a.name, icon: a.icon })));
+      this.addonCatalog.set(list.map(a => ({ key: a.key, label: a.name, icon: a.icon, priceCents: a.priceCents })));
     });
   }
 
@@ -103,6 +110,9 @@ export class KundeDetailComponent implements OnChanges {
     this.contractDuration   = t.contractDuration   ?? '';
     this.cancellationPeriod = t.cancellationPeriod ?? '';
     this.contractStart      = t.contractStart      ?? '';
+    this.bankKontoinhaber   = t.bankDetails?.kontoinhaber ?? '';
+    this.bankIban           = t.bankDetails?.iban         ?? '';
+    this.bankBic            = t.bankDetails?.bic          ?? '';
 
     this.waLoaded.set(false);
     this.svc.getWhatsappConfig(t.id).subscribe(cfg => {
@@ -154,15 +164,6 @@ export class KundeDetailComponent implements OnChanges {
     });
   }
 
-  contractEndDate(): string | null {
-    if (!this.contractStart || !this.contractDuration) return null;
-    const start = new Date(this.contractStart);
-    if (this.contractDuration === 'monthly') start.setMonth(start.getMonth() + 1);
-    if (this.contractDuration === 'yearly')  start.setFullYear(start.getFullYear() + 1);
-    if (this.contractDuration === '2yearly') start.setFullYear(start.getFullYear() + 2);
-    return start.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
-  }
-
   durationLabel(): string {
     return this.contractDurations.find(d => d.key === this.contractDuration)?.label ?? '—';
   }
@@ -185,6 +186,11 @@ export class KundeDetailComponent implements OnChanges {
       contractDuration:   this.contractDuration,
       cancellationPeriod: this.cancellationPeriod,
       contractStart:      this.contractStart,
+      bankDetails: {
+        kontoinhaber: this.bankKontoinhaber,
+        iban:         this.bankIban,
+        bic:          this.bankBic,
+      },
     };
 
     this.svc.updateDetails(this.tenant.id, dto).subscribe({
@@ -239,6 +245,13 @@ export class KundeDetailComponent implements OnChanges {
     return { tisch: 'Tisch', menu: 'Menü', maitre: 'Maître' }[this.tenant.plan] ?? this.tenant.plan;
   }
 
+  /** Mandats-Status ist nur lesend — Erteilung/Widerruf passiert ausschließlich im Tenant-eigenen Admin. */
+  bankMandatLabel(): string {
+    const bd = this.tenant.bankDetails;
+    if (!bd?.sepaMandatErteilt) return 'Kein Mandat erteilt';
+    return bd.sepaMandatDatum ? `Mandat erteilt am ${bd.sepaMandatDatum}` : 'Mandat erteilt';
+  }
+
   planPrice(): string | null {
     const p = this.prices();
     if (!p) return null;
@@ -254,10 +267,34 @@ export class KundeDetailComponent implements OnChanges {
     return this.prices()?.[this.tenant.plan] ?? null;
   }
 
+  /** Separat gebuchte Add-ons mit hinterlegtem Preis (nicht die durch den Plan automatisch enthaltenen). */
+  purchasedAddonsWithPrice(): { key: string; label: string; priceCents: number }[] {
+    return this.addonCatalog()
+      .filter(a => this.tenant.addons.includes(a.key) && a.priceCents != null)
+      .map(a => ({ key: a.key, label: a.label, priceCents: a.priceCents! }));
+  }
+
+  private addonsCostCents(): number {
+    return this.purchasedAddonsWithPrice().reduce((sum, a) => sum + a.priceCents, 0);
+  }
+
+  formatPrice(cents: number): string {
+    return (cents / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
+  }
+
+  /** War bisher nur der Plan-Preis — bezieht jetzt auch separat gebuchte Add-ons mit ein (das war die eigentliche Lücke). */
   endsumme(): string | null {
     const base = this.planBaseCents();
     if (base == null) return null;
-    const cents = this.contractDuration === 'monthly' ? Math.round(base * this.MONTHLY_SURCHARGE) : base;
+    const totalBase = base + this.addonsCostCents();
+    const cents = this.contractDuration === 'monthly' ? Math.round(totalBase * this.MONTHLY_SURCHARGE) : totalBase;
     return (cents / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' € / Monat';
+  }
+
+  nextDueDateLabel(): string | null {
+    const iso = this.tenant.nextDueDate;
+    if (!iso) return null;
+    const [y, m, d] = iso.split('-');
+    return `${d}.${m}.${y}`;
   }
 }

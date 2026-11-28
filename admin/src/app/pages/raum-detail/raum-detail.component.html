@@ -3,6 +3,79 @@
     <!-- ── Header ────────────────────────────────────────────────────── -->
     <div class="raum-detail__header">
 
+      <!-- Mobile: kompakter Titel + Menü-Button statt der vollen Kontrollzeile
+           (Raum-Tabs/Übersicht/Einstellungen/Plan-bearbeiten sind auf Mobile
+           per CSS ausgeblendet und stattdessen hier im Menü erreichbar —
+           siehe raum-detail.component.scss, spart Platz auf kleinen Screens).
+           Auf Tablet & Desktop bleiben Titel/Button per CSS unsichtbar. -->
+      <!-- Titel selbst ist der Trigger für den Raumwechsel (eigenes Menü) -->
+      <button class="raum-detail__mobile-title" [matMenuTriggerFor]="mobileRoomMenu">
+        <span class="raum-detail__mobile-title-text">{{ r.name }}</span>
+        <mat-icon>expand_more</mat-icon>
+      </button>
+
+      <button class="raum-detail__mobile-menu-btn"
+              [matMenuTriggerFor]="mobileHeaderMenu"
+              aria-label="Optionen">
+        <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <circle cx="12" cy="12" r="4" stroke="currentColor" stroke-width="1.6"/>
+          <rect x="10.5" y="2" width="3" height="2.5" rx="1" fill="currentColor" opacity="0.7"/>
+          <rect x="10.5" y="19.5" width="3" height="2.5" rx="1" fill="currentColor" opacity="0.7"/>
+          <rect x="2" y="10.5" width="2.5" height="3" rx="1" fill="currentColor" opacity="0.7"/>
+          <rect x="19.5" y="10.5" width="2.5" height="3" rx="1" fill="currentColor" opacity="0.7"/>
+          <path d="M12 7.5 L12 5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+          <path d="M12 16.5 L12 19" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+          <path d="M7.5 12 L5 12" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+          <path d="M16.5 12 L19 12" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+        </svg>
+      </button>
+
+      <!-- Raumwechsel-Menü (Trigger: Titel oben) -->
+      <mat-menu #mobileRoomMenu="matMenu" panelClass="raum-detail-mobile-menu-panel">
+        @for (rm of allRooms(); track rm.id) {
+          <button mat-menu-item (click)="onRoomTabClick(rm.id)">
+            @if (rm.id === r.id) {
+              <mat-icon>check</mat-icon>
+            } @else {
+              <mat-icon>meeting_room</mat-icon>
+            }
+            {{ rm.name }}
+          </button>
+        }
+      </mat-menu>
+
+      <!-- Optionen-Menü (Trigger: Zahnrad-Button oben) -->
+      <mat-menu #mobileHeaderMenu="matMenu" panelClass="raum-detail-mobile-menu-panel">
+        <!-- Tischplan/Timeline ⟷ Reservierungsliste (auf Mobile ist immer nur
+             eines von beiden sichtbar, siehe .raum-detail__mobile-hide/-show) -->
+        <button mat-menu-item (click)="mobilePanel.set(mobilePanel() === 'list' ? 'plan' : 'list')">
+          <mat-icon>{{ mobilePanel() === 'list' ? 'table_restaurant' : 'menu' }}</mat-icon>
+          {{ mobilePanel() === 'list' ? 'Tischplan anzeigen' : 'Reservierungen anzeigen' }}
+        </button>
+
+        <mat-divider></mat-divider>
+
+        <!-- Übersicht / Tischplan Toggle -->
+        <button mat-menu-item (click)="toggleView()">
+          <mat-icon>{{ showTimeline() ? 'grid_view' : 'timeline' }}</mat-icon>
+          {{ showTimeline() ? ('raum_detail.floor_plan' | translate) : ('raum_detail.overview' | translate) }}
+        </button>
+
+        <!-- Tischplan-Einstellungen -->
+        <button mat-menu-item (click)="planSettingsOpen.set(true)">
+          <mat-icon>tune</mat-icon>
+          Einstellungen
+        </button>
+
+        <mat-divider></mat-divider>
+
+        <!-- Plan bearbeiten -->
+        <a mat-menu-item [routerLink]="['/restaurant-plan', r.id]">
+          <mat-icon>edit</mat-icon>
+          {{ 'raum_detail.edit_plan' | translate }}
+        </a>
+      </mat-menu>
+
       <!-- Raum-Tabs -->
       <nav class="room-tabs">
         @for (rm of allRooms(); track rm.id) {
@@ -103,10 +176,10 @@
     <div class="raum-detail__body" [class.res-panel-collapsed]="resPanelCollapsed()">
 
       <!-- ─── Linkes Panel ─── -->
-      <aside class="res-panel" [class.res-panel--collapsed]="resPanelCollapsed()" (click)="closeMenu()">
+      <aside class="res-panel" [class.res-panel--collapsed]="resPanelCollapsed()" [class.raum-detail__mobile-hide]="mobilePanel() === 'plan'" (click)="closeMenu()">
 
         <!-- Datum-Karte -->
-        <div class="date-card">
+        <div class="date-card" [class.date-card--blocked]="selectedDayVenueBlock()">
           <div class="date-card__row">
             <button class="btn-icon btn-icon--ghost" (click)="shiftDate(-1)" [title]="'raum_detail.prev_day' | translate">
               <mat-icon>chevron_left</mat-icon>
@@ -134,7 +207,15 @@
                  (dateChange)="onDateSelected($event)" />
           <mat-datepicker #picker panelClass="saly-datepicker-panel"></mat-datepicker>
 
-          @if (isSelectedDayClosed()) {
+          @if (selectedDayVenueBlock(); as vb) {
+            <div class="date-card__closed-banner">
+              <mat-icon>block</mat-icon>
+              <span>
+                {{ 'raum_detail.room_blocked' | translate }}
+                @if (vb.reason) { <span class="date-card__block-reason"> · {{ vb.reason }}</span> }
+              </span>
+            </div>
+          } @else if (isSelectedDayClosed()) {
             <div class="date-card__closed-banner">
               <mat-icon>block</mat-icon>
               {{ 'raum_detail.closed' | translate }}
@@ -171,8 +252,10 @@
                 <span class="filter-panel__count">{{ stats().upcoming + stats().seated }}</span>
               }
             </button>
+            <!-- Bleibt aktiv, solange ein Panel-Status gesetzt ist —
+                 die Panel-Filter sind Unterfilter von "Alle". -->
             <button class="sub-filter__chip"
-                    [class.sub-filter__chip--active]="statusFilter() === 'all'"
+                    [class.sub-filter__chip--active]="filterPanelAvailable()"
                     (click)="statusFilter.set('all')">
               {{ 'raum_detail.all' | translate }}
             </button>
@@ -184,8 +267,8 @@
           </div>
         </div>
 
-        <!-- Filter-Button (nur bei "Alle") -->
-        @if (statusFilter() === 'all') {
+        <!-- Filter-Button (bei "Alle" und bei aktivem Panel-Status) -->
+        @if (filterPanelAvailable()) {
           <div class="filter-toggle-wrap">
             <button class="filter-toggle-btn"
                     [class.filter-toggle-btn--open]="filterPanelOpen()"
@@ -199,7 +282,7 @@
           </div>
         }
 
-        @if (statusFilter() === 'all' && filterPanelOpen()) {
+        @if (filterPanelAvailable() && filterPanelOpen()) {
           <div class="filter-panel">
 
             <!-- Sortierung -->
@@ -225,32 +308,32 @@
               <div class="filter-panel__chips">
                 <button class="sub-filter__chip"
                         [class.sub-filter__chip--active]="statusFilter() === 'no-show'"
-                        (click)="statusFilter.set('no-show')">
+                        (click)="togglePanelStatus('no-show')">
                   {{ 'raum_detail.no_shows' | translate }}
                 </button>
                 <button class="sub-filter__chip"
                         [class.sub-filter__chip--active]="statusFilter() === 'cancelled'"
-                        (click)="statusFilter.set('cancelled')">
+                        (click)="togglePanelStatus('cancelled')">
                   {{ 'raum_detail.cancelled' | translate }}
                 </button>
                 <button class="sub-filter__chip"
                         [class.sub-filter__chip--active]="statusFilter() === 'late'"
-                        (click)="statusFilter.set('late')">
+                        (click)="togglePanelStatus('late')">
                   {{ 'raum_detail.late' | translate }}
                 </button>
                 <button class="sub-filter__chip"
                         [class.sub-filter__chip--active]="statusFilter() === 'confirmed'"
-                        (click)="statusFilter.set('confirmed')">
+                        (click)="togglePanelStatus('confirmed')">
                   {{ 'raum_detail.upcoming' | translate }}
                 </button>
                 <button class="sub-filter__chip"
                         [class.sub-filter__chip--active]="statusFilter() === 'upcoming'"
-                        (click)="statusFilter.set('upcoming')">
+                        (click)="togglePanelStatus('upcoming')">
                   {{ 'raum_detail.waitlist' | translate }}
                 </button>
                 <button class="sub-filter__chip"
                         [class.sub-filter__chip--active]="statusFilter() === 'seated'"
-                        (click)="statusFilter.set('seated')">
+                        (click)="togglePanelStatus('seated')">
                   {{ 'raum_detail.walk_in' | translate }}
                 </button>
               </div>
@@ -318,13 +401,13 @@
                             <span>
                               <mat-icon>table_restaurant</mat-icon>
                               Tische @for (id of res.tableIds!; track id; let last = $last) {
-                                #{{ id }}@if (!last) { + }
+                                #{{ tableNumberLabel(id) }}@if (!last) { + }
                               }
                             </span>
                           } @else if (res.tableId) {
-                            <span><mat-icon>table_restaurant</mat-icon>Tisch #{{ res.tableId }}</span>
+                            <span><mat-icon>table_restaurant</mat-icon>Tisch #{{ tableNumberLabel(res.tableId) }}</span>
                           } @else {
-                            <span class="warn"><mat-icon>help_outline</mat-icon>{{ 'raum_detail.no_table' | translate }}</span>
+                            <span class="warn"><mat-icon class="icon-info">help_outline</mat-icon>{{ 'raum_detail.no_table' | translate }}</span>
                           }
                           @if (res.status === 'completed' || res.status === 'cancelled' || res.status === 'no-show') {
                             <span class="muted">· {{ statusLabel(res.status) }}@if (res.status === 'no-show' && (res.guestNoShowCount ?? 0) > 1) { <span class="no-show-count">({{ res.guestNoShowCount }})</span>}</span>
@@ -340,7 +423,7 @@
                             </span>
                           }
                         </div>
-                        @if ((res.notes || res.gasttypen?.length || res.hinweise?.length) || res.packages?.length || isFreshOnlineBooking(res) || getraenke.activeAlerts().has(res.id)) {
+                        @if ((res.notes || res.gasttypen?.length || res.hinweise?.length || res.kinderStuehle) || res.packages?.length || isFreshOnlineBooking(res) || getraenke.activeAlerts().has(res.id)) {
                           <div class="res-row__badges">
                             @if (getraenke.activeAlerts().has(res.id)) {
                               <button type="button" class="res-row__info-badge res-row__info-badge--drinks"
@@ -354,8 +437,8 @@
                                 <mat-icon>bolt</mat-icon>
                               </div>
                             }
-                            @if (res.notes || res.gasttypen?.length || res.hinweise?.length) {
-                              <div class="res-row__info-badge">
+                            @if (res.notes || res.gasttypen?.length || res.hinweise?.length || res.kinderStuehle) {
+                              <div class="res-row__info-badge res-row__info-badge--note" [title]="noteBadgeTooltip(res)">
                                 <mat-icon>sticky_note_2</mat-icon>
                               </div>
                             }
@@ -392,17 +475,17 @@
                         } @else {
                         @switch (res.status) {
                           @case ('upcoming') {
-                            <button class="action action--primary" (click)="checkIn(res)" [title]="'raum_detail.check_in' | translate">
+                            <button class="action action--primary" [disabled]="!canCheckIn(res)" (click)="checkIn(res)" [title]="canCheckIn(res) ? ('raum_detail.check_in' | translate) : ('raum_detail.check_in_future' | translate)">
                               <mat-icon>login</mat-icon>
                             </button>
                           }
                           @case ('confirmed') {
-                            <button class="action action--checkin-confirmed" (click)="checkIn(res)" [title]="'raum_detail.check_in_confirmed' | translate">
+                            <button class="action action--checkin-confirmed" [disabled]="!canCheckIn(res)" (click)="checkIn(res)" [title]="canCheckIn(res) ? ('raum_detail.check_in_confirmed' | translate) : ('raum_detail.check_in_future' | translate)">
                               <mat-icon>how_to_reg</mat-icon>
                             </button>
                           }
                           @case ('late') {
-                            <button class="action action--checkin-late" (click)="checkIn(res)" [title]="'raum_detail.check_in_confirmed' | translate">
+                            <button class="action action--checkin-late" [disabled]="!canCheckIn(res)" (click)="checkIn(res)" [title]="canCheckIn(res) ? ('raum_detail.check_in_confirmed' | translate) : ('raum_detail.check_in_future' | translate)">
                               <mat-icon>how_to_reg</mat-icon>
                             </button>
                           }
@@ -469,9 +552,142 @@
       </aside>
 
       <!-- ─── Rechtes Panel: Plan / Timeline ─── -->
-      <div class="raum-detail__right">
+      <div class="raum-detail__right" [class.raum-detail__mobile-show]="mobilePanel() === 'plan'">
 
       @if (showTimeline()) {
+        <!-- Tagesverlauf (Stunden) — auch über der Kalenderübersicht, damit
+             Statistik + freie Slots hier genauso verfügbar sind wie im
+             Tischplan (day-load-bar wird 1:1 wiederverwendet). -->
+        <div class="day-load-bar">
+          <div class="day-load-bar__header">
+            <span class="day-load-bar__title">
+              <mat-icon>query_stats</mat-icon> {{ 'raum_detail.day_load' | translate }}
+            </span>
+            <div class="day-load-bar__right-group">
+              @if (globalWaitlistCount() > 0) {
+                <div class="tl-waitlist-panel tl-waitlist-panel--inline">
+                  <div class="tl-waitlist-panel__head" style="cursor:pointer" (click)="globalWaitlistOpen.set(!globalWaitlistOpen())">
+                    <mat-icon>hourglass_top</mat-icon>
+                    {{ 'raum_detail.waitlist_global_title' | translate }}
+                    <span class="tl-waitlist-panel__badge">{{ globalWaitlistCount() }}</span>
+                    <mat-icon class="tl-free-panel__chevron" [class.is-open]="globalWaitlistOpen()">expand_more</mat-icon>
+                  </div>
+                  @if (globalWaitlistOpen()) {
+                    <div class="tl-free-panel__list tl-free-panel__list--dropdown tl-waitlist-panel__list">
+                      <div class="tl-waitlist-panel__hint">{{ 'raum_detail.waitlist_global_hint' | translate }}</div>
+                      @for (entry of globalWaitlistSorted(); track entry.id) {
+                        <div class="tl-waitlist-entry" (click)="jumpToWaitlistEntry(entry)">
+                          <span class="tl-waitlist-entry__dot"></span>
+                          <div class="tl-waitlist-entry__main">
+                            <span class="tl-waitlist-entry__when">{{ waitlistEntryDateLabel(entry) }} {{ waitlistEntryTimeLabel(entry) }}</span>
+                            <span class="tl-waitlist-entry__venue">{{ entry.venue_name }}</span>
+                            <span class="tl-waitlist-entry__guest">
+                              {{ entry.guest_first_name ? (entry.guest_first_name + ' ' + entry.guest_name) : entry.guest_name }}
+                              · {{ entry.party_size }}p
+                            </span>
+                          </div>
+                          <button class="tl-waitlist-entry__btn" (click)="jumpToWaitlistEntry(entry); $event.stopPropagation()">
+                            {{ 'raum_detail.waitlist_global_jump' | translate }}
+                          </button>
+                        </div>
+                      }
+                    </div>
+                  }
+                </div>
+              }
+              <div class="tl-free-panel tl-free-panel--inline" [class.tl-free-panel--collapsed]="!planFreeSlotsOpen()">
+                <div class="tl-free-panel__head" style="cursor:pointer" (click)="planFreeSlotsOpen.set(!planFreeSlotsOpen())">
+                  <mat-icon>event_available</mat-icon>
+                  {{ 'raum_detail.free_slots' | translate }}
+                  <mat-icon class="tl-free-panel__chevron" [class.is-open]="planFreeSlotsOpen()">expand_more</mat-icon>
+                </div>
+                @if (planFreeSlotsOpen()) {
+                  <div class="tl-free-panel__list tl-free-panel__list--dropdown">
+                    @for (s of freeSlotsToday(); track s.time) {
+                      <div class="tl-free-slot" [class.tl-free-slot--limited]="s.limitedCount > 0">
+                        <span class="tl-free-slot__dot"></span>
+                        <span class="tl-free-slot__time">{{ s.time }}</span>
+                        <span class="tl-free-slot__count">{{ s.freeCount }} Tisch{{ s.freeCount !== 1 ? 'e' : '' }}</span>
+                        <button class="tl-free-slot__btn" (click)="openNewDialog({time: s.time})">{{ 'raum_detail.book' | translate }}</button>
+                        @if (s.limitedCount > 0) {
+                          <span class="tl-free-slot__hint">
+                            {{ s.limitedCount }}× davon nur {{ formatAvailableDuration(s.minAvailableMinutes!) }} verfügbar
+                          </span>
+                        }
+                      </div>
+                    }
+                    @if (freeSlotsToday().length === 0) {
+                      <div class="tl-free-panel__empty">
+                        <mat-icon>event_busy</mat-icon>
+                        <span>{{ 'raum_detail.no_free_slots' | translate }}</span>
+                      </div>
+                    }
+                  </div>
+                }
+              </div>
+            </div>
+          </div>
+          <div class="day-load">
+            @for (bucket of dayLoad(); track bucket.hour) {
+              <div class="day-load__cell"
+                   [class.is-peak]="bucket.isPeak"
+                   [class.is-active]="activeLoadHour() === bucket.hour"
+                   (click)="toggleLoadHour(bucket.hour)">
+
+                <div class="day-load__pct"
+                     [class.is-green]="bucket.loadLevel === 'green'"
+                     [class.is-amber]="bucket.loadLevel === 'amber'"
+                     [class.is-red]="bucket.loadLevel === 'red'">
+                  @if (bucket.count > 0) { {{ bucket.pct }}% }
+                </div>
+                <div class="day-load__bar"
+                     [class.is-green]="bucket.loadLevel === 'green'"
+                     [class.is-amber]="bucket.loadLevel === 'amber'"
+                     [class.is-red]="bucket.loadLevel === 'red'"
+                     [style.height.%]="bucket.count === 0 ? 8 : 20 + bucket.count * 22"></div>
+                <div class="day-load__hour">{{ bucket.hour }}</div>
+              </div>
+            }
+          </div>
+
+          <!-- Detail-Panel für angeklickte Stunde -->
+          @if (activeLoadHour() !== null) {
+            @for (bucket of dayLoad(); track bucket.hour) {
+              @if (bucket.hour === activeLoadHour()) {
+                <div class="day-load-detail">
+                  <div class="day-load-detail__head">
+                    <mat-icon>schedule</mat-icon>
+                    <strong>{{ bucket.hour }}:00 Uhr</strong>
+                    <span class="day-load-detail__badge"
+                          [class.is-green]="bucket.loadLevel === 'green'"
+                          [class.is-amber]="bucket.loadLevel === 'amber'"
+                          [class.is-red]="bucket.loadLevel === 'red'">
+                      {{ bucket.pct }}% Auslastung
+                    </span>
+                    <button class="day-load-detail__close" (click)="activeLoadHour.set(null)">
+                      <mat-icon>close</mat-icon>
+                    </button>
+                  </div>
+                  <div class="day-load-detail__stats">
+                    <div class="day-load-detail__stat">
+                      <span class="day-load-detail__stat-val">{{ bucket.count }}</span>
+                      <span class="day-load-detail__stat-label">Reservierungen</span>
+                    </div>
+                    <div class="day-load-detail__stat">
+                      <span class="day-load-detail__stat-val">{{ bucket.guests }}</span>
+                      <span class="day-load-detail__stat-label">Gäste</span>
+                    </div>
+                    <div class="day-load-detail__stat">
+                      <span class="day-load-detail__stat-val">{{ bucket.pct }}%</span>
+                      <span class="day-load-detail__stat-label">Auslastung</span>
+                    </div>
+                  </div>
+                </div>
+              }
+            }
+          }
+        </div>
+
         <!-- ══════ TAGESÜBERSICHT ══════ -->
         <div class="tl-view">
 
@@ -485,8 +701,13 @@
                 <div class="tl-header">
                   <div class="tl-header__axis"></div>
                   @for (table of r.tables; track table.id) {
-                    <div class="tl-header__col">
-                      <span class="tl-header__num">#{{ table.id }}</span>
+                    <div class="tl-header__col" [class.tl-header__col--blocked]="isTableBlockedOnSelectedDate(table.id)">
+                      <span class="tl-header__num">
+                        @if (isTableBlockedOnSelectedDate(table.id)) {
+                          <mat-icon [title]="tableBlockReasonOnDate(table.id) || 'Tisch gesperrt'">lock</mat-icon>
+                        }
+                        #{{ getDisplayNumber(table) }}
+                      </span>
                       <span class="tl-header__seats">{{ table.seats }} Pl.</span>
                     </div>
                   }
@@ -506,7 +727,19 @@
                     @for (table of r.tables; track table.id) {
                       <div class="tl-col"
                            [attr.data-table-id]="table.id"
-                           [class.tl-col--drag-target]="tlDragTargetTableId() === table.id && !!tlDrag?.moved">
+                           [class.tl-col--drag-target]="tlDragTargetTableId() === table.id && !!tlDrag?.moved"
+                           [class.tl-col--blocked]="isTableBlockedOnSelectedDate(table.id)">
+
+                        <!-- Tisch-Sperre Overlay — spiegelt die Anzeige aus der Tischplan-Übersicht -->
+                        @if (isTableBlockedOnSelectedDate(table.id)) {
+                          <div class="tl-col__blocked-overlay" [title]="tableBlockReasonOnDate(table.id) || 'Tisch gesperrt'">
+                            <mat-icon>lock</mat-icon>
+                            <span>Gesperrt</span>
+                            @if (tableBlockReasonOnDate(table.id)) {
+                              <small>{{ tableBlockReasonOnDate(table.id) }}</small>
+                            }
+                          </div>
+                        }
 
                         <!-- Öffnungszeiten-Zone (heller Hintergrund) — prozentual -->
                         @if (tlOpenPct()) {
@@ -520,7 +753,7 @@
                         @for (slot of tlSlots; track slot; let i = $index) {
                           <div class="tl-col__slot"
                                [class.tl-col__slot--hour]="i % 2 === 0"
-                               [title]="slot + ' · Tisch #' + table.id"
+                               [title]="slot + ' · Tisch #' + getDisplayNumber(table)"
                                (click)="openFromSlot(table.id, slot)">
                           </div>
                         }
@@ -560,36 +793,6 @@
                 </div>
 
               </div>
-            </div>
-          </div>
-
-          <!-- Freie Slots Panel -->
-          <div class="tl-free-panel">
-            <div class="tl-free-panel__head">
-              <mat-icon>event_available</mat-icon>
-              {{ 'raum_detail.free_slots' | translate }}
-            </div>
-            <div class="tl-free-panel__list">
-              @for (s of freeSlotsToday(); track s.time) {
-                <div class="tl-free-slot" [class.tl-free-slot--limited]="s.limitedCount > 0">
-                  <span class="tl-free-slot__dot"></span>
-                  <span class="tl-free-slot__time">{{ s.time }}</span>
-                  <span class="tl-free-slot__count">{{ s.freeCount }} Tisch{{ s.freeCount !== 1 ? 'e' : '' }}</span>
-                  <button class="tl-free-slot__btn"
-                          (click)="openNewDialog({time: s.time})">{{ 'raum_detail.book' | translate }}</button>
-                  @if (s.limitedCount > 0) {
-                    <span class="tl-free-slot__hint">
-                      {{ s.limitedCount }}× davon nur {{ formatAvailableDuration(s.minAvailableMinutes!) }} verfügbar
-                    </span>
-                  }
-                </div>
-              }
-              @if (freeSlotsToday().length === 0) {
-                <div class="tl-free-panel__empty">
-                  <mat-icon>event_busy</mat-icon>
-                  <span>{{ 'raum_detail.no_free_slots' | translate }}</span>
-                </div>
-              }
             </div>
           </div>
 
@@ -771,12 +974,12 @@
               @if (reassignTargetOccupied) {
                 <div class="reassign-choice__conflict">
                   <mat-icon>warning</mat-icon>
-                  Tisch {{ reassignChoice()?.targetTableId }} ist zu dieser Zeit bereits belegt — trotzdem fortfahren?
+                  Tisch {{ tableNumberLabel(reassignChoice()?.targetTableId) }} ist zu dieser Zeit bereits belegt — trotzdem fortfahren?
                 </div>
               }
               <p class="reassign-choice__title">
-                <mat-icon>help_outline</mat-icon>
-                Tisch {{ reassignMode()?.sourceTableId }} → Tisch {{ reassignChoice()?.targetTableId }}
+                <mat-icon class="icon-info">help_outline</mat-icon>
+                Tisch {{ tableNumberLabel(reassignMode()?.sourceTableId) }} → Tisch {{ tableNumberLabel(reassignChoice()?.targetTableId) }}
               </p>
               <div class="reassign-choice__options">
                 <button class="reassign-choice__opt reassign-choice__opt--move" (click)="doReassign()">
@@ -784,10 +987,10 @@
                   <div>
                     @if (reassignTargetOccupied) {
                       <strong>Trotzdem platzieren</strong>
-                      <span>Reservierung wird auf Tisch {{ reassignChoice()?.targetTableId }} umplatziert</span>
+                      <span>Reservierung wird auf Tisch {{ tableNumberLabel(reassignChoice()?.targetTableId) }} umplatziert</span>
                     } @else {
                       <strong>{{ 'raum_detail.reassign_move' | translate }}</strong>
-                      <span>{{ 'raum_detail.reassign_move_hint' | translate : { id: reassignChoice()?.targetTableId } }}</span>
+                      <span>{{ 'raum_detail.reassign_move_hint' | translate : { id: tableNumberLabel(reassignChoice()?.targetTableId) } }}</span>
                     }
                   </div>
                 </button>
@@ -796,7 +999,7 @@
                     <mat-icon>merge</mat-icon>
                     <div>
                       <strong>{{ 'raum_detail.reassign_merge' | translate }}</strong>
-                      <span>{{ 'raum_detail.reassign_merge_hint' | translate : { id: reassignChoice()?.targetTableId } }}</span>
+                      <span>{{ 'raum_detail.reassign_merge_hint' | translate : { id: tableNumberLabel(reassignChoice()?.targetTableId) } }}</span>
                     </div>
                   </button>
                 } @else {
@@ -805,10 +1008,10 @@
                     <div>
                       @if (reassignTargetOccupied) {
                         <strong>Trotzdem Splitten</strong>
-                        <span>Reservierung auf Tisch {{ reassignMode()?.sourceTableId }} + {{ reassignChoice()?.targetTableId }} aufteilen</span>
+                        <span>Reservierung auf Tisch {{ tableNumberLabel(reassignMode()?.sourceTableId) }} + {{ tableNumberLabel(reassignChoice()?.targetTableId) }} aufteilen</span>
                       } @else {
                         <strong>{{ 'raum_detail.reassign_split_action' | translate }}</strong>
-                        <span>{{ 'raum_detail.reassign_split_hint' | translate : { src: reassignMode()?.sourceTableId, tgt: reassignChoice()?.targetTableId } }}</span>
+                        <span>{{ 'raum_detail.reassign_split_hint' | translate : { src: tableNumberLabel(reassignMode()?.sourceTableId), tgt: tableNumberLabel(reassignChoice()?.targetTableId) } }}</span>
                       }
                     </div>
                   </button>
@@ -1022,7 +1225,7 @@
                           ? (reassignMode()?.sourceTableId === table.id
                                ? ('common.cancel' | translate)
                                : ('raum_detail.reassign_here' | translate))
-                          : ('raum_detail.new_res_table' | translate: { id: table.id })">
+                          : ('raum_detail.new_res_table' | translate: { id: getDisplayNumber(table) })">
 
             @if (table.type === 'long') {
               <svg viewBox="0 0 140 70" class="table-svg">
@@ -1049,7 +1252,7 @@
             }
 
             <div class="placed-table__label">
-              <span class="placed-table__label-id">#{{ table.id }}</span>
+              <span class="placed-table__label-id">#{{ getDisplayNumber(table) }}</span>
               @if (tableAllActiveReservations(table.id).length > 0) {
                 <span class="placed-table__label-info">
                   {{ tableAllActiveReservations(table.id)[0].partySize }}
@@ -1119,7 +1322,7 @@
               </div>
               @if (unassignedForDay().length === 0) {
                 <div class="split-picker__empty">
-                  <mat-icon>info</mat-icon>
+                  <mat-icon class="icon-info">info</mat-icon>
                   Alle Reservierungen des Tages sind bereits einem Tisch zugewiesen.
                 </div>
               } @else {
@@ -1228,12 +1431,12 @@
                     <!-- Tisch-Zeile -->
                     <div class="ps-table__row">
                       <div class="ps-table__dot" [class.is-blocked]="tblActive"></div>
-                      <span class="ps-table__name">Tisch #{{ table.id }}</span>
+                      <span class="ps-table__name">Tisch #{{ getDisplayNumber(table) }}</span>
                       <span class="ps-table__seats">{{ table.seats }} Pl.</span>
                       @if (tblBlocks.length > 0) {
                         <span class="ps-table__count">{{ tblBlocks.length }}</span>
                       }
-                      <button type="button" class="ps-table__add" style="background:var(--color-primary);color:#fff;border:none;" (click)="psOpenForm(r.id, table.id); $event.stopPropagation()" title="Sperrzeit hinzufügen">
+                      <button type="button" class="ps-table__add" style="background:var(--color-primary);color:#f0f0f0;border:none;" (click)="psOpenForm(r.id, table.id); $event.stopPropagation()" title="Sperrzeit hinzufügen">
                         <mat-icon>add</mat-icon>
                       </button>
                     </div>
@@ -1450,8 +1653,8 @@
                 </span>
                 <div class="guest-autocomplete">
                   <input class="field__input reservation-form__name-input"
-                         name="vorname" type="text" maxlength="80"
-                         placeholder="z. B. Max" autocomplete="off"
+                         name="gast_vn" type="text" maxlength="80"
+                         placeholder="z. B. Max" autocomplete="off" autocorrect="off" spellcheck="false"
                          [(ngModel)]="form.vorname"
                          (ngModelChange)="newDialogOpen() && onVornameInput($event)"
                          (blur)="hideSuggestionsDelayed()"
@@ -1459,7 +1662,7 @@
                   @if (showSuggestions() && newDialogOpen()) {
                     <div class="guest-suggestions">
                       @for (g of guestSuggestions(); track g.id) {
-                        <button type="button" class="guest-suggestion" (click)="selectGuest(g)">
+                        <button type="button" class="guest-suggestion" [class.guest-suggestion--blocked]="g.blocked" (click)="selectGuest(g)">
                           <div class="guest-suggestion__avatar">{{ guestInitials(g.name) }}</div>
                           <div class="guest-suggestion__info">
                             <span class="guest-suggestion__name">{{ g.name }}</span>
@@ -1468,7 +1671,11 @@
                               @if (g.phone) { · {{ g.phone }} }
                             </span>
                           </div>
-                          <span class="guest-suggestion__count">{{ g.total_reservations }}×</span>
+                          @if (g.blocked) {
+                            <span class="guest-suggestion__blocked-badge">{{ 'kunden.blocked_label' | translate }}</span>
+                          } @else {
+                            <span class="guest-suggestion__count">{{ g.total_reservations }}×</span>
+                          }
                         </button>
                       }
                     </div>
@@ -1481,15 +1688,15 @@
                 <span class="field__label">Nachname</span>
                 <div class="guest-autocomplete">
                   <input class="field__input"
-                         name="nachname" type="text" maxlength="80"
-                         placeholder="z. B. Mustermann" autocomplete="off"
+                         name="gast_nn" type="text" maxlength="80"
+                         placeholder="z. B. Mustermann" autocomplete="off" autocorrect="off" spellcheck="false"
                          [(ngModel)]="form.nachname"
                          (ngModelChange)="newDialogOpen() && onNachnameInput($event)"
                          (blur)="hideSuggestionsDelayed()" />
                   @if (showSuggestionsNachname() && newDialogOpen()) {
                     <div class="guest-suggestions">
                       @for (g of guestSuggestions(); track g.id) {
-                        <button type="button" class="guest-suggestion" (click)="selectGuest(g)">
+                        <button type="button" class="guest-suggestion" [class.guest-suggestion--blocked]="g.blocked" (click)="selectGuest(g)">
                           <div class="guest-suggestion__avatar">{{ guestInitials(g.name) }}</div>
                           <div class="guest-suggestion__info">
                             <span class="guest-suggestion__name">{{ g.name }}</span>
@@ -1498,7 +1705,11 @@
                               @if (g.phone) { · {{ g.phone }} }
                             </span>
                           </div>
-                          <span class="guest-suggestion__count">{{ g.total_reservations }}×</span>
+                          @if (g.blocked) {
+                            <span class="guest-suggestion__blocked-badge">{{ 'kunden.blocked_label' | translate }}</span>
+                          } @else {
+                            <span class="guest-suggestion__count">{{ g.total_reservations }}×</span>
+                          }
                         </button>
                       }
                     </div>
@@ -1507,8 +1718,65 @@
               </div>
 
               <label class="field">
+                <span class="field__label">{{ 'raum_detail.email_optional' | translate }}</span>
+                <div class="guest-autocomplete">
+                  <input class="field__input" name="guestEmail" type="email" autocomplete="off" autocorrect="off" spellcheck="false"
+                         [placeholder]="'raum_detail.email_placeholder' | translate" [(ngModel)]="form.guestEmail"
+                         (ngModelChange)="newDialogOpen() && onEmailInput($event)"
+                         (blur)="hideSuggestionsDelayed()">
+                  @if (showSuggestionsEmail() && newDialogOpen()) {
+                    <div class="guest-suggestions">
+                      @for (g of guestSuggestions(); track g.id) {
+                        <button type="button" class="guest-suggestion" [class.guest-suggestion--blocked]="g.blocked" (click)="selectGuest(g)">
+                          <div class="guest-suggestion__avatar">{{ guestInitials(g.name) }}</div>
+                          <div class="guest-suggestion__info">
+                            <span class="guest-suggestion__name">{{ g.name }}</span>
+                            <span class="guest-suggestion__meta">
+                              @if (isRealEmail(g.email)) { {{ g.email }} }
+                              @if (g.phone) { · {{ g.phone }} }
+                            </span>
+                          </div>
+                          @if (g.blocked) {
+                            <span class="guest-suggestion__blocked-badge">{{ 'kunden.blocked_label' | translate }}</span>
+                          } @else {
+                            <span class="guest-suggestion__count">{{ g.total_reservations }}×</span>
+                          }
+                        </button>
+                      }
+                    </div>
+                  }
+                </div>
+              </label>
+
+              <label class="field">
                 <span class="field__label">{{ 'raum_detail.phone_optional' | translate }}</span>
-                <input class="field__input" name="phone" type="tel" [placeholder]="'raum_detail.phone_placeholder' | translate" [(ngModel)]="form.phone">
+                <div class="guest-autocomplete">
+                  <input class="field__input" name="phone" type="tel" autocomplete="off" autocorrect="off" spellcheck="false"
+                         [placeholder]="'raum_detail.phone_placeholder' | translate" [(ngModel)]="form.phone"
+                         (ngModelChange)="newDialogOpen() && onPhoneInput($event)"
+                         (blur)="hideSuggestionsDelayed()">
+                  @if (showSuggestionsPhone() && newDialogOpen()) {
+                    <div class="guest-suggestions">
+                      @for (g of guestSuggestions(); track g.id) {
+                        <button type="button" class="guest-suggestion" [class.guest-suggestion--blocked]="g.blocked" (click)="selectGuest(g)">
+                          <div class="guest-suggestion__avatar">{{ guestInitials(g.name) }}</div>
+                          <div class="guest-suggestion__info">
+                            <span class="guest-suggestion__name">{{ g.name }}</span>
+                            <span class="guest-suggestion__meta">
+                              @if (isRealEmail(g.email)) { {{ g.email }} }
+                              @if (g.phone) { · {{ g.phone }} }
+                            </span>
+                          </div>
+                          @if (g.blocked) {
+                            <span class="guest-suggestion__blocked-badge">{{ 'kunden.blocked_label' | translate }}</span>
+                          } @else {
+                            <span class="guest-suggestion__count">{{ g.total_reservations }}×</span>
+                          }
+                        </button>
+                      }
+                    </div>
+                  }
+                </div>
               </label>
 
               <label class="field">
@@ -1524,17 +1792,28 @@
                 </select>
               </label>
 
-              <label class="field">
-                <span class="field__label">{{ 'raum_detail.email_optional' | translate }}</span>
-                <input class="field__input" name="guestEmail" type="email" [placeholder]="'raum_detail.email_placeholder' | translate" [(ngModel)]="form.guestEmail">
-              </label>
-
               <label class="field rf-notes">
                 <span class="field__label">{{ 'raum_detail.note_optional' | translate }}</span>
                 <textarea class="field__input field__input--area" rows="4"
                           name="notes" [placeholder]="'raum_detail.note_placeholder' | translate"
                           [(ngModel)]="form.notes"></textarea>
               </label>
+
+              @if (kinderStuehleAktiv() && newDialogOpen()) {
+                <div class="field rf-kinderstuehle">
+                  <span class="field__label">Kinderstühle</span>
+                  <div class="rf-kinderstuehle__row">
+                    <button type="button" class="rf-kinderstuehle__btn"
+                            [disabled]="form.kinderStuehle <= 0"
+                            (click)="decKinderStuehle()">–</button>
+                    <span class="rf-kinderstuehle__count">{{ form.kinderStuehle }}</span>
+                    <button type="button" class="rf-kinderstuehle__btn"
+                            [disabled]="form.kinderStuehle >= kinderStuehleRemaining()"
+                            (click)="incKinderStuehle()">+</button>
+                    <span class="rf-kinderstuehle__hint">noch {{ kinderStuehleRemaining() }} verfügbar</span>
+                  </div>
+                </div>
+              }
             </div>
             </div><!-- /rf-mob-section 3 -->
 
@@ -1583,9 +1862,13 @@
                                 [class.is-selected]="cell.sel"
                                 [class.is-closed]="cell.closed"
                                 [class.is-open]="cell.open"
+                                [class.is-blocked]="cell.blocked"
                                 [disabled]="cell.disabled"
                                 (click)="selectCalendarDay(cell.iso)">
                           {{ cell.day }}
+                          @if (cell.blocked) {
+                            <mat-icon class="inline-cal__lock-icon">lock</mat-icon>
+                          }
                         </button>
                       }
                     </div>
@@ -1623,7 +1906,7 @@
                                   [class.table-inline__card--table-occupied]="tableOccupied && !tableInCleanup && form.time !== slot"
                                   [class.table-inline__card--cleanup]="tableInCleanup && form.time !== slot"
                                   [class.table-inline__card--limited]="slotLimited && form.time !== slot"
-                                  (click)="form.time = slot">
+                                  (click)="selectFormTimeSlot(slot)">
                             <span class="table-inline__num">{{ slot }}</span>
                             @if (slotFull) {
                               <span class="table-inline__badge table-inline__badge--slot-full">Belegt</span>
@@ -1699,8 +1982,8 @@
                   @let sugId = bestMergeSuggestion()!;
                   <div class="merge-hint merge-hint--best">
                     <mat-icon>auto_awesome</mat-icon>
-                    <span>Beste Kombi: <strong>#{{ form.tableIds[0] }}</strong> + <strong>#{{ sugId }}</strong> · {{ selectedSeatsTotal() + suggestedTableSeats(sugId) }} Pl.</span>
-                    <button type="button" class="merge-hint__chip merge-hint__chip--best" (click)="toggleTableSelection(sugId)">#{{ sugId }} hinzufügen</button>
+                    <span>Beste Kombi: <strong>#{{ tableNumberLabel(form.tableIds[0]) }}</strong> + <strong>#{{ tableNumberLabel(sugId) }}</strong> · {{ selectedSeatsTotal() + suggestedTableSeats(sugId) }} Pl.</span>
+                    <button type="button" class="merge-hint__chip merge-hint__chip--best" (click)="toggleTableSelection(sugId)">#{{ tableNumberLabel(sugId) }} hinzufügen</button>
                   </div>
                 }
                 @if (mergeSuggestions().length > 0 && form.tableIds.length === 0) {
@@ -1709,7 +1992,7 @@
                     <span>{{ 'raum_detail.no_single_table' | translate : { n: form.partySize } }}</span>
                     @for (s of mergeSuggestions(); track s.ids.join(',')) {
                       <button type="button" class="merge-hint__chip" (click)="form.tableIds = s.ids; form.tableId = s.ids[0]">
-                        @for (id of s.ids; track id) { #{{ id }} }
+                        @for (id of s.ids; track id) { #{{ tableNumberLabel(id) }} }
                         <span class="merge-hint__seats">({{ s.seats }} Pl.)</span>
                       </button>
                     }
@@ -1761,7 +2044,7 @@
                               [class.table-inline__card--linked]="isMerged && !isTableSelected(t.id) && !occupied && !isBlocked"
                               [disabled]="isBlocked"
                               (click)="toggleTableSelection(t.id)">
-                        <span class="table-inline__num">#{{ t.id }}</span>
+                        <span class="table-inline__num">#{{ getDisplayNumber(t) }}</span>
                         <span class="table-inline__lbl">{{ tableLabel(t.id) }}</span>
                         @if (isBlocked) {
                           <span class="table-inline__badge table-inline__badge--blocked">Gesperrt</span>
@@ -1782,7 +2065,7 @@
                           <span class="table-inline__badge table-inline__badge--merge">{{ mergeIdx + 1 }}</span>
                         } @else if (isMerged && !isTableSelected(t.id)) {
                           <span class="table-inline__badge table-inline__badge--linked">
-                            + #{{ partners[0] }}
+                            + #{{ tableNumberLabel(partners[0]) }}
                           </span>
                         }
                         @if (isMerged) {
@@ -1852,7 +2135,7 @@
                     [class.is-full]="isFull"
                     [disabled]="isFull"
                     (click)="assignTableAndCheckIn(t.id)">
-              <span class="table-picker__num">#{{ t.id }}</span>
+              <span class="table-picker__num">#{{ getDisplayNumber(t) }}</span>
               <span class="table-picker__lbl">{{ tableLabel(t.id) }}</span>
               @if (isFull) {
                 <span class="table-picker__full-badge">{{ 'raum_detail.occupied' | translate }}</span>
@@ -2100,21 +2383,25 @@
                   <div class="gc-detail">
                     <span class="gc-detail__icon"><mat-icon>table_restaurant</mat-icon></span>
                     <span class="gc-detail__label">Tische</span>
-                    <span class="gc-detail__val">@for (id of res.tableIds!; track id; let last = $last) {#{{ id }}@if (!last) { + }}</span>
+                    <span class="gc-detail__val">@for (id of res.tableIds!; track id; let last = $last) {#{{ tableNumberLabel(id) }}@if (!last) { + }}</span>
                   </div>
                 } @else if (res.tableId) {
                   <div class="gc-detail">
                     <span class="gc-detail__icon"><mat-icon>table_restaurant</mat-icon></span>
                     <span class="gc-detail__label">Tisch</span>
-                    <span class="gc-detail__val">#{{ res.tableId }}</span>
+                    <span class="gc-detail__val">#{{ tableNumberLabel(res.tableId) }}</span>
                   </div>
                 }
 
-                @if (res.notes) {
+                @if (res.notes || res.kinderStuehle) {
                   <div class="gc-detail gc-detail--notes">
                     <span class="gc-detail__icon"><mat-icon>sticky_note_2</mat-icon></span>
                     <span class="gc-detail__label">Notiz</span>
-                    <span class="gc-detail__val">{{ res.notes }}</span>
+                    <span class="gc-detail__val">
+                      @if (res.notes) { {{ res.notes }} }
+                      @if (res.notes && res.kinderStuehle) { <br> }
+                      @if (res.kinderStuehle) { {{ res.kinderStuehle }}× Kinderstuhl }
+                    </span>
                   </div>
                 }
 
@@ -2145,11 +2432,18 @@
                   <span class="gc-section-title">Gastkarte</span>
                 </div>
                 <div class="gc-profile-fields">
-                  <label class="field">
-                    <span class="field__label">Name</span>
-                    <input class="field__input" type="text"
-                           [ngModel]="gcName()" (ngModelChange)="gcName.set($event)" />
-                  </label>
+                  <div class="gc-two-col">
+                    <label class="field">
+                      <span class="field__label">Vorname</span>
+                      <input class="field__input" type="text"
+                             [ngModel]="gcFirstName()" (ngModelChange)="gcFirstName.set($event)" />
+                    </label>
+                    <label class="field">
+                      <span class="field__label">Name</span>
+                      <input class="field__input" type="text"
+                             [ngModel]="gcName()" (ngModelChange)="gcName.set($event)" />
+                    </label>
+                  </div>
                   <div class="gc-two-col">
                     <label class="field">
                       <span class="field__label">Telefon</span>

@@ -77,6 +77,10 @@ final class TenantEmailSettingsProvider
                     ['footerText' => 'Vielen Dank für Ihre Zeit!', 'infoText' => '', 'signature' => "Mit freundlichen Grüßen,\nIhr Restaurantteam"],
                     $content['guest_review'] ?? [],
                 ),
+                'guest_winback' => array_merge(
+                    ['footerText' => 'Wir würden uns sehr freuen, Sie bald wieder bei uns begrüßen zu dürfen!', 'infoText' => '', 'signature' => "Mit freundlichen Grüßen,\nIhr Restaurantteam"],
+                    $content['guest_winback'] ?? [],
+                ),
             ],
             'social' => [
                 'instagram' => $social['instagram'] ?? '',

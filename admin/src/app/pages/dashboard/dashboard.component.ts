@@ -2,8 +2,8 @@ import { Component, OnInit, AfterViewInit, OnDestroy, inject, signal, computed, 
 import { NgClass, DecimalPipe } from '@angular/common';
 import { MatIconModule } from '@angular/material/icon';
 import { RouterLink } from '@angular/router';
-import { Subscription, interval, forkJoin } from 'rxjs';
-import { switchMap } from 'rxjs/operators';
+import { Subscription, interval, forkJoin, of, Observable } from 'rxjs';
+import { switchMap, catchError, tap } from 'rxjs/operators';
 import { TranslateModule } from '@ngx-translate/core';
 import { DashboardService, DashboardStats } from '../../services/dashboard.service';
 import { ReservationsService } from '../../services/reservations.service';
@@ -56,6 +56,13 @@ export class DashboardComponent implements OnInit, AfterViewInit, OnDestroy {
   readonly loading        = signal(true);
   readonly error         = signal(false);
   readonly lastUpdated   = signal<Date | null>(null);
+
+  /**
+   * Venue-ids, deren Tischplan (für die displayNumber-Auflösung) bereits
+   * einmal nachgeladen wurde — verhindert wiederholtes Nachladen bei jedem
+   * 60-Sekunden-Refresh.
+   */
+  private readonly loadedRoomLayoutIds = new Set<string>();
 
   /** Montag und Sonntag der aktuellen Woche als ISO-Strings */
   private readonly weekRange = (() => {
@@ -205,9 +212,14 @@ export class DashboardComponent implements OnInit, AfterViewInit, OnDestroy {
         const peakDays  = DAYS.filter((_, i) => counts[i] === maxCount);
         const isToday   = counts[new Date().getDay()] === maxCount;
         const label     = isToday ? 'Heute' : peakDays.join(' & ');
+        // Bei "Heute" die bereits geladene, autoritative Today-Zahl (ts.total,
+        // identisch mit der Hero-Card) verwenden statt der separat aus weekRes
+        // gebucketen Zahl — sonst können beide Werte durch Zeitzonen-Rundung
+        // beim Wochentags-Bucketing minimal auseinanderlaufen.
+        const displayCount = isToday ? active.length : maxCount;
         result.push({
           icon: 'trending_up',
-          text: `${label} ist euer stärkster Tag dieser Woche — ${maxCount} Reservierungen`,
+          text: `${label} ist euer stärkster Tag dieser Woche — ${displayCount} Reservierungen`,
           type: 'success',
         });
       }
@@ -317,12 +329,50 @@ export class DashboardComponent implements OnInit, AfterViewInit, OnDestroy {
         );
         this.loading.set(false);
         this.lastUpdated.set(new Date());
+
+        // Tischpläne der betroffenen Räume im Hintergrund nachladen, damit
+        // statt der rohen technischen Tisch-id die vom Betreiber vergebene
+        // Anzeigenummer (displayNumber) gezeigt werden kann. Blockiert das
+        // Dashboard-Loading nicht — die Liste zeigt zunächst die id und
+        // aktualisiert sich automatisch (Signal), sobald der Tischplan da ist.
+        const venueIds = [...new Set(
+          res.reservations.filter(r => r.table_number != null).map(r => r.venue_id),
+        )];
+        this.ensureRoomLayouts(venueIds).subscribe();
       },
       error: () => {
         this.error.set(true);
         this.loading.set(false);
       },
     });
+  }
+
+  /** Lädt den Tischplan jedes noch nicht gecachten Raums nach (parallel). */
+  private ensureRoomLayouts(venueIds: string[]): Observable<unknown> {
+    const toLoad = venueIds.filter(id => !this.loadedRoomLayoutIds.has(id));
+    if (toLoad.length === 0) return of(null);
+    return forkJoin(
+      toLoad.map(id =>
+        this.roomsSvc.loadRoomLayout(id).pipe(
+          tap(() => this.loadedRoomLayoutIds.add(id)),
+          catchError(() => of(null)),
+        ),
+      ),
+    );
+  }
+
+  /**
+   * Anzeigenummer für den Tisch einer Reservierung — löst `table_number`
+   * (rohe technische id) über den (ggf. nachgeladenen) Tischplan des
+   * jeweiligen Raums zur vom Betreiber vergebenen Nummer auf. Fallback: die
+   * rohe id, solange der Tischplan noch lädt oder keine eigene Nummer gesetzt
+   * ist.
+   */
+  getTableDisplay(r: Reservation): string {
+    if (r.table_number === null || r.table_number === undefined) return '';
+    const table = this.roomsSvc.getRoom(r.venue_id)?.tables?.find(t => t.id === r.table_number);
+    const custom = table?.displayNumber?.trim();
+    return custom ? custom : String(r.table_number);
   }
 
   private fetchAll$(showLoading: boolean) {

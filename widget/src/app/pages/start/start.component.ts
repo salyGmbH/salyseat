@@ -9,6 +9,7 @@ import { loadStripe, Stripe, StripeElements } from '@stripe/stripe-js';
 import { environment } from '../../../environments/environment';
 import {
   ReservationsService,
+  WidgetConfig,
   WidgetDesignConfig,
   WidgetFunctionalConfig,
   WidgetAllergen,
@@ -23,6 +24,8 @@ import {
   toAtomDateTime,
 } from '../../services/reservations.service';
 import { WidgetI18nService } from '../../services/widget-i18n.service';
+import { WidgetDesignApplyService } from '../../services/widget-design-apply.service';
+import { buildGoogleCalendarUrl, buildOutlookCalendarUrl, buildIcsContent, downloadIcs, CalendarEventInput } from '../../utils/calendar-export';
 
 type SubmitState = 'loading' | 'idle' | 'submitting' | 'success' | 'error' | 'payment' | 'paying';
 
@@ -74,6 +77,7 @@ export class StartComponent implements OnInit {
   private readonly sanitizer    = inject(DomSanitizer);
   private readonly zone         = inject(NgZone);
   readonly i18n                 = inject(WidgetI18nService);
+  private readonly designApply  = inject(WidgetDesignApplyService);
 
   /**
    * Schließt ein offenes Card-/Stacked-Picker-Panel (Datum/Uhrzeit/Personen),
@@ -108,8 +112,12 @@ export class StartComponent implements OnInit {
 
   // ─── Widget-Design (aus widgetDesign-Settings) ───────────────────────────
   layout                = signal<string>('card');
+  /** Hero-Foto des Karten-Stils. */
   imageUrl              = signal<string | null>(null);
+  /** Hintergrundbild des Hotel-Stils — eigenes Feld, nicht mehr imageUrl. */
+  sidebarImage          = signal<string | null>(null);
   cardBackgroundImage    = signal<string | null>(null);
+  sidebarBackgroundImage = signal<string | null>(null);
   stackedBackgroundImage = signal<string | null>(null);
   plannerBackgroundImage = signal<string | null>(null);
   headingTitle     = signal('Tisch reservieren');
@@ -134,8 +142,27 @@ export class StartComponent implements OnInit {
 
   // ─── Slot-Auswahl ────────────────────────────────────────────────────────
   date   = signal<string>(this.today);
+  // '19:00' ist nur ein Platzhalter bis die echte Verfügbarkeit geladen ist —
+  // applyInitialDefaultTimeEffect (unten) ersetzt ihn beim ersten Laden durch
+  // die tatsächlich nächste verfügbare Uhrzeit. Ohne das könnte 19:00 für die
+  // Vorbelegung (Personenzahl/Datum) bereits ausgebucht oder außerhalb der
+  // Öffnungszeit sein, was sofort den timeWasAutoAdjusted()-Hinweis auslöst,
+  // obwohl der Gast noch gar nichts ausgewählt hat.
   time   = signal<string>('19:00');
   people = signal<number>(2);
+  /**
+   * true, sobald der Gast selbst eine Uhrzeit angetippt hat (Picker, Dial oder
+   * natives Zeitfeld). Nur dann darf timeWasAutoAdjusted() den Hinweis
+   * "Uhrzeit war nicht mehr verfügbar" zeigen — vorher gibt es keine Auswahl,
+   * die man ihm hätte wegnehmen können.
+   *
+   * Gegen genau den Fall, der den Bug ausgelöst hat: ändert der Betreiber das
+   * Reservierungsintervall, passen die alten Slot-Zeiten nicht mehr auf das
+   * neue Raster. time() stand dann noch auf dem Startwert bzw. einem Slot des
+   * alten Rasters, timeWasAutoAdjusted() verglich stumpf gegen timeSlots() und
+   * zeigte dem Gast direkt beim Öffnen eine rote Meldung.
+   */
+  readonly timeUserPicked = signal(false);
 
   // ─── Gastdaten ───────────────────────────────────────────────────────────
   guestName      = signal<string>('');
@@ -184,6 +211,18 @@ export class StartComponent implements OnInit {
   kinderStuehleAktiv   = signal<boolean>(false);
   kinderStuehleOnline  = signal<number>(2);
   kinderStuehle        = signal<number>(0);
+
+  // Verbleibende, für den gewählten Termin tatsächlich noch buchbare Anzahl —
+  // die konfigurierte Obergrenze (kinderStuehleOnline) abzüglich dessen, was
+  // bereits durch andere, zeitlich überlappende Reservierungen verbraucht ist
+  // (availability().bookedKinderStuehle, live nachgeladen bei jeder Datum/
+  // Uhrzeit-Änderung). Vorher wurde immer die volle Obergrenze angeboten,
+  // unabhängig davon, ob für den Termin schon alle Kinderstühle vergeben waren.
+  readonly remainingKinderStuehle = computed(() => {
+    const total  = this.kinderStuehleOnline();
+    const booked = this.availability()?.bookedKinderStuehle ?? 0;
+    return Math.max(0, total - booked);
+  });
 
   // ─── Rollstuhl ───────────────────────────────────────────────────────────
   rollstuhlAktiv = signal<boolean>(false);
@@ -259,8 +298,40 @@ export class StartComponent implements OnInit {
     return this.packageQuantities()[id] ?? 0;
   }
 
+  /**
+   * Liegt das gewählte Reservierungsdatum innerhalb des vom Admin hinterlegten
+   * Gültigkeitszeitraums (validFrom/validTo, beide optional)? Packages außerhalb
+   * ihres Zeitraums sollen im Widget komplett verschwinden statt ausgegraut zu
+   * werden — daher fließt dieser Check in packagesForSelectedDate() (Filter),
+   * nicht in isPackageAvailable() (Ausgrauen).
+   */
+  private isPackageInDateRange(pkg: WidgetPackage): boolean {
+    const d = this.date();
+    if (pkg.validFrom && d < pkg.validFrom) return false;
+    if (pkg.validTo && d > pkg.validTo) return false;
+    return true;
+  }
+
+  /** Packages, die für das gewählte Datum überhaupt angezeigt werden — außerhalb ihres Gültigkeitszeitraums fallen sie ganz raus. */
+  readonly packagesForSelectedDate = computed(() =>
+    this.verfuegbarePackages().filter(pkg => this.isPackageInDateRange(pkg))
+  );
+
+  /**
+   * Nur die Kontingent-Verfügbarkeit — der Gültigkeitszeitraum ist bereits über
+   * packagesForSelectedDate() rausgefiltert. Steuert das Ausgrauen (nicht das
+   * Entfernen) einer Karte im Template: ausverkaufte Packages bleiben sichtbar,
+   * sind aber nicht mehr wählbar.
+   */
+  isPackageAvailable(pkg: WidgetPackage): boolean {
+    return pkg.remaining === null || pkg.remaining > 0;
+  }
+
   incrementPackage(id: string): void {
     if (this.remainingPackageCapacity() <= 0) return;
+    const pkg = this.packagesForSelectedDate().find(p => p.id === id);
+    if (!pkg || !this.isPackageAvailable(pkg)) return;
+    if (pkg.remaining !== null && this.packageQuantity(id) >= pkg.remaining) return;
     this.packageQuantities.update(q => ({ ...q, [id]: (q[id] ?? 0) + 1 }));
   }
 
@@ -273,6 +344,28 @@ export class StartComponent implements OnInit {
       return next;
     });
   }
+
+  // Ändert sich das gewählte Datum (oder werden frische Packages geladen) und
+  // ein bereits mit Menge > 0 ausgewähltes Package fällt dadurch aus seinem
+  // Gültigkeitszeitraum oder ist inzwischen ausverkauft, muss die Auswahl
+  // verworfen werden — sonst würde eine nicht mehr verfügbare Package-Menge
+  // beim Absenden vom Backend abgelehnt, ohne dass der Gast das im Formular
+  // noch sieht.
+  private readonly clearUnavailablePackagesEffect = effect(() => {
+    const packages = this.packagesForSelectedDate();
+    this.packageQuantities.update(q => {
+      let changed = false;
+      const next = { ...q };
+      for (const id of Object.keys(next)) {
+        const pkg = packages.find(p => p.id === id);
+        if (!pkg || !this.isPackageAvailable(pkg)) {
+          delete next[id];
+          changed = true;
+        }
+      }
+      return changed ? next : q;
+    });
+  });
 
   // Wird die Personenzahl reduziert (z.B. Stepper, Dropdown, Dial), Package-
   // Mengen automatisch auf die neue Kapazität zurückstutzen (von hinten her).
@@ -318,6 +411,47 @@ export class StartComponent implements OnInit {
       if (this.tischwahlChoice() === 'selbst') {
         this.tischwahlChoice.set(null);
       }
+    }
+  }, { allowSignalWrites: true });
+
+  // Setzt einmalig (beim Erstladen bzw. nach reset()) die tatsächlich nächste
+  // verfügbare Uhrzeit als Vorbelegung, sobald die Verfügbarkeit für den
+  // vorbelegten Tag geladen ist (timeSlots() hängt asynchron von dayAvail()
+  // ab, siehe dort — daher als Effect statt direkt in loadConfig()). Ohne
+  // das stand hier fest '19:00', was bei vielen Restaurants/Personenzahlen
+  // gar nicht buchbar ist und sofort den timeWasAutoAdjusted()-Hinweis zeigt,
+  // obwohl der Gast noch gar keine Auswahl getroffen hat.
+  private readonly applyInitialDefaultTimeEffect = effect(() => {
+    // Solange keine Venue feststeht (und keine Mehrfach-Raum-Union mit echten
+    // Kandidaten-Daten aktiv ist), liefert dayAvail() nur einen synthetischen
+    // "ganztägig geöffnet"-Platzhalter (s. dayAvail(): !venue → of({open:true,
+    // open_time:null, ...})) — das ergibt generische 10–23-Uhr-Slots ohne
+    // jeden Bezug zu den echten Öffnungszeiten — die taugen nicht als
+    // Vorbelegung, deshalb wird hier gewartet, bis eine echte Venue feststeht.
+    const usesUnion = !this.selectedVenue() && this.raumauswahl() && this.filteredVenues().length > 1;
+    if (!this.selectedVenue() && !usesUnion) return;
+
+    // Solange der Gast nicht selbst getippt hat, wird die Vorbelegung bei jeder
+    // Slot-Änderung nachgezogen — auch wenn sich das Raster ändert (anderes
+    // Reservierungsintervall, andere Personenzahl, anderes Datum). Vorher lief
+    // das genau einmal; danach konnte time() auf einem Wert stehenbleiben, den
+    // es im neuen Raster gar nicht mehr gibt, und der Gast bekam ohne eigenes
+    // Zutun den "Uhrzeit automatisch angepasst"-Hinweis zu sehen.
+    const slots = this.timeSlots();
+    if (!this.timeUserPicked() && slots.length > 0 && this.time() !== slots[0]) {
+      this.time.set(slots[0]);
+    }
+  }, { allowSignalWrites: true });
+
+  // Ändert sich Datum/Uhrzeit auf einen Termin, für den weniger Kinderstühle
+  // übrig sind als aktuell ausgewählt (z. B. Gast wählt zuerst 2, wechselt
+  // dann auf einen Slot an dem schon 1 durch eine andere Reservierung belegt
+  // ist), die Auswahl automatisch auf die neue Obergrenze zurückstutzen —
+  // sonst würde eine ungültige, zu hohe Auswahl unbemerkt mit übermittelt.
+  private readonly clampKinderStuehleEffect = effect(() => {
+    const remaining = this.remainingKinderStuehle();
+    if (this.kinderStuehle() > remaining) {
+      this.kinderStuehle.set(remaining);
     }
   }, { allowSignalWrites: true });
 
@@ -698,6 +832,36 @@ export class StartComponent implements OnInit {
     return result;
   });
 
+  /**
+   * Raum-Kandidaten für die Monats-Verfügbarkeitsabfrage (monthDayAvailability()):
+   * wie filteredVenues(), aber OHNE den Datums-Block-Filter (Schritt 3) —
+   * dieser bezieht sich nur auf das aktuell gewählte Einzeldatum. Für eine
+   * monatsweite Abfrage wird ohnehin jeder Tag einzeln über checkAvailability()/
+   * hasAnyBookableSlot() geprüft, die Sperrzeiten dort korrekt berücksichtigen.
+   * Würde man stattdessen filteredVenues() verwenden, könnte ein für das
+   * aktuell gewählte Datum gesperrter (aber sonst einziger) Raum die
+   * komplette Kandidatenliste leeren — mit der Folge, dass für den ganzen
+   * Monat gar keine Verfügbarkeit mehr geprüft wird und gesperrte Tage im
+   * Kalender fälschlich als frei/buchbar erscheinen.
+   */
+  readonly monthQueryVenues = computed<WidgetVenue[]>(() => {
+    const all         = this.venues();
+    const reihenfolge = this.venueReihenfolge();
+
+    let result = all;
+    if (this.raumauswahl() && this.raumauswahlAktiveIds().length > 0) {
+      const ids = this.raumauswahlAktiveIds();
+      result = result.filter(v => ids.includes(v.id));
+    }
+    if (reihenfolge.length > 0) {
+      const offlineIds = new Set(
+        reihenfolge.filter(r => !r.onlineVerfuegbar).map(r => r.venueId)
+      );
+      result = result.filter(v => !offlineIds.has(v.id));
+    }
+    return result;
+  });
+
   // ─── Verfügbarkeit pro Kandidat-Raum (VOR der Raumwahl) ──────────────────
   // Solange bei aktiver Mehrfach-Raumauswahl noch kein Raum feststeht (siehe
   // needsVenuePick()), wird Datum/Uhrzeit-Verfügbarkeit kombiniert über ALLE
@@ -983,7 +1147,16 @@ export class StartComponent implements OnInit {
   readonly validTime = computed(() => {
     const slots = this.timeSlots();
     const t = this.time();
-    if (slots.length === 0) return t;          // Fallback: aktuelle Zeit, kein Leerlauf
+    if (slots.length === 0) {
+      // Nur-Warteliste-Fall (siehe waitlistOnly()): es gibt keinen buchbaren
+      // Slot mehr, wohl aber Warteliste-Slots. Dann gegen DIESE auflösen —
+      // sonst zeigt das Uhrzeit-Feld eine Zeit an, für die man sich gar nicht
+      // eintragen kann. Bei inaktiver Warteliste ist waitlistSlots() leer,
+      // das bisherige Verhalten bleibt also unverändert.
+      const wl = this.waitlistSlots();
+      if (wl.length > 0) return wl.includes(t) ? t : wl[0];
+      return t;                                // Fallback: aktuelle Zeit, kein Leerlauf
+    }
     return slots.includes(t) ? t : slots[0];
   });
 
@@ -994,6 +1167,10 @@ export class StartComponent implements OnInit {
    * um dem Gast einen Hinweis statt eines stillen Wechsels zu zeigen.
    */
   readonly timeWasAutoAdjusted = computed(() => {
+    // Ohne eigene Auswahl kein Hinweis: die Vorbelegung ist keine Auswahl des
+    // Gastes, ihr stilles Nachziehen ist also auch keine Änderung, über die er
+    // informiert werden müsste (siehe timeUserPicked).
+    if (!this.timeUserPicked()) return false;
     const slots = this.timeSlots();
     const t = this.time();
     return slots.length > 0 && !slots.includes(t);
@@ -1092,6 +1269,52 @@ export class StartComponent implements OnInit {
     });
   });
 
+  /**
+   * "Nur-Warteliste"-Situation: für die aktuelle Kombination aus Datum,
+   * Uhrzeit und vor allem Personenzahl gibt es keinen einzigen buchbaren Slot
+   * mehr — aber die Warteliste ist aktiv und bietet Slots an.
+   *
+   * Das ist genau der Fall, den `seatOptions()` mit `overCapacity` markiert und
+   * im Widget als "WARTELISTE"-Kachel anbietet: Der Gast wählt z.B. 9 Personen,
+   * für die der Tischplan strukturell keine passende Tischgruppe hergibt.
+   * `timeSlots()` ist dann leer → `hasBookableSlots()` false → `step1Valid()`
+   * false → der Gast bekam bisher nur die Fehlermeldung
+   * `tischwahlInvalidHint` zu sehen und kam nicht weiter. Die Warteliste-Kachel
+   * war damit eine Sackgasse: angeboten, aber nicht benutzbar.
+   *
+   * Statt `hasBookableSlots()` aufzuweichen (das würde den regulären
+   * Buchungsflow betreffen und z.B. `canSubmit()` fälschlich öffnen), wird der
+   * Fall hier als eigener Zustand erkannt und in den *NextStep()-Methoden in
+   * das bereits vorhandene Warteliste-Formular abgezweigt.
+   */
+  readonly waitlistOnly = computed(() =>
+    this.wartelisteAktiv() &&
+    !!this.date() &&
+    !this.isClosedDay() &&
+    !this.hasBookableSlots() &&
+    this.waitlistSlots().length > 0,
+  );
+
+  /** Uhrzeit, mit der im Nur-Warteliste-Fall das Warteliste-Formular geöffnet
+   *  wird — die zuletzt gewählte Zeit, sofern sie auf der Warteliste steht,
+   *  sonst der erste Warteliste-Slot des Tages. */
+  readonly waitlistTime = computed(() => {
+    const slots = this.waitlistSlots();
+    if (slots.length === 0) return '';
+    const t = this.time();
+    return slots.includes(t) ? t : slots[0];
+  });
+
+  /** Beschriftung der CTA im Tischwahl-Schritt. Im Nur-Warteliste-Fall führt
+   *  der Klick nicht zu einer Buchung, sondern ins Warteliste-Formular — das
+   *  muss auch draufstehen, sonst verspricht der Button etwas, das er nicht
+   *  einlösen kann. */
+  readonly tischwahlCtaLabel = computed(() =>
+    this.waitlistOnly()
+      ? this.t().waitlistHint
+      : (this.buttonLabel() || this.t().reserve),
+  );
+
   // ─── Warteliste-Anmeldung (eigenständiges Formular, unabhängig vom Buchungsflow) ──
   waitlistModalOpen   = signal(false);
   waitlistSlotTime    = signal<string | null>(null);
@@ -1182,7 +1405,14 @@ export class StartComponent implements OnInit {
     const venue = this.waitlistVenue() ?? this.selectedVenue();
     const date  = this.date();
     const slot  = this.waitlistSlotTime();
-    if (!venue || !date || !slot || !this.waitlistCanSubmit()) return;
+    if (!this.waitlistCanSubmit()) return;
+    // Ohne Raum/Datum/Uhrzeit lässt sich kein Eintrag anlegen. Vorher wurde
+    // hier still returnt — der "Eintragen"-Button tat dann scheinbar gar
+    // nichts. Lieber eine Meldung als ein toter Button.
+    if (!venue || !date || !slot) {
+      this.waitlistError.set(this.t().waitlistModalError);
+      return;
+    }
 
     this.waitlistSubmitting.set(true);
     this.waitlistError.set('');
@@ -1218,7 +1448,16 @@ export class StartComponent implements OnInit {
   zahlungAktiv         = signal(false);
   zahlungPflicht       = signal(false);
   noShowSchutzAktiv    = signal(false);
+  /**
+   * 'always' (Default) — bestehendes Verhalten unverändert, Anzahlung für JEDE
+   * Buchung. 'risk_based' — die Anzahlungspflicht wird stattdessen pro Buchung
+   * vom Backend entschieden (s. weiter(): deposit_required aus der
+   * Reservierungs-Antwort statt des statischen Schalters hier).
+   */
+  noShowMode           = signal<'always' | 'risk_based'>('always');
   noShowWidgetText     = signal('Kreditkarte wird nur bei Nicht-Erscheinen belastet.');
+  /** Automatische Rückgewinnungs-Mail aktiv? Steuert den Hinweis beim Kontaktformular (§7 Abs. 3 UWG). */
+  winbackNoticeVisible = signal(false);
   stripePublishableKey = signal<string | null>(null);
   paymentError         = signal('');
   private _paymentMode: 'charge' | 'authorize' = 'charge';
@@ -1226,7 +1465,47 @@ export class StartComponent implements OnInit {
   // ─── Submit-Status ───────────────────────────────────────────────────────
   state        = signal<SubmitState>('loading');
   errorMessage = signal<string>('');
-  successInfo  = signal<{ name: string; date: string; time: string; people: number; venue: string } | null>(null);
+  successInfo  = signal<{
+    name: string; date: string; time: string; people: number; venue: string;
+    /** ATOM/ISO mit Server-seitig korrektem Venue-Timezone-Offset — für den Kalender-Export. */
+    startsAt: string; endsAt: string; venueAddress: string | null;
+  } | null>(null);
+
+  /**
+   * Kalender-Event für den "Zum Kalender hinzufügen"-Block im Erfolgs-
+   * Bildschirm — abgeleitet aus successInfo(). null solange keine
+   * erfolgreiche Reservierung vorliegt (dann werden die Buttons ausgeblendet).
+   */
+  readonly calendarEvent = computed<CalendarEventInput | null>(() => {
+    const info = this.successInfo();
+    if (!info) return null;
+    return {
+      title:       this.t().calendarEventTitle.replace('{venue}', info.venue),
+      description: `${info.people} ${info.people === 1 ? this.t().successPerson : this.t().successPersons}`,
+      location:    info.venueAddress || info.venue,
+      startsAt:    info.startsAt,
+      endsAt:      info.endsAt,
+    };
+  });
+
+  addToGoogleCalendar(): void {
+    const ev = this.calendarEvent();
+    if (!ev) return;
+    window.open(buildGoogleCalendarUrl(ev), '_blank', 'noopener,noreferrer');
+  }
+
+  addToOutlookCalendar(): void {
+    const ev = this.calendarEvent();
+    if (!ev) return;
+    window.open(buildOutlookCalendarUrl(ev), '_blank', 'noopener,noreferrer');
+  }
+
+  /** Apple Kalender hat kein URL-Schema — .ics-Download öffnet dort (und in jeder anderen Kalender-App) automatisch den "Hinzufügen"-Dialog. */
+  downloadAppleCalendar(): void {
+    const ev = this.calendarEvent();
+    if (!ev) return;
+    downloadIcs('reservierung.ics', buildIcsContent(ev, crypto.randomUUID()));
+  }
 
   // ─── Validität ───────────────────────────────────────────────────────────
   readonly emailLooksOk = computed(() =>
@@ -1373,11 +1652,18 @@ export class StartComponent implements OnInit {
       step: number;
       minLead: number;
       nowMinutes: number;
+      candidateVenues: WidgetVenue[];
     },
   ): boolean {
     const weekday = (cellDate.getDay() + 6) % 7;
     const isSpecialClosed = ctx.specialRanges.some(r => dateStr >= r.date_from && dateStr <= r.date_to);
-    let isDisabled = cellDate < ctx.todayStart || cellDate > ctx.maxD || ctx.closed.includes(weekday) || isSpecialClosed;
+    // Ganztägige Raum-Sperrzeiten: synchron aus venue.blockedRanges bekannt
+    // (kein Backend-Request nötig) — so ist ein gesperrter Tag SOFORT beim
+    // Rendern ausgegraut, statt erst nach Eintreffen der asynchronen
+    // Kapazitätsdaten (monthDayAvailability()) kurz als frei aufzublitzen.
+    const isFullyBlocked = ctx.candidateVenues.length > 0
+      && ctx.candidateVenues.every(v => this.isVenueBlockedOn(v, dateStr));
+    let isDisabled = cellDate < ctx.todayStart || cellDate > ctx.maxD || ctx.closed.includes(weekday) || isSpecialClosed || isFullyBlocked;
 
     if (!isDisabled) {
       const sched    = ctx.schedule[weekday];
@@ -1419,6 +1705,7 @@ export class StartComponent implements OnInit {
       step: this.stepMinutes(),
       minLead: this.mindestvorlaufMinuten(),
       nowMinutes: now.getHours() * 60 + now.getMinutes(),
+      candidateVenues: this.monthQueryVenues(),
     };
   }
 
@@ -1529,20 +1816,24 @@ export class StartComponent implements OnInit {
   readonly monthDayAvailability = toSignal(
     combineLatest([
       toObservable(this.selectedVenue),
-      toObservable(this.filteredVenues),
+      toObservable(this.monthQueryVenues),
       toObservable(this.raumauswahl),
       toObservable(this.calendarMonth),
       toObservable(this.calendarYear),
       toObservable(this.people),
       toObservable(this.effectiveDurationMinutes),
     ]).pipe(
-      switchMap(([venue, filtered, raumauswahlOn, month, year]) => {
+      switchMap(([venue, monthVenues, , month, year]) => {
         const dates = this.scheduleEnabledDatesForMonth(month, year);
         if (dates.length === 0) return of(new Map<string, { bookable: boolean; waitlistOnly: boolean }>());
 
-        // Kein Raum gewählt (aktive Mehrfach-Raumauswahl, siehe needsVenuePick()):
-        // Kombinierte Verfügbarkeit über alle Kandidat-Räume statt nur einen.
-        const venues = venue ? [venue] : (raumauswahlOn && filtered.length > 1 ? filtered : []);
+        // Kein Raum fest gewählt: Kombinierte Verfügbarkeit über alle
+        // Kandidat-Räume (monthQueryVenues() — ungefiltert nach dem
+        // aktuell gewählten Einzeldatum, siehe dortiger Kommentar) statt
+        // nur über einen. So werden auch an einem Einzelraum-Setup
+        // gesperrte Tage korrekt erkannt, selbst wenn das gerade gewählte
+        // Datum selbst gesperrt ist und deshalb kein Raum "aktiv" ist.
+        const venues = venue ? [venue] : monthVenues;
         if (venues.length === 0) return of(new Map<string, { bookable: boolean; waitlistOnly: boolean }>());
 
         return forkJoin(
@@ -1820,6 +2111,33 @@ export class StartComponent implements OnInit {
     }
   }
 
+  /**
+   * Gemeinsames Verhalten der "Weiter"-CTA im Tischwahl-Schritt für alle 4
+   * Layouts (card/sidebar/stacked/planner) — vorher stand in jedem Layout
+   * dieselbe if/else-Kaskade, jetzt nur noch einmal hier.
+   *
+   * Drei Ausgänge:
+   *  1. Auswahl gültig            → normaler Buchungsflow
+   *  2. Nur noch Warteliste (s. waitlistOnly()) → Warteliste-Formular öffnen,
+   *     statt den Gast mit einer Fehlermeldung in der Sackgasse stehen zu lassen
+   *  3. Sonst                     → Fehlermeldung anzeigen
+   *
+   * @returns true, wenn die Fehlermeldung (tischwahlInvalidHint) gezeigt
+   *          werden soll — das Ergebnis wird direkt in das jeweilige
+   *          *TischwahlError-Signal geschrieben.
+   */
+  private resolveTischwahlNext(): boolean {
+    if (this.step1Valid()) {
+      this.proceedAfterTischwahl();
+      return false;
+    }
+    if (this.waitlistOnly()) {
+      this.openWaitlistForm(this.waitlistTime());
+      return false;
+    }
+    return true;
+  }
+
   // ─── Card methods ─────────────────────────────────────────────────────────
   cardTogglePicker(p: 'date' | 'time' | 'seats'): void {
     this.cardOpenPicker.set(this.cardOpenPicker() === p ? null : p);
@@ -1827,12 +2145,7 @@ export class StartComponent implements OnInit {
   cardClosePicker(): void { this.cardOpenPicker.set(null); }
   cardNextStep(): void {
     this.cardClosePicker();
-    if (this.step1Valid()) {
-      this.cardTischwahlError.set(false);
-      this.proceedAfterTischwahl();
-    } else {
-      this.cardTischwahlError.set(true);
-    }
+    this.cardTischwahlError.set(this.resolveTischwahlNext());
   }
   cardGoToSummary(): void {
     if (this.canGoToSummary()) {
@@ -1861,7 +2174,7 @@ export class StartComponent implements OnInit {
   cardDecSeats(): void { this.people.update(n => Math.max(1, n - 1)); }
   cardIncSeats(): void { this.people.update(n => Math.min(this.maxPeople(), n + 1)); }
   cardSelectDay(day: number): void { this.selectDay(day); this.cardClosePicker(); }
-  cardSelectTime(t: string): void { this.time.set(t); this.cardClosePicker(); }
+  cardSelectTime(t: string): void { this.time.set(t); this.timeUserPicked.set(true); this.cardClosePicker(); }
   cardSelectSeats(n: number): void { this.people.set(n); this.cardClosePicker(); }
 
   // ─── Sidebar methods ──────────────────────────────────────────────────────
@@ -1871,12 +2184,7 @@ export class StartComponent implements OnInit {
   sidebarClosePicker(): void { this.sidebarOpenPicker.set(null); }
   sidebarNextStep(): void {
     this.sidebarClosePicker();
-    if (this.step1Valid()) {
-      this.sidebarTischwahlError.set(false);
-      this.proceedAfterTischwahl();
-    } else {
-      this.sidebarTischwahlError.set(true);
-    }
+    this.sidebarTischwahlError.set(this.resolveTischwahlNext());
   }
   sidebarGoToSummary(): void {
     if (this.canGoToSummary()) {
@@ -1903,7 +2211,7 @@ export class StartComponent implements OnInit {
   }
   sidebarToggleConsent(): void { this.sidebarConsent.update(v => !v); }
   sidebarSelectDay(day: number): void { this.selectDay(day); this.sidebarClosePicker(); }
-  sidebarSelectTime(t: string): void { this.time.set(t); this.sidebarClosePicker(); }
+  sidebarSelectTime(t: string): void { this.time.set(t); this.timeUserPicked.set(true); this.sidebarClosePicker(); }
   sidebarSelectSeats(n: number): void { this.people.set(n); this.sidebarClosePicker(); }
 
   // ─── Stacked methods ──────────────────────────────────────────────────────
@@ -1913,12 +2221,7 @@ export class StartComponent implements OnInit {
   stackedClosePicker(): void { this.stackedOpenPicker.set(null); }
   stackedNextStep(): void {
     this.stackedClosePicker();
-    if (this.step1Valid()) {
-      this.stackedTischwahlError.set(false);
-      this.proceedAfterTischwahl();
-    } else {
-      this.stackedTischwahlError.set(true);
-    }
+    this.stackedTischwahlError.set(this.resolveTischwahlNext());
   }
   stackedGoToSummary(): void {
     if (this.canGoToSummary()) {
@@ -1944,7 +2247,7 @@ export class StartComponent implements OnInit {
   }
   stackedToggleConsent(): void { this.stackedConsent.update(v => !v); }
   stackedSelectDay(day: number): void { this.selectDay(day); this.stackedClosePicker(); }
-  stackedSelectTime(t: string): void { this.time.set(t); this.stackedClosePicker(); }
+  stackedSelectTime(t: string): void { this.time.set(t); this.timeUserPicked.set(true); this.stackedClosePicker(); }
   stackedSelectSeats(n: number): void { this.people.set(n); this.stackedClosePicker(); }
 
   // ─── Tischarten ──────────────────────────────────────────────────────────
@@ -1963,6 +2266,19 @@ export class StartComponent implements OnInit {
   readonly venueTables = computed<WidgetVenueTable[]>(() =>
     this.selectedVenue()?.tables ?? []
   );
+
+  /**
+   * Liefert die vom Admin frei vergebene Tischnummer (`displayNumber`) für
+   * eine Tisch-`id`, mit Fallback auf die interne `id` falls keine gesetzt
+   * ist — analog zu getDisplayNumberById() im Admin-Bereich. So sieht der
+   * Gast dieselbe Tischbezeichnung wie im Restaurantplan des Betreibers.
+   */
+  getDisplayNumberById(id: number | null | undefined): string {
+    if (id === null || id === undefined) return '';
+    const table = this.venueTables().find(t => t.id === id);
+    const custom = table?.displayNumber?.trim();
+    return custom ? custom : String(id);
+  }
 
   readonly venueWalls = computed<WidgetVenueWall[]>(() =>
     this.selectedVenue()?.walls ?? []
@@ -2073,7 +2389,11 @@ export class StartComponent implements OnInit {
   }
 
   // ─── Kinderstühle helpers ─────────────────────────────────────────────────
-  incKinderStuehle(): void { this.kinderStuehle.update(n => Math.min(this.kinderStuehleOnline(), n + 1)); }
+  // Clamp gegen die für den gewählten Termin tatsächlich VERBLEIBENDE Anzahl
+  // (remainingKinderStuehle), nicht mehr gegen die statische Obergrenze —
+  // sonst ließ sich die volle Anzahl auch dann noch "buchen", wenn für den
+  // Termin schon alle Kinderstühle durch andere Reservierungen belegt waren.
+  incKinderStuehle(): void { this.kinderStuehle.update(n => Math.min(this.remainingKinderStuehle(), n + 1)); }
   decKinderStuehle(): void { this.kinderStuehle.update(n => Math.max(0, n - 1)); }
 
   // ─── Minuten formatieren ──────────────────────────────────────────────────
@@ -2129,12 +2449,7 @@ export class StartComponent implements OnInit {
     // Problem sitzt ja genau hier (Datum/Uhrzeit/Personen) und nicht im
     // nächsten Schritt.
     if (s < 4) {
-      if (this.step1Valid()) {
-        this.plannerTischwahlError.set(false);
-        this.proceedAfterTischwahl();
-      } else {
-        this.plannerTischwahlError.set(true);
-      }
+      this.plannerTischwahlError.set(this.resolveTischwahlNext());
       return;
     }
   }
@@ -2156,7 +2471,7 @@ export class StartComponent implements OnInit {
   /** Springt danach direkt zum nächsten Zwischenschritt/Kontakt-Formular — über
    *  proceedAfterTischwahl() (statt fest plannerAdvanceTo(4)), damit dabei
    *  auch needsVenuePick()/needsTischwahlPick() korrekt greifen (siehe dort). */
-  selectPlannerTime(t: string): void { this.time.set(t); this.proceedAfterTischwahl(); }
+  selectPlannerTime(t: string): void { this.time.set(t); this.timeUserPicked.set(true); this.proceedAfterTischwahl(); }
 
   /** Phase 1: Stunde wählen → wechselt zu Minuten-Phase (oder direkt weiter bei 60-Min-Intervall). */
   selectPlannerHour(hour: number): void {
@@ -2164,6 +2479,7 @@ export class StartComponent implements OnInit {
     const match = slots.find(s => parseInt(s.split(':')[0], 10) === hour);
     if (!match) return;
     this.time.set(match);
+    this.timeUserPicked.set(true);
     if (this.dialIntervalMinutes() >= 60) {
       this.plannerDialPhase.set('hour');
       // proceedAfterTischwahl() statt fest setPlannerStep(4), siehe selectPlannerTime().
@@ -2179,7 +2495,7 @@ export class StartComponent implements OnInit {
     const pad = (n: number) => String(n).padStart(2, '0');
     const [h] = this.validTime().split(':').map(Number);
     const t = `${pad(h)}:${pad(minute)}`;
-    if (this.timeSlots().includes(t)) this.time.set(t);
+    if (this.timeSlots().includes(t)) { this.time.set(t); this.timeUserPicked.set(true); }
     this.plannerDialPhase.set('hour');
     this.proceedAfterTischwahl();
   }
@@ -2320,10 +2636,43 @@ export class StartComponent implements OnInit {
       return;
     }
 
-    // Rückkehr von PayPal-Redirect erkennen (Stripe fügt redirect_status zur URL hinzu)
+    // Rückkehr von einer 3-D-Secure-/SEPA-Zahlungsbestätigung erkennen (Stripe
+    // hängt redirect_status + payment_intent an die return_url an, siehe
+    // confirmPayment()). Die Angular-Komponente wird dabei durch den vollen
+    // Seiten-Reload NEU instanziiert — successInfo() ist an dieser Stelle
+    // immer leer. Ohne Nachladen bliebe der Erfolgs-Bildschirm auf "Danke"
+    // reduziert (Name/Datum/Kalender-Export fehlen), s. getByPaymentIntent().
     const redirectStatus = this.route.snapshot.queryParamMap.get('redirect_status');
     if (redirectStatus === 'succeeded') {
       this.state.set('success');
+      // Tenant-Design (Farben/Schrift/Radius) nachladen — sonst rendert der
+      // Erfolgs-Screen mit den :root-Fallback-Werten aus der SCSS statt mit
+      // den im Widget-Designer eingestellten Farben (applyDesign() wurde in
+      // dieser frisch instanzierten Komponente noch nie aufgerufen).
+      this.reservations.loadConfig(publicKey).subscribe(config => this.applyDesignAndLanguage(config));
+      const paymentIntentId = this.route.snapshot.queryParamMap.get('payment_intent');
+      if (paymentIntentId) {
+        this.reservations.getByPaymentIntent(paymentIntentId).subscribe({
+          next: r => {
+            this.zone.run(() => {
+              this.successInfo.set({
+                name:         r.guest_name,
+                date:         r.starts_at.slice(0, 10),
+                time:         r.starts_at.slice(11, 16),
+                people:       r.party_size,
+                venue:        r.venue_name,
+                startsAt:     r.starts_at,
+                endsAt:       r.ends_at,
+                venueAddress: null,
+              });
+            });
+          },
+          // Nachladen fehlgeschlagen (z.B. sehr alter/ungültiger Link) — der
+          // schlichte "Danke ohne Details"-Screen bleibt als Fallback stehen,
+          // die Zahlung selbst ist ja bereits erfolgreich abgeschlossen.
+          error: () => {},
+        });
+      }
       return;
     }
     if (redirectStatus === 'requires_payment_method') {
@@ -2360,17 +2709,30 @@ export class StartComponent implements OnInit {
    *   getroffene Gast-Auswahl erhalten bleibt. Der ausgewählte Raum wird
    *   lediglich mit den frischen Daten (z.B. geänderter Tischplan) abgeglichen.
    */
+  /**
+   * Sprache + Design (Farben/Schrift/Radius über --preview-*-CSS-Variablen)
+   * + Funktions-Einstellungen anwenden — der Teil von loadConfig(), der auch
+   * auf dem Stripe-Redirect-Rückweg (siehe ngOnInit) gebraucht wird, OHNE
+   * dabei state()/venues()/Datumsauswahl anzufassen (loadConfig() selbst
+   * würde state() am Ende zurück auf 'idle' setzen und den Erfolgs-Screen
+   * überschreiben).
+   */
+  private applyDesignAndLanguage(config: WidgetConfig): void {
+    // Sprache setzen bevor applyDesign (headingTitle-Default kann davon abhängen)
+    if (config.widgetLanguage) this.i18n.setLang(config.widgetLanguage);
+    this.applyDesign(config.widgetDesign);
+    this.applyFunctional(config.widgetFunctional);
+  }
+
   private loadConfig(publicKey: string, preserveSelection = false): void {
     this.reservations.loadConfig(publicKey).subscribe(config => {
       this.restaurantName.set(config.name);
       this.venues.set(config.venues);
-      // Sprache setzen bevor applyDesign (headingTitle-Default kann davon abhängen)
-      if (config.widgetLanguage) this.i18n.setLang(config.widgetLanguage);
-      this.applyDesign(config.widgetDesign);
-      this.applyFunctional(config.widgetFunctional);
+      this.applyDesignAndLanguage(config);
       if (Array.isArray(config.allergene)) this.verfuegbareAllergene.set(config.allergene);
       if (Array.isArray(config.packages)) this.verfuegbarePackages.set(config.packages);
       this.stripePublishableKey.set(config.stripePublishableKey ?? null);
+      this.winbackNoticeVisible.set(config.winbackEnabled ?? false);
 
       const closed = config.closedWeekdays ?? [];
       this.closedWeekdays.set(closed);
@@ -2405,6 +2767,15 @@ export class StartComponent implements OnInit {
           return cur < closeMin;
         };
 
+        // Ganztägige Raum-Sperrzeiten (siehe isVenueBlockedOn()) ebenfalls
+        // überspringen — ist an einem Tag JEDER Kandidat-Raum ganztägig
+        // gesperrt, ist der Tag für keinen Gast buchbar und darf nicht
+        // vorausgewählt werden. Ist auch nur einer der Kandidat-Räume noch
+        // frei, bleibt der Tag wählbar (Raumwahl entscheidet später).
+        const candidateVenues = this.monthQueryVenues();
+        const isFullyBlocked = (ds: string): boolean =>
+          candidateVenues.length > 0 && candidateVenues.every(v => this.isVenueBlockedOn(v, ds));
+
         let d = new Date(this.today + 'T00:00:00');
         for (let i = 0; i < 60; i++) {
           const wd = (d.getDay() + 6) % 7;
@@ -2412,6 +2783,7 @@ export class StartComponent implements OnInit {
           const isToday = ds === this.today;
           const isSpecialClosed = specialRanges.some(r => ds >= r.date_from && ds <= r.date_to);
           if (closed.includes(wd) || isSpecialClosed) { d.setDate(d.getDate() + 1); continue; }
+          if (isFullyBlocked(ds))                     { d.setDate(d.getDate() + 1); continue; }
           if (!hasSlots(wd, isToday))                 { d.setDate(d.getDate() + 1); continue; }
           break;
         }
@@ -2455,123 +2827,22 @@ export class StartComponent implements OnInit {
   private applyDesign(design: WidgetDesignConfig | null | undefined): void {
     if (!design) return;
 
-    const fontMap: Record<string, string> = {
-      system:  `-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif`,
-      modern:  `"Trebuchet MS", "Lucida Sans Unicode", "Lucida Grande", sans-serif`,
-      classic: `"Helvetica Neue", Helvetica, Arial, sans-serif`,
-      serif:   `Georgia, "Times New Roman", Times, serif`,
-      rounded: `"Avenir Next", "Avenir", "Nunito", sans-serif`,
-      mono:    `"SF Mono", "JetBrains Mono", Menlo, Consolas, monospace`,
-    };
-
-    const sizeMap: Record<string, string> = {
-      compact:  '12px',
-      standard: '14px',
-      large:    '16px',
-    };
-
-    const radiusMap: Record<string, number> = {
-      square: 4,
-      soft:   10,
-      pill:   999,
-    };
-
-    const root = document.documentElement;
-
-    const fontStack = fontMap[design.fontFamily];
-    const fontSize  = sizeMap[design.fontSize];
-    const radiusPx  = radiusMap[design.cornerRadius];
-
-    // Kachel-Hintergrund (fällt auf colorBackground zurück wenn nicht gesetzt).
-    // Das ist die tatsächliche, im Designer editierbare Oberfläche des
-    // Widgets ("Widget-Kachel") – im Gegensatz zum älteren `colorBackground`,
-    // das im Designer kein eigenes Eingabefeld mehr hat und daher als reine
-    // Kontrast-Referenz veraltet/falsch sein kann.
-    const cardBg = design.cardBackground ?? design.colorBackground ?? '#ffffff';
-
-    // Frei wählbare Textfarbe gegen die tatsächliche Kachel-Oberfläche
-    // absichern, damit Text/Icons/Rahmen (z. B. im Tischwahl-Dialog) nicht
-    // unsichtbar werden, wenn Textfarbe und Kachel-Hintergrund zu ähnlich sind.
-    const safeCardText = this.ensureReadableText(cardBg, design.colorText ?? '#1f2937');
-
-    // Legacy --w-* variables (keep for backward compat)
-    if (design.colorPrimary) {
-      root.style.setProperty('--w-color-primary', design.colorPrimary);
-      const rgb = this.hexToRgbString(design.colorPrimary);
-      if (rgb) root.style.setProperty('--w-color-primary-rgb', rgb);
-      root.style.setProperty('--w-color-primary-dark', this.darkenHex(design.colorPrimary, 20));
-    }
-    root.style.setProperty('--w-color-text', safeCardText);
-    root.style.setProperty('--w-color-bg', cardBg);
-    root.style.setProperty('--w-color-surface', cardBg);
-    if (fontStack) root.style.setProperty('--w-font', fontStack);
-    if (fontSize)  root.style.setProperty('font-size', fontSize);
-    if (radiusPx !== undefined) {
-      root.style.setProperty('--w-radius',    `${radiusPx}px`);
-      root.style.setProperty('--w-radius-sm', `${Math.max(4, Math.round(radiusPx * 0.7))}px`);
-    }
-
-    // --preview-* variables for the layout components.
-    // --preview-bg wurde früher direkt aus dem veralteten `colorBackground`-
-    // Feld gesetzt (kein eigenes Eingabefeld im Designer mehr, blieb also oft
-    // auf Weiß eingefroren). Dutzende Komponenten (Buttons, Karten, Dialoge –
-    // inkl. Tischwahl-Dialog) verwenden --preview-bg aber als "die" Oberfläche
-    // des Widgets. Deshalb hier konsequent an cardBg koppeln, damit Hinter-
-    // grund und die dagegen berechneten Text-/Rahmenfarben immer zusammenpassen.
-    if (design.colorPrimary) root.style.setProperty('--preview-primary', design.colorPrimary);
-    root.style.setProperty('--preview-text', safeCardText);
-    root.style.setProperty('--preview-bg', cardBg);
-    root.style.setProperty('--preview-card-bg', cardBg);
-
-    // Seiten-Hintergrund auf body anwenden
-    // Layout-spezifisches Hintergrundbild überschreibt pageBackground wenn gesetzt
-    const body = document.body;
-    const html = document.documentElement;
-    const layoutBgImage =
-      design.layout === 'card'    ? (design.cardBackgroundImage    ?? null) :
-      design.layout === 'stacked' ? (design.stackedBackgroundImage ?? null) :
-      design.layout === 'planner' ? (design.plannerBackgroundImage ?? null) :
-      null;
-    const pb = design.pageBackground;
-    if (layoutBgImage) {
-      body.style.background = `url(${layoutBgImage}) center/cover no-repeat fixed`;
-      html.style.background = `url(${layoutBgImage}) center/cover no-repeat fixed`;
-    } else if (pb) {
-      if (pb.type === 'image' && pb.value) {
-        body.style.background = `url(${pb.value}) center/cover no-repeat fixed`;
-        html.style.background = `url(${pb.value}) center/cover no-repeat fixed`;
-      } else if (pb.type === 'color' && pb.gradient && pb.gradientColor2) {
-        const grad = `linear-gradient(135deg, ${pb.value}, ${pb.gradientColor2})`;
-        body.style.background = grad;
-        html.style.background = grad;
-      } else if (pb.type === 'color' && pb.value) {
-        body.style.background = pb.value;
-        html.style.background = pb.value;
-      }
-    }
-
-    // isDark bewusst gegen cardBg (die tatsächliche Oberfläche, auf der Text,
-    // Rahmen und Buttons liegen) bestimmen, nicht gegen das veraltete
-    // `colorBackground` – sonst werden --preview-muted/-border/-soft falsch
-    // berechnet, sobald die Kachel dunkel, das alte Feld aber (mangels
-    // eigenem Eingabefeld im Designer) noch hell eingefroren ist.
-    const isDark = this.isDarkBackground(cardBg);
-    root.style.setProperty('--preview-muted',  isDark
-      ? 'rgba(255,255,255,0.6)'
-      : 'color-mix(in srgb, var(--preview-text) 52%, transparent)');
-    root.style.setProperty('--preview-border', isDark ? 'rgba(255,255,255,0.14)' : 'color-mix(in srgb, var(--preview-text) 14%, transparent)');
-    root.style.setProperty('--preview-soft',   isDark ? 'rgba(255,255,255,0.06)' : 'color-mix(in srgb, var(--preview-text) 4%, transparent)');
-
-    if (fontStack) root.style.setProperty('--preview-font', fontStack);
-    if (fontSize)  root.style.setProperty('--preview-base', fontSize);
-    const capped = Math.min(radiusPx ?? 10, 14);
-    root.style.setProperty('--preview-radius',     `${capped}px`);
-    root.style.setProperty('--preview-radius-cta', `${radiusPx ?? 10}px`);
+    // DOM/CSS-Seiteneffekte (--w-*/--preview-*-Variablen, Seitenhintergrund)
+    // sitzen im WidgetDesignApplyService, damit auch eigenständige Gast-
+    // Seiten außerhalb des Buchungsflows (z. B. /stornieren) dieselbe Logik
+    // nutzen können, ohne sie zu duplizieren.
+    this.designApply.apply(design);
 
     // Signal assignments
     if (design.layout)           this.layout.set(design.layout);
     if (design.imageUrl !== undefined) this.imageUrl.set(design.imageUrl);
+    // Hotel-Stil las bis zur Trennung ebenfalls imageUrl. Fehlt sidebarImage,
+    // wurde dieser Tenant seither nicht gespeichert → Altwert weiterverwenden,
+    // damit sein Widget unverändert aussieht. Ein gespeichertes null bleibt null.
+    this.sidebarImage.set(
+      design.sidebarImage !== undefined ? (design.sidebarImage ?? null) : (design.imageUrl ?? null));
     if (design.cardBackgroundImage    !== undefined) this.cardBackgroundImage.set(design.cardBackgroundImage ?? null);
+    if (design.sidebarBackgroundImage !== undefined) this.sidebarBackgroundImage.set(design.sidebarBackgroundImage ?? null);
     if (design.stackedBackgroundImage !== undefined) this.stackedBackgroundImage.set(design.stackedBackgroundImage ?? null);
     if (design.plannerBackgroundImage !== undefined) this.plannerBackgroundImage.set(design.plannerBackgroundImage ?? null);
     if (design.headingAlignment) this.headingAlignment.set(design.headingAlignment);
@@ -2628,6 +2899,7 @@ export class StartComponent implements OnInit {
     if (typeof func.zahlungAktiv === 'boolean')        this.zahlungAktiv.set(func.zahlungAktiv);
     if (typeof func.zahlungPflicht === 'boolean')      this.zahlungPflicht.set(func.zahlungPflicht);
     if (typeof func.noShowSchutzAktiv === 'boolean')   this.noShowSchutzAktiv.set(func.noShowSchutzAktiv);
+    if (func.noShowMode === 'always' || func.noShowMode === 'risk_based') this.noShowMode.set(func.noShowMode);
     this.noShowWidgetText.set(func.noShowWidgetText || this.i18n.t().noShowNotice);
     if (Array.isArray(func.venueReihenfolge))          this.venueReihenfolge.set(func.venueReihenfolge);
     if (typeof func.wartelisteAktiv === 'boolean')       this.wartelisteAktiv.set(func.wartelisteAktiv);
@@ -2635,66 +2907,6 @@ export class StartComponent implements OnInit {
     if (func.wartelisteKanal)                            this.wartelisteKanal.set(func.wartelisteKanal);
     if (typeof func.wartelisteAntwortStunden === 'number') this.wartelisteAntwortStunden.set(func.wartelisteAntwortStunden);
     if (func.wartelisteHinweis != null)                    this.wartelisteHinweis.set(func.wartelisteHinweis);
-  }
-
-  private isDarkBackground(hex: string): boolean {
-    const h = hex.replace('#', '');
-    if (h.length !== 6) return false;
-    const r = parseInt(h.slice(0, 2), 16);
-    const g = parseInt(h.slice(2, 4), 16);
-    const b = parseInt(h.slice(4, 6), 16);
-    return (r * 0.299 + g * 0.587 + b * 0.114) / 255 < 0.5;
-  }
-
-  /** WCAG relative luminance (0 = schwarz, 1 = weiß). */
-  private relativeLuminance(hex: string): number {
-    const h = hex.replace('#', '');
-    if (h.length !== 6) return 1;
-    const chan = (v: number) => {
-      const c = v / 255;
-      return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
-    };
-    const r = chan(parseInt(h.slice(0, 2), 16));
-    const g = chan(parseInt(h.slice(2, 4), 16));
-    const b = chan(parseInt(h.slice(4, 6), 16));
-    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-  }
-
-  /** WCAG-Kontrastverhältnis zweier Hex-Farben (1 = kein Kontrast, 21 = max). */
-  private contrastRatio(hexA: string, hexB: string): number {
-    const lA = this.relativeLuminance(hexA);
-    const lB = this.relativeLuminance(hexB);
-    const lighter = Math.max(lA, lB);
-    const darker = Math.min(lA, lB);
-    return (lighter + 0.05) / (darker + 0.05);
-  }
-
-  /**
-   * Liefert `fgHex`, sofern es ausreichend Kontrast zu `bgHex` hat – sonst
-   * Schwarz/Weiß (je nachdem was besser lesbar ist). Verhindert, dass Text
-   * oder Grafik-Elemente unsichtbar werden, wenn im Widget-Designer Text-
-   * und Hintergrundfarbe versehentlich zu ähnlich gewählt werden.
-   */
-  private ensureReadableText(bgHex: string, fgHex: string, minRatio = 3): string {
-    if (!/^#[0-9a-fA-F]{6}$/.test(bgHex) || !/^#[0-9a-fA-F]{6}$/.test(fgHex)) return fgHex;
-    if (this.contrastRatio(bgHex, fgHex) >= minRatio) return fgHex;
-    const contrastWithBlack = this.contrastRatio(bgHex, '#111827');
-    const contrastWithWhite = this.contrastRatio(bgHex, '#ffffff');
-    return contrastWithBlack >= contrastWithWhite ? '#111827' : '#ffffff';
-  }
-
-  private hexToRgbString(hex: string): string | null {
-    const h = hex.replace('#', '');
-    if (h.length !== 6) return null;
-    return `${parseInt(h.slice(0, 2), 16)}, ${parseInt(h.slice(2, 4), 16)}, ${parseInt(h.slice(4, 6), 16)}`;
-  }
-
-  private darkenHex(hex: string, amount: number): string {
-    const h = hex.replace('#', '');
-    const r = Math.max(0, parseInt(h.slice(0, 2), 16) - amount).toString(16).padStart(2, '0');
-    const g = Math.max(0, parseInt(h.slice(2, 4), 16) - amount).toString(16).padStart(2, '0');
-    const b = Math.max(0, parseInt(h.slice(4, 6), 16) - amount).toString(16).padStart(2, '0');
-    return `#${r}${g}${b}`;
   }
 
   // ─── Stripe Payment ───────────────────────────────────────────────────────
@@ -2765,6 +2977,7 @@ export class StartComponent implements OnInit {
 
   onTimeChange(val: string): void {
     this.time.set(val);
+    this.timeUserPicked.set(true);
   }
 
   weiter(): void {
@@ -2780,9 +2993,10 @@ export class StartComponent implements OnInit {
     this.errorMessage.set('');
 
     let notesText = this.notes().trim();
-    if (this.kinderStuehleAktiv() && this.kinderStuehle() > 0) {
-      notesText = [notesText, `Kinderstühle: ${this.kinderStuehle()}`].filter(Boolean).join(' | ');
-    }
+    // Kinderstühle werden nicht mehr in den Freitext gestuft — sie werden
+    // strukturiert als kinder_stuehle mitgesendet (s. u.), damit die
+    // Verfügbarkeitsprüfung sie serverseitig gegen überlappende Reservierungen
+    // aufsummieren kann.
     if (this.rollstuhlAktiv() && this.rollstuhl()) {
       notesText = [notesText, 'Rollstuhlplatz benötigt'].filter(Boolean).join(' | ');
     }
@@ -2820,7 +3034,7 @@ export class StartComponent implements OnInit {
       }
     }
 
-    const successData = {
+    const baseSuccessData = {
       name:   this.guestName().trim(),
       date:   this.date(),
       time:   time,
@@ -2843,13 +3057,28 @@ export class StartComponent implements OnInit {
       packages:          this.packageBuchungAktiv() && this.selectedPackages().length > 0
         ? this.selectedPackages().map(x => ({ package_id: x.pkg.id, quantity: x.quantity }))
         : undefined,
+      kinder_stuehle:    this.kinderStuehleAktiv() && this.kinderStuehle() > 0 ? this.kinderStuehle() : undefined,
     }).subscribe({
       next: res => {
-        // No-Show-Schutz hat Vorrang vor Sofortzahlung
-        const needsAuthorize = this.noShowSchutzAktiv() && !!this.stripePublishableKey();
+        // No-Show-Schutz hat Vorrang vor Sofortzahlung. Im Modus 'risk_based'
+        // ersetzt die pro Buchung vom Backend getroffene Entscheidung
+        // (deposit_required, s. NoShowRiskScorer) den statischen Schalter —
+        // im Default-Modus 'always' bleibt das Verhalten unverändert.
+        const depositRequired = this.noShowSchutzAktiv() && (
+          this.noShowMode() === 'risk_based' ? !!res.reservation.deposit_required : true
+        );
+        const needsAuthorize = depositRequired && !!this.stripePublishableKey();
         const needsCharge    = !needsAuthorize && this.zahlungAktiv() && this.zahlungPflicht() && !!this.stripePublishableKey();
         const needsPayment   = needsAuthorize || needsCharge;
         this._paymentMode    = needsAuthorize ? 'authorize' : 'charge';
+        // Server-korrigierte Zeiten (echte Venue-Timezone statt Geräte-Offset des
+        // Gasts, s. parseStartsAtInVenueTimezone im Backend) für den Kalender-Export.
+        const successData = {
+          ...baseSuccessData,
+          startsAt:     res.reservation.starts_at,
+          endsAt:       res.reservation.ends_at,
+          venueAddress: venue.address,
+        };
 
         if (needsPayment) {
           this.successInfo.set(successData);
@@ -2887,7 +3116,10 @@ export class StartComponent implements OnInit {
 
   reset(): void {
     this.date.set(this.today);
-    this.time.set('19:00');
+    // Uhrzeit NICHT hart auf '19:00' zurücksetzen — applyInitialDefaultTimeEffect
+    // übernimmt das, sobald die Verfügbarkeit für das (ggf. neue) Datum/Venue
+    // geladen ist, und setzt dabei automatisch die nächste verfügbare Uhrzeit.
+    this.timeUserPicked.set(false);
     this.people.set(2);
     this.guestName.set('');
     this.guestFirstName.set('');

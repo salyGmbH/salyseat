@@ -33,6 +33,10 @@ class TenantSettingsController extends AbstractController
         $settings = $tenant->getUiSettings() ?? [];
         // Public Key immer mitliefern — wird im Admin für den Embed-Code benötigt.
         $settings['_publicKey'] = $tenant->getPublicKey();
+        // Kontodaten liegen in einer eigenen Tenant-Spalte (nicht in uiSettings),
+        // damit Superadmin und Tenant-Admin dieselbe Quelle lesen/schreiben —
+        // hier genau wie _publicKey ins generische Settings-Objekt eingemischt.
+        $settings['bankDetails'] = $tenant->getBankDetails();
 
         return $this->json($settings);
     }
@@ -63,6 +67,17 @@ class TenantSettingsController extends AbstractController
         $actingEmployeeNumber = (int) ($data['actingEmployeeNumber'] ?? 0);
         unset($data['actingEmployeeNumber']);
 
+        // Kontodaten leben in einer eigenen Tenant-Spalte, nicht in uiSettings —
+        // separat behandeln statt in den generischen Merge laufen zu lassen,
+        // sonst würde 'bankDetails' unnötig auch in uiSettings landen. Jede
+        // andere Einstellungsseite sendet 'bankDetails' beim Speichern ihres
+        // eigenen Bereichs unverändert mit (kommt ja aus demselben GET-Snapshot
+        // zurück) — das Setzen auf denselben Wert ist ein No-Op.
+        if (array_key_exists('bankDetails', $data)) {
+            $tenant->setBankDetails($data['bankDetails'] ?: null);
+        }
+        unset($data['bankDetails']);
+
         if ($incomingPermissions !== null
             && json_encode($incomingPermissions) !== json_encode($existingPermissions)
         ) {
@@ -88,32 +103,16 @@ class TenantSettingsController extends AbstractController
         $tenant->setUiSettings([...$existing, ...$data]);
         $this->tenants->save($tenant);
 
-        return $this->json($tenant->getUiSettings());
+        $response = $tenant->getUiSettings() ?? [];
+        $response['bankDetails'] = $tenant->getBankDetails();
+
+        return $this->json($response);
     }
 
-    private const PLAN_RANK = ['tisch' => 1, 'menu' => 2, 'maitre' => 3];
-
-    // Add-ons werden ausschließlich von der Superadmin zugewiesen
-    // (siehe SuperAdmin\TenantsController::updateAddon) — kein Tenant-Self-Service mehr.
-
-    #[Route('/plan', name: 'admin_tenant_plan_patch', methods: ['PATCH'])]
-    public function updatePlan(#[CurrentUser] User $user, Request $request): JsonResponse
-    {
-        $tenant = $user->getTenant();
-        if ($tenant === null) {
-            return $this->json(['error' => 'No tenant'], 400);
-        }
-
-        $data = json_decode($request->getContent(), true);
-        $plan = $data['plan'] ?? null;
-
-        if (!in_array($plan, ['tisch', 'menu', 'maitre'], true)) {
-            return $this->json(['error' => 'Invalid plan'], 400);
-        }
-
-        $tenant->upgradePlan($plan);
-        $this->tenants->save($tenant);
-
-        return $this->json(['plan' => $tenant->getPlan()]);
-    }
+    // Plan-Wechsel läuft ab jetzt ausschließlich über die Superadmin
+    // (siehe SuperAdmin\TenantsController::updatePlan) — kein Tenant-Self-
+    // Service mehr, analog zu den Add-ons (siehe Kommentar dort in der Historie).
+    // Der bisherige PATCH /tenant/settings/plan-Endpoint wurde entfernt statt
+    // nur im Frontend versteckt, damit ein Tenant nicht per direktem API-Call
+    // trotzdem noch selbst upgraden/downgraden kann.
 }

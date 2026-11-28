@@ -15,6 +15,8 @@ export interface Guest {
   last_visit_at: string | null;  // 'YYYY-MM-DD'
   blocked: boolean;
   blocked_reason: string | null;
+  /** Gast hat automatischen Marketing-Mails (z.B. Rückgewinnungs-Mail) widersprochen (§7 Abs. 3 UWG). */
+  marketing_opt_out: boolean;
   internal_notes: string | null;
   allergies: string | null;
   gasttypen: string[];
@@ -53,6 +55,7 @@ export interface UpdateGuestDto {
   allergies?: string | null;
   blocked?: boolean;
   blocked_reason?: string;
+  marketing_opt_out?: boolean;
   gasttypen?: string[];
   hinweise?: string[];
   allergene?: string[];

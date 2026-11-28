@@ -32,6 +32,10 @@ export const PERMISSION_CATALOG: PermissionDef[] = [
   // Packages
   { key: 'packages.bearbeiten',       category: 'rechte.cat_packages', categoryIcon: 'inventory_2',
     label: 'rechte.perm_edit',   description: 'rechte.perm_pkg_edit_desc' },
+
+  // Zeiterfassung
+  { key: 'zeiterfassung.alle_mitarbeiter', category: 'rechte.cat_zeiterfassung', categoryIcon: 'schedule',
+    label: 'rechte.perm_ze_all', description: 'rechte.perm_ze_all_desc' },
 ];
 
 export type RolePermissionMap = Record<EmployeeRole, Record<string, boolean>>;
@@ -44,6 +48,7 @@ const DEFAULT_MATRIX: RolePermissionMap = {
     'dokumente.hochladen':       true,
     'dokumente.loeschen':        true,
     'packages.bearbeiten':       true,
+    'zeiterfassung.alle_mitarbeiter': true,
   },
   manager: {
     'reservierungen.lesen':      true,
@@ -52,6 +57,7 @@ const DEFAULT_MATRIX: RolePermissionMap = {
     'dokumente.hochladen':       true,
     'dokumente.loeschen':        false,
     'packages.bearbeiten':       true,
+    'zeiterfassung.alle_mitarbeiter': true,
   },
   staff: {
     'reservierungen.lesen':      true,
@@ -60,6 +66,7 @@ const DEFAULT_MATRIX: RolePermissionMap = {
     'dokumente.hochladen':       false,
     'dokumente.loeschen':        false,
     'packages.bearbeiten':       false,
+    'zeiterfassung.alle_mitarbeiter': false,
   },
 };
 

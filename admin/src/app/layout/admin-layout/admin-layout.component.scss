@@ -149,6 +149,14 @@
     &:has(app-restaurant-plan) {
       padding-top: 60px;
     }
+
+    // Raum-Detail: hatte hier keine padding-top-Ausnahme wie app-restaurant-plan
+    // oben — dadurch lag der ganze .raum-detail__header (Raum-Tabs, Übersicht-
+    // /Einstellungen-Button, Plan-bearbeiten-Link) unter der fixierten
+    // .mobile-header und war komplett unsichtbar/unklickbar.
+    &:has(app-raum-detail) {
+      padding-top: 60px;
+    }
   }
 
   .mobile-header {
@@ -165,8 +173,13 @@
 // Sidebar-Standard-Einklapplogik und dem Res-Panel-Toggle bei 1200px).
 @media (max-width: 1200px) and (min-width: 641px) {
   .admin-layout__content {
-    padding: 5px;
+    // Rundum 15px Luft — vorher 5px, dadurch klebten Seiten-Header wie auf
+    // /statistiken oder /dashboard direkt am oberen und seitlichen Rand.
+    padding: 15px;
 
-    &::after { height: 5px; }
+    // Scroll-Puffer unten (siehe Kommentar bei der Basis-Regel: padding-bottom
+    // wird im overflow+flex-Container ignoriert). 5px war zu knapp, dadurch
+    // klebte der letzte Karten-Block am unteren Rand.
+    &::after { height: 40px; }
   }
 }

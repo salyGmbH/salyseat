@@ -149,6 +149,8 @@ export class KundenComponent implements OnInit {
   editAllergies = signal('');
   editBlocked = signal(false);
   editReason  = signal('');
+  /** §7 Abs. 3 UWG: Gast hat automatischen Marketing-Mails (z.B. Rückgewinnungs-Mail) widersprochen. */
+  editMarketingOptOut = signal(false);
   editBirthday     = signal('');
   editWeddingDate  = signal('');
 
@@ -267,6 +269,7 @@ export class KundenComponent implements OnInit {
     this.editAllergies.set(guest.allergies ?? '');
     this.editBlocked.set(guest.blocked);
     this.editReason.set(guest.blocked_reason ?? '');
+    this.editMarketingOptOut.set(guest.marketing_opt_out);
     this.editBirthday.set(guest.birthday ?? '');
     this.editWeddingDate.set(guest.wedding_date ?? '');
     this.editGasttypen.set([...(guest.gasttypen ?? [])]);
@@ -414,6 +417,7 @@ export class KundenComponent implements OnInit {
       allergies:      this.editAllergies().trim() || null,
       blocked:        this.editBlocked(),
       blocked_reason: this.editBlocked() ? this.editReason().trim() : '',
+      marketing_opt_out: this.editMarketingOptOut(),
       gasttypen:      this.editGasttypen(),
       hinweise:       this.editHinweise(),
       allergene:      this.editAllergene(),

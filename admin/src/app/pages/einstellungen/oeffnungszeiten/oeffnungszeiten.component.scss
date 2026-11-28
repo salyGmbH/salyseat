@@ -1,6 +1,48 @@
 @use '../../../../styles/variables' as *;
 @use '../_placeholder' as *;
 
+// ── Info-Button & Info-Box ────────────────────────────────────────────────────
+.info-button {
+  background: none;
+  border: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: $color-accent-text;
+  padding: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  transition: background .2s, transform .2s;
+
+  mat-icon { font-size: 20px; }
+
+  &:hover { background: var(--accent-soft-bg-hover); transform: scale(1.05); }
+  &.active { background: var(--accent-soft-bg); }
+}
+
+.info-box {
+  background: rgba(var(--color-primary-rgb), 0.08);
+  border: 1px solid rgba(var(--color-primary-rgb), 0.2);
+  color: $color-text-muted;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 12px;
+  line-height: 1.4;
+  overflow: hidden;
+  max-height: 0;
+  opacity: 0;
+  transform: translateY(-6px);
+  transition: all 0.25s ease;
+  margin-top: 8px;
+
+  &.open {
+    max-height: 200px;
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 // ── Venue-Tabs ────────────────────────────────────────────────────────────────
 .venue-tabs {
   display: flex;
@@ -25,7 +67,7 @@
   &--active {
     background: $color-primary;
     border-color: $color-primary;
-    color: #fff;
+    color: #f0f0f0;
   }
 }
 
@@ -153,34 +195,42 @@
 // ── Toggle ────────────────────────────────────────────────────────────────────
 .toggle {
   position: relative;
-  width: 40px;
-  height: 22px;
-  border-radius: 999px;
-  border: none;
-  background: $color-border;
+  display: inline-flex;
   cursor: pointer;
-  transition: background .2s;
   flex-shrink: 0;
 
-  &--on {
-    background: $color-primary;
+  input { position: absolute; opacity: 0; width: 0; height: 0; }
+
+  &__track {
+    width: 44px;
+    height: 24px;
+    background: rgba(var(--color-text-rgb), 0.12);
+    border-radius: 99px;
+    transition: background 0.2s;
+    position: relative;
   }
 
-  &__knob {
+  &__thumb {
     position: absolute;
     top: 3px;
     left: 3px;
-    width: 16px;
-    height: 16px;
+    width: 18px;
+    height: 18px;
     border-radius: 50%;
-    background: #fff;
-    transition: transform .2s;
-    box-shadow: 0 1px 3px rgba(0,0,0,.2);
+    background: #e1e1e1;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.25);
+    transition: transform 0.2s;
   }
-}
 
-.toggle--on .toggle__knob {
-  transform: translateX(18px);
+  input:checked ~ .toggle__track {
+    background: var(--accent-soft-bg);
+  }
+
+  input:checked ~ .toggle__track .toggle__thumb {
+    transform: translateX(20px);
+    background: $color-accent;
+    box-shadow: 0 1px 6px rgba(var(--color-accent-rgb), 0.6);
+  }
 }
 
 // ── Time inputs ───────────────────────────────────────────────────────────────
@@ -202,10 +252,17 @@
   padding: 6px 10px;
   border: 1px solid $color-border;
   border-radius: 8px;
-  font-size: 13px;
+  font-size: 14px;
+  font-family: inherit;
+  font-weight: 500;
   color: $color-text;
   background: $color-surface;
   width: 110px;
+
+  &::-webkit-calendar-picker-indicator {
+    filter: invert(1) opacity(0.5);
+    cursor: pointer;
+  }
 
   &:focus {
     outline: none;
@@ -233,29 +290,31 @@
 }
 
 .add-break-btn {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
   font-size: 12px;
-  color: $color-primary;
-  background: none;
-  border: 1px dashed rgba(var(--color-primary-rgb), .4);
-  border-radius: 6px;
-  padding: 4px 10px;
+  font-weight: 500;
+  color: $color-text-muted;
+  background: $color-surface-soft;
+  border: 1px solid $color-border;
+  border-radius: 8px;
+  padding: 5px 12px;
   cursor: pointer;
   transition: all .15s;
 
-  mat-icon { font-size: 16px; }
+  mat-icon { font-size: 15px; width: 15px; height: 15px; }
 
   &:hover {
-    background: rgba(var(--color-primary-rgb), .06);
     border-color: $color-primary;
+    color: $color-primary;
+    background: rgba(var(--color-primary-rgb), .06);
   }
 }
 
 // ── Icon buttons ──────────────────────────────────────────────────────────────
 .icon-btn {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 28px;
@@ -266,12 +325,24 @@
   background: transparent;
   color: $color-text-muted;
   transition: all .15s;
+  flex-shrink: 0;
 
-  mat-icon { font-size: 18px; }
+  mat-icon {
+    font-size: 18px;
+    width: 18px;
+    height: 18px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
 
-  &--remove:hover {
-    background: #fee2e2;
+  &--remove {
     color: #dc2626;
+    background: rgba(220, 38, 38, 0.08);
+
+    &:hover {
+      background: rgba(220, 38, 38, 0.18);
+    }
   }
 }
 
@@ -284,31 +355,6 @@
 }
 
 // ── Buttons ───────────────────────────────────────────────────────────────────
-.save-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 8px 18px;
-  border-radius: 8px;
-  font-size: 13px;
-  font-weight: 600;
-  border: none;
-  cursor: pointer;
-  background: $color-primary;
-  color: #fff;
-  transition: opacity .15s, background .2s;
-
-  mat-icon { font-size: 18px; }
-
-  &:disabled { opacity: .6; cursor: not-allowed; }
-
-  &--saved {
-    background: #22c55e;
-  }
-
-  &:not(:disabled):hover { opacity: .9; }
-}
-
 .add-btn {
   display: inline-flex;
   align-items: center;

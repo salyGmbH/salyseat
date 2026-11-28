@@ -1,1 +1,176 @@
-<p>restaurantplan works!</p>
+<div class="rp-page">
+
+  <div class="rp-header">
+    <div class="rp-header__icon">
+      <mat-icon>table_restaurant</mat-icon>
+    </div>
+    <div>
+      <h1 class="rp-header__title">Tischplan</h1>
+      <p class="rp-header__sub">Einzelne Tische für bestimmte Zeiträume sperren</p>
+    </div>
+    <a class="rp-header__link" routerLink="/restaurant-plan">
+      <mat-icon>edit</mat-icon> Tischplan bearbeiten
+    </a>
+  </div>
+
+  <!-- Kein Raum vorhanden -->
+  @if (rooms().length === 0) {
+    <div class="rp-empty">
+      <mat-icon>table_restaurant</mat-icon>
+      <p>Noch kein Tischplan angelegt.</p>
+      <a class="rp-btn rp-btn--primary" routerLink="/restaurant-plan">
+        <mat-icon>add</mat-icon> Tischplan erstellen
+      </a>
+    </div>
+  } @else {
+
+    <!-- Raum-Tabs -->
+    <div class="rp-tabs">
+      @for (room of rooms(); track room.id) {
+        <button class="rp-tab" [class.is-active]="selectedRoomId() === room.id"
+                (click)="selectRoom(room.id)">
+          {{ room.name }}
+          @if (tableBlocks.blocksForRoom(room.id).length > 0) {
+            <span class="rp-tab__badge">{{ tableBlocks.blocksForRoom(room.id).length }}</span>
+          }
+        </button>
+      }
+    </div>
+
+    <!-- Tisch-Liste des gewählten Raums -->
+    @if (selectedRoom(); as room) {
+      <div class="rp-section">
+        <div class="rp-section__header">
+          <span class="rp-section__title">
+            <mat-icon>block</mat-icon> Tisch-Sperren — {{ room.name }}
+          </span>
+          <span class="rp-section__hint">
+            Klicke auf einen Tisch um eine Sperrzeit hinzuzufügen
+          </span>
+        </div>
+
+        <div class="rp-table-grid">
+          @for (table of room.tables; track table.id) {
+            @let blocks = blocksForTable(room.id, table.id);
+
+            <div class="rp-table-card" [class.has-blocks]="blocks.length > 0">
+              <!-- Tisch-Kopf -->
+              <div class="rp-table-card__head">
+                <div class="rp-table-card__icon" [class.is-blocked]="blocks.length > 0">
+                  @if (table.type === 'round') {
+                    <svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="14" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="20" cy="6" r="3" fill="currentColor" opacity=".6"/><circle cx="20" cy="34" r="3" fill="currentColor" opacity=".6"/><circle cx="6" cy="20" r="3" fill="currentColor" opacity=".6"/><circle cx="34" cy="20" r="3" fill="currentColor" opacity=".6"/></svg>
+                  } @else if (table.type === 'long') {
+                    <svg viewBox="0 0 60 30"><rect x="4" y="8" width="52" height="14" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><rect x="10" y="3" width="8" height="5" rx="1.5" fill="currentColor" opacity=".6"/><rect x="26" y="3" width="8" height="5" rx="1.5" fill="currentColor" opacity=".6"/><rect x="42" y="3" width="8" height="5" rx="1.5" fill="currentColor" opacity=".6"/><rect x="10" y="22" width="8" height="5" rx="1.5" fill="currentColor" opacity=".6"/><rect x="26" y="22" width="8" height="5" rx="1.5" fill="currentColor" opacity=".6"/><rect x="42" y="22" width="8" height="5" rx="1.5" fill="currentColor" opacity=".6"/></svg>
+                  } @else {
+                    <svg viewBox="0 0 40 40"><rect x="8" y="8" width="24" height="24" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><rect x="13" y="2" width="14" height="6" rx="2" fill="currentColor" opacity=".6"/><rect x="13" y="32" width="14" height="6" rx="2" fill="currentColor" opacity=".6"/><rect x="2" y="13" width="6" height="14" rx="2" fill="currentColor" opacity=".6"/><rect x="32" y="13" width="6" height="14" rx="2" fill="currentColor" opacity=".6"/></svg>
+                  }
+                  @if (blocks.length > 0) {
+                    <mat-icon class="rp-table-card__lock">lock</mat-icon>
+                  }
+                </div>
+                <div class="rp-table-card__info">
+                  <span class="rp-table-card__id">Tisch #{{ getDisplayNumber(table) }}</span>
+                  <span class="rp-table-card__seats">{{ table.seats }} Plätze</span>
+                </div>
+                <button class="rp-table-card__add" (click)="openAddBlock(room.id, table)" title="Sperrzeit hinzufügen">
+                  <mat-icon>add</mat-icon>
+                </button>
+              </div>
+
+              <!-- Existierende Sperrzeiten -->
+              @if (blocks.length > 0) {
+                <div class="rp-table-card__blocks">
+                  @for (block of blocks; track block.id) {
+                    <div class="rp-block" [class.is-active]="isActiveNow(block)">
+                      <div class="rp-block__info">
+                        <span class="rp-block__range">{{ formatBlockLabel(block) }}</span>
+                        @if (block.reason) {
+                          <span class="rp-block__reason">{{ block.reason }}</span>
+                        }
+                        @if (isActiveNow(block)) {
+                          <span class="rp-block__now">Jetzt aktiv</span>
+                        }
+                      </div>
+                      <button class="rp-block__remove" (click)="removeBlock(block.id)" title="Entfernen">
+                        <mat-icon>close</mat-icon>
+                      </button>
+                    </div>
+                  }
+                </div>
+              }
+            </div>
+          }
+        </div>
+      </div>
+    }
+  }
+
+  <!-- Modal: Sperrzeit hinzufügen -->
+  @if (addBlockForTable(); as ctx) {
+    <div class="rp-modal-backdrop" (click)="cancelAddBlock()"></div>
+    <div class="rp-modal" (click)="$event.stopPropagation()">
+      <div class="rp-modal__header">
+        <div class="rp-modal__icon"><mat-icon>lock</mat-icon></div>
+        <div>
+          <h3 class="rp-modal__title">Tisch #{{ getDisplayNumber(ctx.table) }} sperren</h3>
+          <p class="rp-modal__sub">Raum: {{ selectedRoom()?.name }}</p>
+        </div>
+        <button class="rp-modal__close" (click)="cancelAddBlock()"><mat-icon>close</mat-icon></button>
+      </div>
+
+      <div class="rp-modal__body">
+        <div class="rp-form-row">
+          <label class="rp-form-field">
+            <span>Von</span>
+            <input type="date" class="rp-form-input" [value]="formDateFrom"
+                   (input)="formDateFrom = $any($event.target).value">
+          </label>
+          <label class="rp-form-field">
+            <span>Bis</span>
+            <input type="date" class="rp-form-input" [value]="formDateTo"
+                   (input)="formDateTo = $any($event.target).value">
+          </label>
+        </div>
+
+        <label class="rp-toggle-row">
+          <input type="checkbox" [checked]="formFullDay"
+                 (change)="formFullDay = $any($event.target).checked">
+          <span>Ganztägig sperren</span>
+        </label>
+
+        @if (!formFullDay) {
+          <div class="rp-form-row">
+            <label class="rp-form-field">
+              <span>Von Uhrzeit</span>
+              <input type="time" class="rp-form-input" [value]="formTimeFrom"
+                     (input)="formTimeFrom = $any($event.target).value">
+            </label>
+            <label class="rp-form-field">
+              <span>Bis Uhrzeit</span>
+              <input type="time" class="rp-form-input" [value]="formTimeTo"
+                     (input)="formTimeTo = $any($event.target).value">
+            </label>
+          </div>
+        }
+
+        <label class="rp-form-field rp-form-field--full">
+          <span>Grund <small>(optional)</small></span>
+          <input type="text" class="rp-form-input" placeholder="z.B. Renovierung, reserviert für Event …"
+                 [value]="formReason" (input)="formReason = $any($event.target).value">
+        </label>
+
+        @if (formError()) {
+          <p class="rp-form-error">{{ formError() }}</p>
+        }
+      </div>
+
+      <div class="rp-modal__footer">
+        <button class="rp-btn rp-btn--ghost" (click)="cancelAddBlock()">Abbrechen</button>
+        <button class="rp-btn rp-btn--primary" (click)="saveBlock()">
+          <mat-icon>lock</mat-icon> Sperrzeit speichern
+        </button>
+      </div>
+    </div>
+  }
+
+</div>

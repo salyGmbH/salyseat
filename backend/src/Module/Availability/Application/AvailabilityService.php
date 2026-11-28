@@ -34,7 +34,7 @@ class AvailabilityService
      * Nur wenn $timeStr übergeben wird:
      *   bookedTableNumbers – Tischnummern die im konkreten Slot belegt sind
      */
-    public function getAvailability(Venue $venue, string $dateStr, string $timeStr): array
+    public function getAvailability(Venue $venue, string $dateStr, string $timeStr, ?string $excludeReservationId = null): array
     {
         $tenant = $venue->getTenant();
 
@@ -43,6 +43,7 @@ class AvailabilityService
         $bookedPeriods        = $this->fetchBookedPeriods($venue, $dateStr);
         $blockedTableNumbers  = $this->fetchBlockedTableNumbers($venue, $dateStr, $timeStr);
         $totalTables          = count($venue->getLayout()['tables'] ?? []);
+        $bookedKinderStuehle  = $this->fetchBookedKinderStuehle($venue, $dateStr, $timeStr, $excludeReservationId);
 
         // 1. Sondertage prüfen — überschreiben reguläre Zeiten
         $specials = $this->dbal->fetchAllAssociative(
@@ -70,6 +71,7 @@ class AvailabilityService
                     'blockedTableNumbers'  => $blockedTableNumbers,
                     'bookedPeriods'        => $bookedPeriods,
                     'totalTables'          => $totalTables,
+                    'bookedKinderStuehle'  => $bookedKinderStuehle,
                 ];
             }
 
@@ -84,6 +86,7 @@ class AvailabilityService
                 'blockedTableNumbers'  => $blockedTableNumbers,
                 'bookedPeriods'        => $bookedPeriods,
                 'totalTables'          => $totalTables,
+                'bookedKinderStuehle'  => $bookedKinderStuehle,
             ];
         }
 
@@ -112,6 +115,7 @@ class AvailabilityService
                     'blockedTableNumbers' => $blockedTableNumbers,
                     'bookedPeriods'       => $bookedPeriods,
                     'totalTables'         => $totalTables,
+                    'bookedKinderStuehle' => $bookedKinderStuehle,
                 ];
             }
         }
@@ -142,6 +146,7 @@ class AvailabilityService
                 'blockedTableNumbers' => $blockedTableNumbers,
                 'bookedPeriods'       => $bookedPeriods,
                 'totalTables'         => $totalTables,
+                'bookedKinderStuehle' => $bookedKinderStuehle,
             ];
         }
 
@@ -156,6 +161,7 @@ class AvailabilityService
             'blockedTableNumbers' => $blockedTableNumbers,
             'bookedPeriods'       => $bookedPeriods,
             'totalTables'         => $totalTables,
+            'bookedKinderStuehle' => $bookedKinderStuehle,
         ];
     }
 
@@ -293,6 +299,44 @@ class AvailabilityService
         }
 
         return array_keys($tableNumbers);
+    }
+
+    /**
+     * Summe der bereits durch andere, zeitlich überlappende Reservierungen
+     * verbrauchten Kinderstühle für das Zeitfenster [Start, Ende) — analog zur
+     * Tischbelegungs-Abfrage oben. Wird im Widget genutzt, um den Kinderstühle-
+     * Stepper gegen die tatsächlich noch verbleibende Anzahl zu begrenzen,
+     * statt (wie bisher) immer die volle konfigurierte Obergrenze anzubieten.
+     * Bewusst ohne Clean-up-Puffer (Kinderstühle sind sofort nach Ende der
+     * Reservierung wieder verfügbar, anders als ein frisch abzuräumender Tisch).
+     */
+    private function fetchBookedKinderStuehle(Venue $venue, string $dateStr, string $timeStr, ?string $excludeReservationId = null): int
+    {
+        if ($timeStr === '') {
+            return 0;
+        }
+
+        $startsAt = new \DateTimeImmutable("{$dateStr}T{$timeStr}:00");
+        $endsAt   = $startsAt->modify(sprintf('+%d minutes', $venue->getEffectiveDefaultDurationMinutes()));
+
+        $sql = 'SELECT COALESCE(SUM(r.kinder_stuehle), 0)
+                  FROM reservations r
+                 WHERE r.venue_id  = UNHEX(REPLACE(?, \'-\', \'\'))
+                   AND r.status    NOT IN (\'cancelled\', \'completed\', \'no_show\')
+                   AND r.starts_at < ?
+                   AND r.ends_at   > ?';
+        $params = [$venue->getId()->toRfc4122(), $endsAt->format('Y-m-d H:i:s'), $startsAt->format('Y-m-d H:i:s')];
+
+        // Beim Bearbeiten einer bestehenden Reservierung im Admin-Bereich soll
+        // deren eigener bereits gebuchter Kinderstuhl-Bedarf nicht doppelt
+        // gegen sich selbst zählen (sonst sinkt die verbleibende Anzahl beim
+        // Bearbeiten fälschlich um die eigene Buchung).
+        if ($excludeReservationId !== null && $excludeReservationId !== '') {
+            $sql .= ' AND r.id != UNHEX(REPLACE(?, \'-\', \'\'))';
+            $params[] = $excludeReservationId;
+        }
+
+        return (int) $this->dbal->fetchOne($sql, $params);
     }
 
     /** Clean-up-Zeit in Minuten — 0 wenn der Schalter in den Tenant-Settings aus ist. */

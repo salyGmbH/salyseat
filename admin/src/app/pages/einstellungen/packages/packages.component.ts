@@ -19,6 +19,11 @@ export interface Package {
   includes: string[];
   image?: string;
   active: boolean;
+  /** Gesamtkontingent über den gesamten Gültigkeitszeitraum; null = unbegrenzt. */
+  totalQuantity: number | null;
+  /** Gültigkeitszeitraum (YYYY-MM-DD), in dem das Package im Widget buchbar ist; null = kein Start-/Enddatum. */
+  validFrom: string | null;
+  validTo: string | null;
 }
 
 export interface CategoryMeta {
@@ -146,6 +151,10 @@ export class PackagesComponent implements OnInit {
     if (this.draft.pricePerPerson < 0) return;
     if (this.draft.minPeople < 1) this.draft.minPeople = 1;
     if (this.draft.maxPeople < this.draft.minPeople) this.draft.maxPeople = this.draft.minPeople;
+    if (this.draft.totalQuantity !== null && this.draft.totalQuantity < 0) this.draft.totalQuantity = 0;
+    if (this.draft.validFrom && this.draft.validTo && this.draft.validTo < this.draft.validFrom) {
+      this.draft.validTo = this.draft.validFrom;
+    }
 
     if (this.editingId) {
       this.packages = this.packages.map(p =>
@@ -218,6 +227,9 @@ export class PackagesComponent implements OnInit {
       includes: [],
       image: '',
       active: true,
+      totalQuantity: null,
+      validFrom: null,
+      validTo: null,
     };
   }
 }

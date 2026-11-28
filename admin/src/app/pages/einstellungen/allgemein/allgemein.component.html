@@ -9,7 +9,7 @@
       <button class="info-button"
               [class.active]="themeInfo()"
               (click)="toggleThemeInfo()">
-        <mat-icon>info</mat-icon>
+        <mat-icon class="icon-info">info</mat-icon>
       </button>
     </div>
   </div>
@@ -38,7 +38,7 @@
 
   @if (theme() === 'system') {
     <div class="theme-effective">
-      <mat-icon>info_outline</mat-icon>
+      <mat-icon class="icon-info">info_outline</mat-icon>
       <span>
         {{ 'allgemein.system_follows' | translate }}
         <strong>{{ effective() === 'dark' ? ('allgemein.dark' | translate) + ' 🌙' : ('allgemein.light' | translate) + ' ☀️' }}</strong>
@@ -51,6 +51,114 @@
             [class.saved]="themeSaved()"
             (click)="saveTheme()">
       {{ themeSaved() ? ('common.saved' | translate) : ('common.save' | translate) }}
+    </button>
+  </div>
+
+</div>
+
+<!-- ===================== KONTODATEN (SEPA-Lastschrift Abo) ===================== -->
+<div class="settings-block">
+
+  <div class="section-header">
+    <mat-icon>account_balance</mat-icon>
+    <h3 class="section-title">{{ 'allgemein.bank_title' | translate }}</h3>
+    <button class="info-button" [class.active]="bankInfo()" (click)="bankInfo.set(!bankInfo())">
+      <mat-icon class="icon-info">info</mat-icon>
+    </button>
+  </div>
+
+  <div class="info-box" [class.open]="bankInfo()">
+    {{ 'allgemein.bank_info' | translate }}
+  </div>
+
+  <p class="section-desc">{{ 'allgemein.bank_desc' | translate }}</p>
+
+  <div class="bank-fields">
+    <div class="bank-field">
+      <label class="bank-field__label">{{ 'allgemein.bank_kontoinhaber_label' | translate }}</label>
+      <input
+        class="bank-field__input"
+        type="text"
+        [ngModel]="kontoinhaber()"
+        (ngModelChange)="kontoinhaber.set($event)"
+        [placeholder]="'allgemein.bank_kontoinhaber_placeholder' | translate"
+        autocomplete="off" />
+    </div>
+
+    <div class="bank-field">
+      <label class="bank-field__label">{{ 'allgemein.bank_iban_label' | translate }}</label>
+      <input
+        class="bank-field__input"
+        type="text"
+        [ngModel]="iban()"
+        (ngModelChange)="iban.set($event)"
+        [placeholder]="'allgemein.bank_iban_placeholder' | translate"
+        spellcheck="false"
+        autocomplete="off" />
+      @if (ibanInvalid()) {
+        <p class="bank-field__hint bank-field__hint--error">{{ 'allgemein.bank_iban_invalid' | translate }}</p>
+      }
+    </div>
+
+    <div class="bank-field">
+      <label class="bank-field__label">{{ 'allgemein.bank_bic_label' | translate }}</label>
+      <input
+        class="bank-field__input"
+        type="text"
+        [ngModel]="bic()"
+        (ngModelChange)="bic.set($event)"
+        [placeholder]="'allgemein.bank_bic_placeholder' | translate"
+        spellcheck="false"
+        autocomplete="off" />
+    </div>
+  </div>
+
+  <div class="toggle-row" [class.toggle-row--disabled]="mandatDisabled() && !sepaMandatErteilt()">
+    <div class="toggle-row__text">
+      <strong>{{ 'allgemein.bank_mandat_label' | translate }}</strong>
+      <span>{{ 'allgemein.bank_mandat_text' | translate }}</span>
+      @if (sepaMandatErteilt() && sepaMandatDatum()) {
+        <span>{{ 'allgemein.bank_mandat_since' | translate }} {{ sepaMandatDatum() }}</span>
+      }
+    </div>
+    <label class="toggle">
+      <input type="checkbox"
+             [checked]="sepaMandatErteilt()"
+             [disabled]="mandatDisabled() && !sepaMandatErteilt()"
+             (change)="toggleMandat()" />
+      <span class="toggle__track"><span class="toggle__thumb"></span></span>
+    </label>
+  </div>
+
+  @if (mandatDisabled() && !sepaMandatErteilt()) {
+    <div class="no-key-warning">
+      <mat-icon>warning_amber</mat-icon>
+      {{ 'allgemein.bank_incomplete_warning' | translate }}
+    </div>
+  }
+
+  @if (bankError()) {
+    <div class="settings-error">
+      <mat-icon>error_outline</mat-icon>
+      {{ bankError() }}
+    </div>
+  }
+
+  <div class="actions">
+    <button
+      class="save-button"
+      [class.saved]="bankSaved()"
+      [disabled]="bankSaving()"
+      (click)="saveBankDetails()">
+      @if (bankSaving()) {
+        <mat-icon class="spin">sync</mat-icon>
+        {{ 'common.saving' | translate }}
+      } @else if (bankSaved()) {
+        <mat-icon>check</mat-icon>
+        {{ 'common.saved' | translate }}
+      } @else {
+        {{ 'common.save' | translate }}
+      }
     </button>
   </div>
 

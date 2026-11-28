@@ -1,5 +1,5 @@
 import {
-  Component, OnInit, computed, inject, signal,
+  Component, OnInit, computed, effect, inject, signal,
   ChangeDetectionStrategy,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
@@ -7,8 +7,10 @@ import { FormsModule } from '@angular/forms';
 import { MatIconModule } from '@angular/material/icon';
 import { TranslateModule } from '@ngx-translate/core';
 import { StaffService, StaffMember } from '../../services/staff.service';
-import { FloorReservationsService } from '../../services/floor-reservations.service';
+import { ReservationsService } from '../../services/reservations.service';
+import { Reservation } from '../../services/reservation.types';
 import { SchichtplanungService } from '../../services/schichtplanung.service';
+import { TenantSettingsService, ConfigItem } from '../../services/tenant-settings.service';
 import { forkJoin, of } from 'rxjs';
 import { catchError } from 'rxjs/operators';
 import jsPDF from 'jspdf';
@@ -69,6 +71,8 @@ export interface SpSettings {
   minStaff: number[];      // [Mo..So], Default alle 0
   shiftTimes?: ShiftTimes;   // konfigurierbare Zeiten für built-in Schichten
   userShifts?: UserShift[];  // selbst angelegte Schichten
+  /** Richtwert für die stundengenaue Personalbedarfs-Warnung, s. peakDeficitForDay(). */
+  guestsPerStaffPerHour: number;
 }
 
 /** Stundenlohn */
@@ -100,6 +104,10 @@ const WEEKDAY_LABELS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 const WEEKDAY_FULL   = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
 const MONTH_NAMES    = ['Jan','Feb','Mär','Apr','Mai','Jun','Jul','Aug','Sep','Okt','Nov','Dez'];
 
+// Zeitfenster für die Personalbedarfs-Warnung — deckt übliche Restaurant-Öffnungszeiten ab.
+const DEMAND_HOURS_START = 11;
+const DEMAND_HOURS_END   = 23; // inklusive
+
 const DEFAULT_SHIFT_TIMES: ShiftTimes = {
   early: { start: '07:00', end: '15:00' },
   late:  { start: '15:00', end: '23:00' },
@@ -110,6 +118,7 @@ const DEFAULT_SETTINGS: SpSettings = {
   overtimeLimit: 40,
   minStaff: [2,2,2,2,2,1,1],
   shiftTimes: DEFAULT_SHIFT_TIMES,
+  guestsPerStaffPerHour: 8,
 };
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -162,14 +171,27 @@ function weekNumber(d: Date): number {
 })
 export class SchichtplanungComponent implements OnInit {
   private readonly staffService        = inject(StaffService);
-  private readonly reservationsService = inject(FloorReservationsService);
+  private readonly reservationsApi     = inject(ReservationsService);
   private readonly spService           = inject(SchichtplanungService);
+  private readonly tenantSettings      = inject(TenantSettingsService);
 
   // ── Basis-State ──────────────────────────────────────────────────────────
   readonly employees  = signal<StaffMember[]>([]);
   readonly loading    = signal(true);
   readonly weekStart  = signal<Date>(getWeekStart(new Date()));
   readonly shifts     = signal<Shift[]>([]);
+
+  /**
+   * Reservierungen der sichtbaren Woche, tenant-/venue-übergreifend — Basis für
+   * die stundengenaue Personalbedarfs-Warnung (s. hourlyStaffingForDay()).
+   * Bewusst ein eigener, lokaler Ladevorgang statt Wiederverwendung eines
+   * globalen Reservierungs-Signals: dieses hier deckt IMMER die aktuell
+   * angezeigte Woche über alle Räume ab, unabhängig davon, was zuletzt auf
+   * einer anderen Seite (z.B. Raum-Detail) geladen wurde.
+   */
+  readonly weekReservations = signal<Reservation[]>([]);
+  private weekReservationsSeq = 0;
+
   readonly todayIso          = isoDate(new Date());
   readonly todayWeekStartIso = isoDate(getWeekStart(new Date()));
 
@@ -207,6 +229,18 @@ export class SchichtplanungComponent implements OnInit {
   // ── Computed ──────────────────────────────────────────────────────────────
   readonly weekDays = computed(() => getWeekDays(this.weekStart()));
 
+  private readonly loadWeekReservationsEffect = effect(() => {
+    const days = this.weekDays();
+    if (days.length === 0) return;
+    const dateFrom = isoDate(days[0]);
+    const dateTo   = isoDate(days[days.length - 1]);
+    const seq = ++this.weekReservationsSeq;
+    this.reservationsApi.loadForExport({ dateFrom, dateTo }).subscribe(list => {
+      if (seq !== this.weekReservationsSeq) return; // veraltete Antwort (Wochenwechsel dazwischen) verwerfen
+      this.weekReservations.set(list);
+    });
+  });
+
   readonly kwLabel   = computed(() => `KW ${weekNumber(this.weekStart())}`);
 
   readonly weekLabel = computed(() => {
@@ -219,6 +253,115 @@ export class SchichtplanungComponent implements OnInit {
   });
 
   readonly activeEmployees = computed(() => this.employees().filter(e => e.active));
+
+  // ── Mitarbeiter-Tag-Filter (z.B. nach Abteilung) ─────────────────────────
+  /** Definitionen (Label/Farbe) — gepflegt auf der Mitarbeiter-Seite, hier nur gelesen. */
+  readonly mitarbeiterTags = signal<ConfigItem[]>([]);
+  /** Ausgewählte Tag-Keys; leer = kein Filter (alle Mitarbeiter). */
+  readonly tagFilter = signal<string[]>([]);
+
+  toggleTagFilter(key: string): void {
+    this.tagFilter.update(sel => sel.includes(key) ? sel.filter(k => k !== key) : [...sel, key]);
+  }
+
+  clearTagFilter(): void { this.tagFilter.set([]); }
+
+  /**
+   * Nur für die Wochenraster-Anzeige — bewusst getrennt von activeEmployees(),
+   * damit der View-Filter nicht versehentlich Funktionen wie den
+   * Tausch-Partner-Picker oder den PDF-Mail-Versand beeinflusst, die weiterhin
+   * alle aktiven Mitarbeiter zeigen müssen.
+   */
+  readonly visibleEmployees = computed(() => {
+    const filter = this.tagFilter();
+    if (filter.length === 0) return this.activeEmployees();
+    return this.activeEmployees().filter(e => (e.tags ?? []).some(t => filter.includes(t)));
+  });
+
+  tagLabel(key: string): string {
+    return this.mitarbeiterTags().find(t => t.key === key)?.label ?? key;
+  }
+
+  tagColor(key: string): string {
+    return this.mitarbeiterTags().find(t => t.key === key)?.color ?? '#64748b';
+  }
+
+  // ── Ansicht: Woche (Standard, unverändert) / Tag (Kalender-Zeitachse) ───────
+  readonly viewMode = signal<'week' | 'day'>('week');
+
+  /**
+   * Wechselt in die Tagesansicht: 'heute' hat oft schlicht keine eingetragene
+   * Schicht (z.B. Sonntag), während ein anderer Tag derselben, gerade in der
+   * Wochenansicht sichtbaren Woche welche hat — ohne diesen Sprung würde man
+   * scheinbar grundlos auf einem leeren Tag landen. Greift nur, solange der
+   * Nutzer den Tages-Cursor noch nicht selbst bewegt hat (Navigation ODER eine
+   * Schicht bearbeitet/gelöscht, s. selectedDayTouched) — sonst würde diese
+   * "smarte" Auswahl eine frische, bewusste Bearbeitung wieder überschreiben.
+   */
+  private selectedDayTouched = false;
+  setViewMode(mode: 'week' | 'day'): void {
+    if (mode === 'day' && !this.selectedDayTouched) {
+      this.selectedDayTouched = true;
+      this.selectedDay.set(this.pickInitialDayViewDate());
+    }
+    this.viewMode.set(mode);
+  }
+
+  private pickInitialDayViewDate(): Date {
+    const today = new Date();
+    const days  = this.weekDays();
+    const hasShift = (d: Date) => this.activeEmployees().some(e => this.getShift(e.id, isoDate(d)) !== null);
+
+    if (days.some(d => isoDate(d) === isoDate(today)) && hasShift(today)) return today;
+    return days.find(hasShift) ?? today;
+  }
+
+  /** Eigener Tages-Cursor für die Tagesansicht — unabhängig von weekStart(), damit die Wochenansicht unangetastet bleibt. */
+  readonly selectedDay = signal<Date>(new Date());
+  readonly selectedDayIso = computed(() => isoDate(this.selectedDay()));
+  readonly selectedDayLabel = computed(() => {
+    const d = this.selectedDay();
+    return `${WEEKDAY_FULL[(d.getDay() + 6) % 7]}, ${d.getDate()}. ${MONTH_NAMES[d.getMonth()]} ${d.getFullYear()}`;
+  });
+
+  /** Hat irgendein (sichtbarer) Mitarbeiter am gewählten Tag eine Schicht? Steuert den Leer-Hinweis in der Tagesansicht. */
+  readonly hasAnyShiftOnSelectedDay = computed(() => {
+    const iso = this.selectedDayIso();
+    return this.visibleEmployees().some(e => this.getShift(e.id, iso) !== null);
+  });
+
+  prevSelectedDay(): void { this.selectedDayTouched = true; const d = new Date(this.selectedDay()); d.setDate(d.getDate() - 1); this.selectedDay.set(d); }
+  nextSelectedDay(): void { this.selectedDayTouched = true; const d = new Date(this.selectedDay()); d.setDate(d.getDate() + 1); this.selectedDay.set(d); }
+  goTodaySelectedDay(): void { this.selectedDayTouched = true; this.selectedDay.set(new Date()); }
+
+  /** Zeitachse oben: volle 24h, eine Spalte pro Stunde (waagerecht, eine Zeile pro Mitarbeiter darunter). */
+  readonly dayHours = Array.from({ length: 24 }, (_, i) => i);
+  readonly DAY_HOUR_WIDTH = 60; // px pro Stunde
+
+  isAbsence(type: ShiftType): boolean {
+    return type === 'off' || type === 'vacation' || type === 'sick';
+  }
+
+  /**
+   * Position/Breite eines Schicht-Balkens in der waagerechten Tagesachse (px),
+   * berechnet aus Start-/Endzeit. Über Mitternacht laufende Schichten (z.B.
+   * Nacht 23–07 Uhr) werden am Tagesende (24:00) abgeschnitten — die
+   * Fortsetzung am Folgetag wird bewusst nicht separat dargestellt, um die
+   * erste Version einfach zu halten. Abwesenheiten ohne Zeiten (off/vacation/
+   * sick, startTime='') fallen dadurch automatisch auf einen Balken über den
+   * gesamten Tag (0–24 Uhr).
+   */
+  dayShiftLayout(shift: Shift): { left: number; width: number } {
+    const start = parseMinutes(shift.startTime);
+    let end = parseMinutes(shift.endTime);
+    if (end <= start) end += 1440;
+    end = Math.min(end, 1440);
+    const durationMin = Math.max(end - start, 20);
+    return {
+      left:  (start / 60) * this.DAY_HOUR_WIDTH,
+      width: (durationMin / 60) * this.DAY_HOUR_WIDTH,
+    };
+  }
 
   readonly pendingSwaps = computed(() => this.swapRequests().filter(s => s.status === 'pending'));
 
@@ -304,13 +447,17 @@ export class SchichtplanungComponent implements OnInit {
       this.swapRequests.set(swaps);
       this.loading.set(false);
     });
+
+    this.tenantSettings.load().subscribe(s => {
+      this.mitarbeiterTags.set(s.mitarbeiterTags ?? []);
+    });
   }
 
   private demoStaff(): StaffMember[] {
     return [
-      { id: 'demo-1', employee_number: 1, name: 'Max Mustermann', email: null, role: 'admin',   active: true, created_at: '' },
-      { id: 'demo-2', employee_number: 2, name: 'Lena Vogel',     email: null, role: 'manager', active: true, created_at: '' },
-      { id: 'demo-3', employee_number: 3, name: 'Anna Schmidt',   email: null, role: 'staff',   active: true, created_at: '' },
+      { id: 'demo-1', employee_number: 1, name: 'Max Mustermann', email: null, role: 'admin',   active: true, tags: [], created_at: '' },
+      { id: 'demo-2', employee_number: 2, name: 'Lena Vogel',     email: null, role: 'manager', active: true, tags: [], created_at: '' },
+      { id: 'demo-3', employee_number: 3, name: 'Anna Schmidt',   email: null, role: 'staff',   active: true, tags: [], created_at: '' },
     ];
   }
 
@@ -344,6 +491,12 @@ export class SchichtplanungComponent implements OnInit {
     return min > 0 && this.staffCountForDay(isoDate(date)) < min;
   }
 
+  /** Wie viele Mitarbeiter fehlen zur manuell festgelegten Mindestbesetzung (0 = ausreichend besetzt). */
+  minStaffDeficit(date: Date, index: number): number {
+    const min = this.settings().minStaff[index] ?? 0;
+    return Math.max(0, min - this.staffCountForDay(isoDate(date)));
+  }
+
   isOvertime(employeeId: string): boolean {
     return this.hoursForEmployee(employeeId) > this.settings().overtimeLimit;
   }
@@ -374,9 +527,94 @@ export class SchichtplanungComponent implements OnInit {
     return n.toLocaleString('de-DE', { style:'currency', currency:'EUR', maximumFractionDigits: 0 });
   }
 
-  // ── Reservierungen ────────────────────────────────────────────────────────
+  // ── Reservierungen & stundengenaue Personalbedarfs-Warnung ──────────────────
+  private isActiveReservation(r: Reservation): boolean {
+    return r.status !== 'cancelled' && r.status !== 'no_show';
+  }
+
   reservationsForDay(date: string): number {
-    return this.reservationsService.reservations().filter(r => r.date === date).length;
+    return this.weekReservations().filter(r => this.isActiveReservation(r) && r.starts_at.slice(0, 10) === date).length;
+  }
+
+  /** Erwartete Gästezahl pro Stunde für einen Tag, über alle Räume/Venues hinweg summiert. */
+  private hourlyGuestsForDay(date: string): Map<number, number> {
+    const buckets = new Map<number, number>();
+    for (const r of this.weekReservations()) {
+      if (!this.isActiveReservation(r) || r.starts_at.slice(0, 10) !== date) continue;
+      const start = new Date(r.starts_at);
+      const end   = new Date(r.ends_at);
+      const startMinutes = start.getHours() * 60 + start.getMinutes();
+      const durationMin  = Math.max(0, Math.round((end.getTime() - start.getTime()) / 60000));
+      const startHour = Math.floor(startMinutes / 60);
+      const endHour   = Math.max(startHour + 1, Math.ceil((startMinutes + durationMin) / 60));
+      for (let h = startHour; h < endHour; h++) {
+        buckets.set(h, (buckets.get(h) ?? 0) + r.party_size);
+      }
+    }
+    return buckets;
+  }
+
+  /** Wie viele Mitarbeiter laut Schichtplan in dieser Stunde im Dienst sind (Abwesenheiten zählen nicht mit). */
+  private staffWorkingAtHour(date: string, hour: number): number {
+    const hourStart = hour * 60;
+    const hourEnd   = hourStart + 60;
+    return this.shifts().filter(s => {
+      if (s.date !== date || this.isAbsence(s.type) || !s.startTime || !s.endTime) return false;
+      const start = parseMinutes(s.startTime);
+      let end = parseMinutes(s.endTime);
+      if (end <= start) end += 1440; // über Mitternacht laufende Schicht
+      return start < hourEnd && end > hourStart;
+    }).length;
+  }
+
+  /**
+   * Stundengenauer Soll/Ist-Vergleich: erwartete Gäste laut Reservierungen vs.
+   * tatsächlich eingeplante Mitarbeiter, verglichen über den vom Tenant selbst
+   * gepflegten Richtwert "Gäste pro Mitarbeiter/Stunde" (settings().guestsPerStaffPerHour).
+   * Bewusst KEINE aus historischen Daten "gelernte" Quote — Fine-Dining und
+   * Schnellrestaurant brauchen hier zu unterschiedliche Werte für einen
+   * automatisch sinnvollen Default.
+   */
+  hourlyStaffingForDay(date: string): Array<{ hour: number; guests: number; recommended: number; actual: number; deficit: number }> {
+    const guestBuckets = this.hourlyGuestsForDay(date);
+    const ratio = Math.max(1, this.settings().guestsPerStaffPerHour);
+    const result: Array<{ hour: number; guests: number; recommended: number; actual: number; deficit: number }> = [];
+    for (let h = DEMAND_HOURS_START; h <= DEMAND_HOURS_END; h++) {
+      const guests      = guestBuckets.get(h) ?? 0;
+      const recommended = guests > 0 ? Math.ceil(guests / ratio) : 0;
+      const actual      = this.staffWorkingAtHour(date, h);
+      result.push({ hour: h, guests, recommended, actual, deficit: Math.max(0, recommended - actual) });
+    }
+    return result;
+  }
+
+  /** Größte Unterdeckung des Tages über alle Stunden hinweg (0 = keine Stoßzeiten-Lücke). */
+  peakDeficitForDay(date: string): number {
+    return Math.max(0, ...this.hourlyStaffingForDay(date).map(h => h.deficit));
+  }
+
+  isDemandUnderstaffed(date: string): boolean {
+    return this.peakDeficitForDay(date) > 0;
+  }
+
+  // ── Personalbedarfs-Detail-Popup ─────────────────────────────────────────
+  readonly demandDetailFor = signal<string | null>(null); // ISO-Datum, null = geschlossen
+
+  openDemandDetail(date: string): void { this.demandDetailFor.set(date); }
+  closeDemandDetail(): void { this.demandDetailFor.set(null); }
+
+  readonly demandDetailRows = computed(() => {
+    const date = this.demandDetailFor();
+    if (!date) return [];
+    return this.hourlyStaffingForDay(date).filter(h => h.guests > 0 || h.actual > 0);
+  });
+
+  demandDetailDateLabel(): string {
+    const iso = this.demandDetailFor();
+    if (!iso) return '';
+    const [y, m, d] = iso.split('-').map(Number);
+    const date = new Date(y, m - 1, d);
+    return `${WEEKDAY_FULL[(date.getDay() + 6) % 7]}, ${date.getDate()}. ${MONTH_NAMES[date.getMonth()]}`;
   }
 
   // ── Verfügbarkeit ─────────────────────────────────────────────────────────
@@ -420,6 +658,11 @@ export class SchichtplanungComponent implements OnInit {
       ms[weekday] = Math.max(0, val);
       return { ...s, minStaff: ms };
     });
+    this.spService.saveSettings(this.settings()).subscribe();
+  }
+
+  setGuestsPerStaffPerHour(val: number): void {
+    this.settings.update(s => ({ ...s, guestsPerStaffPerHour: Math.max(1, val) }));
     this.spService.saveSettings(this.settings()).subscribe();
   }
 
@@ -625,6 +868,10 @@ export class SchichtplanungComponent implements OnInit {
       ),
     });
     this.popup.set(null);
+    // Tagesansicht zeigt immer nur einen Tag — nach dem Speichern direkt dorthin
+    // springen, sonst wirkt es so, als wäre die Änderung nicht angekommen, weil
+    // weiterhin der zuvor angezeigte (andere) Tag zu sehen ist.
+    this.syncSelectedDayTo(shift.date);
   }
 
   deleteShift(): void {
@@ -634,6 +881,14 @@ export class SchichtplanungComponent implements OnInit {
     this.shifts.update(list => list.filter(s => s.id !== shiftId));
     this.spService.deleteShift(shiftId).subscribe();
     this.popup.set(null);
+    this.syncSelectedDayTo(p.date);
+  }
+
+  /** Setzt den Tagesansicht-Cursor auf ein bestimmtes Datum (YYYY-MM-DD), z.B. nach dem Speichern/Löschen einer Schicht. */
+  private syncSelectedDayTo(dateIso: string): void {
+    this.selectedDayTouched = true;
+    if (this.selectedDayIso() === dateIso) return;
+    this.selectedDay.set(new Date(dateIso + 'T00:00:00'));
   }
 
   closePopup(): void { this.popup.set(null); }

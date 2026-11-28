@@ -1,0 +1,106 @@
+.st {
+  min-height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 16px;
+  background: var(--w-color-bg);
+  font-family: var(--w-font);
+}
+
+.st-card {
+  width: 100%;
+  max-width: 480px;
+  background: var(--w-color-surface);
+  border: 1px solid var(--preview-border, var(--w-color-border));
+  border-radius: var(--w-radius);
+  box-shadow: var(--w-shadow);
+  padding: 28px 24px;
+  color: var(--w-color-text);
+
+  h1 {
+    font-size: 19px;
+    font-weight: 700;
+    margin: 0 0 6px;
+  }
+
+  &--center {
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    padding: 48px 24px;
+  }
+}
+
+.st-icon {
+  font-size: 40px;
+  line-height: 1;
+}
+
+.st-sub {
+  color: var(--preview-muted, var(--w-color-text-muted));
+  font-size: 13.5px;
+  margin: 0 0 20px;
+}
+
+.st-details {
+  border: 1px solid var(--preview-border, var(--w-color-border));
+  border-radius: var(--w-radius-sm);
+  overflow: hidden;
+  margin-bottom: 20px;
+
+  &__row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--preview-border, var(--w-color-border));
+
+    &:last-child { border-bottom: none; }
+  }
+
+  &__label {
+    color: var(--preview-muted, var(--w-color-text-muted));
+    font-size: 13px;
+  }
+
+  &__value {
+    font-size: 14px;
+    font-weight: 600;
+  }
+}
+
+.st-error {
+  color: #dc2626;
+  font-size: 13px;
+  margin: 0 0 12px;
+}
+
+.st-cancel-btn {
+  width: 100%;
+  padding: 13px;
+  border: 1px solid #dc2626;
+  border-radius: var(--w-radius-sm);
+  background: transparent;
+  color: #dc2626;
+  font-size: 14.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background .15s, opacity .15s;
+
+  &:hover:not(:disabled) { background: rgba(220, 38, 38, 0.08); }
+  &:disabled { opacity: .5; cursor: default; }
+}
+
+.st-spinner {
+  width: 26px;
+  height: 26px;
+  border: 3px solid var(--preview-border, var(--w-color-border));
+  border-top-color: var(--w-color-primary);
+  border-radius: 50%;
+  animation: st-spin .8s linear infinite;
+}
+
+@keyframes st-spin { to { transform: rotate(360deg); } }

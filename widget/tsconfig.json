@@ -4,7 +4,10 @@
   "compileOnSave": false,
   "compilerOptions": {
     "outDir": "./dist/out-tsc",
-    "rootDir": "./src",
+    "rootDir": "..",
+    "paths": {
+      "@shared/*": ["../shared/*"]
+    },
     "types": ["jasmine"],
     "strict": true,
     "noImplicitOverride": true,

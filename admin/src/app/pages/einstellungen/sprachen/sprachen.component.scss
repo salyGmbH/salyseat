@@ -1,12 +1,92 @@
 @use '../../../../styles/variables' as *;
 
+// ── Info-Button & Info-Box ────────────────────────────────────────────────────
+.sprachen__top-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+
+.sprachen__page-title {
+  font-size: 20px;
+  font-weight: 700;
+  margin: 0;
+  color: $color-text;
+}
+
+.info-button {
+  background: none;
+  border: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: $color-accent-text;
+  padding: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  transition: background .2s, transform .2s;
+
+  mat-icon { font-size: 20px; }
+
+  &:hover { background: var(--accent-soft-bg-hover); transform: scale(1.05); }
+  &.active { background: var(--accent-soft-bg); }
+}
+
+.info-box {
+  background: rgba(var(--color-primary-rgb), 0.08);
+  border: 1px solid rgba(var(--color-primary-rgb), 0.2);
+  color: $color-text-muted;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 12px;
+  line-height: 1.4;
+  overflow: hidden;
+  max-height: 0;
+  opacity: 0;
+  transform: translateY(-6px);
+  transition: all 0.25s ease;
+  margin-bottom: 16px;
+
+  &.open {
+    max-height: 200px;
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 .sprachen {
-  max-width: 480px;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+// ── Two-column layout ─────────────────────────────────────────────────────────
+.sprachen-columns {
+  display: flex;
+  align-items: flex-start;
+  gap: 0;
+}
+
+.sprachen-col {
+  flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 24px;
+  max-width: 420px;
 }
 
+.sprachen-divider {
+  width: 1px;
+  background: $color-border;
+  align-self: stretch;
+  margin: 0 40px;
+  flex-shrink: 0;
+}
+
+// ── Header ────────────────────────────────────────────────────────────────────
 .sprachen__header {
   display: flex;
   flex-direction: column;
@@ -26,6 +106,7 @@
   margin: 0;
 }
 
+// ── Cards ─────────────────────────────────────────────────────────────────────
 .sprachen__cards {
   display: flex;
   flex-direction: column;
@@ -99,6 +180,7 @@
   }
 }
 
+// ── Saved notice ──────────────────────────────────────────────────────────────
 .sprachen__saved {
   display: inline-flex;
   align-items: center;
@@ -114,7 +196,31 @@
   width: fit-content;
 }
 
+// ── Loading dots ──────────────────────────────────────────────────────────────
+.sprachen__loading {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding: 16px 0;
+}
+
+.sprachen__loading-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: $color-text-muted;
+  animation: dot-pulse 1.2s ease-in-out infinite;
+
+  &:nth-child(2) { animation-delay: 0.2s; }
+  &:nth-child(3) { animation-delay: 0.4s; }
+}
+
 @keyframes fade-in {
   from { opacity: 0; transform: translateY(4px); }
   to   { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes dot-pulse {
+  0%, 80%, 100% { opacity: 0.3; transform: scale(0.8); }
+  40%           { opacity: 1;   transform: scale(1); }
 }

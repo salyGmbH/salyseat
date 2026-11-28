@@ -381,6 +381,7 @@ final class StatisticsHandler
             ->getResult();
 
         return array_map(fn(Guest $g) => [
+            'id'               => $g->getId()->toRfc4122(),
             'name'             => $g->getName(),
             'visits'           => $g->getTotalReservations(),
             'noShows'          => $g->getNoShowCount(),

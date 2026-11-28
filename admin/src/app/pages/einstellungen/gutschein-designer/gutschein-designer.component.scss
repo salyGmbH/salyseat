@@ -1,9 +1,7 @@
 @use '../../../../styles/variables' as *;
 
 .gd {
-  padding: 32px;
-  max-width: 1200px;
-  margin: 0 auto;
+  max-width: 1400px;
 }
 
 // ── Kopfzeile ────────────────────────────────────────────────────────────────
@@ -16,14 +14,12 @@
 }
 .gd__head-icon {
   width: 42px; height: 42px; border-radius: 10px; flex-shrink: 0;
-  background: rgba(var(--color-accent-rgb), 0.12);
+  background: var(--accent-soft-bg);
   display: flex; align-items: center; justify-content: center;
-  mat-icon { font-size: 22px; width: 22px; height: 22px; color: $color-accent; }
+  mat-icon { font-size: 22px; width: 22px; height: 22px; color: $color-accent-text; }
 }
 .gd__title { margin: 0 0 3px; font-size: 20px; font-weight: 700; color: $color-text-on-dark; }
 .gd__sub   { margin: 0; font-size: 13px; color: $color-text-muted; }
-.gd__head-actions { display: flex; gap: 8px; flex-shrink: 0; }
-
 .gd__btn {
   display: inline-flex; align-items: center; gap: 6px;
   padding: 9px 18px; border-radius: 8px; border: none;
@@ -39,6 +35,55 @@
     border: 1px solid $color-border;
     &:hover { background: rgba(var(--color-text-rgb), 0.1); }
   }
+
+  &:disabled { opacity: 0.6; cursor: default; }
+}
+
+// ── Aktionsleiste ─────────────────────────────────────────────────────────────
+// Bewusst identisch zu .settings-actions im Widget-Designer aufgebaut: der
+// negative Rand hebt die 32px Innenabstand des Seiten-Shells auf, damit die
+// Leiste über die volle Breite geht und bündig am unteren Rand sitzt.
+.gd__actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 10;
+
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+
+  margin: 24px -32px -32px;
+  padding: 14px 32px;
+
+  background: $color-bg;
+  border-top: 1px solid $color-border;
+  box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.06);
+}
+
+.gd__actions-hint {
+  flex: 1; min-width: 200px;
+  color: $color-text-muted; font-size: 12px;
+}
+
+.gd__actions-error {
+  display: flex; align-items: center; gap: 6px;
+  flex: 1; min-width: 200px;
+  color: $color-danger; font-size: 12px;
+
+  mat-icon { font-size: 16px; width: 16px; height: 16px; }
+}
+
+.gd__actions-buttons {
+  display: inline-flex; align-items: center; gap: 10px; flex-wrap: wrap;
+}
+
+.gd__spin { animation: gd-spin 1s linear infinite; }
+
+@keyframes gd-spin {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
 }
 
 // ── Layout: Editor | Vorschau ─────────────────────────────────────────────────
@@ -112,6 +157,24 @@
   cursor: pointer; transition: transform .1s, border-color .1s; padding: 0;
   &:hover { transform: scale(1.15); }
   &--active { border-color: $color-text-on-dark; }
+
+  // "Automatik" — kein Farbwert, sondern ein Icon-Knopf: die Kachel folgt
+  // dann wieder dem Hintergrund.
+  &--auto {
+    display: flex; align-items: center; justify-content: center;
+    background: rgba(var(--color-text-rgb), 0.08);
+    color: $color-text-muted;
+
+    mat-icon { font-size: 14px; width: 14px; height: 14px; }
+  }
+}
+
+// Erklärtext unter einem Feld.
+.gd__hint {
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: $color-text-muted;
 }
 
 // ── Upload-Zone ───────────────────────────────────────────────────────────────
@@ -120,6 +183,9 @@
   gap: 8px; padding: 28px; border-radius: 10px;
   border: 2px dashed $color-border; cursor: pointer; transition: border-color .15s;
   color: $color-text-muted; font-size: 13px;
+
+  // Während des Uploads: kein Klickziel, nur Statusanzeige.
+  &--busy { cursor: default; }
   mat-icon { font-size: 32px; width: 32px; height: 32px; opacity: 0.4; }
   &:hover { border-color: rgba(var(--color-primary-rgb), 0.4); }
 }
@@ -129,7 +195,7 @@
 }
 .gd__bg-clear {
   position: absolute; top: 6px; right: 6px; width: 26px; height: 26px;
-  border-radius: 50%; border: none; background: rgba(0,0,0,0.5); color: #fff;
+  border-radius: 50%; border: none; background: rgba(0,0,0,0.5); color: #f0f0f0;
   cursor: pointer; display: flex; align-items: center; justify-content: center;
   mat-icon { font-size: 14px; width: 14px; height: 14px; }
 }
@@ -199,15 +265,19 @@
 // ── Vorschau-Karte ────────────────────────────────────────────────────────────
 .gd__pv-card {
   width: 100%; max-width: 320px;
-  background: #fff;
+  // Kachelfarbe kommt per [style.background] aus previewSurface(); der Wert
+  // hier ist nur der Fallback, falls das Binding einmal leer ist.
+  background: var(--gc-surface, #ffffff);
   box-shadow: 0 8px 32px rgba(0,0,0,0.14);
   overflow: hidden;
-  transition: border-radius .2s;
+  transition: border-radius .2s, background .25s;
 }
 
 .gd__pv-head {
   padding: 22px 20px 16px; text-align: center;
-  border-bottom: 1px solid rgba(0,0,0,0.06);
+  // Trennlinien/Rahmen innerhalb der Karte kommen aus --gc-border: auf einer
+  // dunklen Kachel wäre ein schwarzer Hairline-Strich schlicht unsichtbar.
+  border-bottom: 1px solid var(--gc-border, rgba(17,17,17,0.10));
 }
 .gd__pv-tagline {
   display: flex; align-items: center; justify-content: center; gap: 4px;
@@ -225,18 +295,18 @@
 // ── Fortschritt ───────────────────────────────────────────────────────────────
 .gd__pv-steps {
   display: flex; align-items: center; justify-content: center;
-  gap: 0; padding: 14px 20px; border-bottom: 1px solid rgba(0,0,0,0.06);
+  gap: 0; padding: 14px 20px; border-bottom: 1px solid var(--gc-border, rgba(17,17,17,0.10));
 }
 .gd__pv-step {
   width: 20px; height: 20px; border-radius: 50%; flex-shrink: 0;
-  background: rgba(0,0,0,0.08); border: 2px solid transparent;
+  background: var(--gc-border, rgba(17,17,17,0.10)); border: 2px solid transparent;
   display: flex; align-items: center; justify-content: center;
   font-size: 10px; font-weight: 700;
   &--done  { }
   &--active { background: transparent; }
 }
 .gd__pv-step-line {
-  flex: 1; height: 2px; background: rgba(0,0,0,0.08); max-width: 40px;
+  flex: 1; height: 2px; background: var(--gc-border, rgba(17,17,17,0.10)); max-width: 40px;
 }
 
 // ── Betrags-Auswahl ───────────────────────────────────────────────────────────
@@ -247,13 +317,13 @@
 }
 .gd__pv-amounts { display: flex; gap: 6px; margin-bottom: 8px; }
 .gd__pv-amount {
-  flex: 1; padding: 8px 4px; border: 2px solid rgba(0,0,0,0.1);
+  flex: 1; padding: 8px 4px; border: 2px solid var(--gc-border, rgba(17,17,17,0.10));
   background: transparent; cursor: pointer; transition: all .12s;
   font-size: calc(var(--gc-base, 14px) * 0.9); font-weight: 700;
   color: var(--gc-text, #1f2937); font-family: var(--gc-font);
 }
 .gd__pv-custom {
-  padding: 9px 12px; border: 1px dashed rgba(0,0,0,0.15);
+  padding: 9px 12px; border: 1px dashed var(--gc-border, rgba(17,17,17,0.10));
   font-size: 12px;
   width: 100%; box-sizing: border-box;
 }
@@ -263,14 +333,13 @@
 .gd__pv-cta {
   width: 100%; padding: 12px; border: none; cursor: pointer;
   font-size: calc(var(--gc-base, 14px) * 0.95); font-weight: 700;
-  color: #fff; font-family: var(--gc-font);
+  color: #f0f0f0; font-family: var(--gc-font);
   transition: opacity .15s, border-radius .2s;
   &:hover { opacity: 0.88; }
 }
 
 // ── Responsive ───────────────────────────────────────────────────────────────
 @media (max-width: 900px) {
-  .gd { padding: 16px; }
   .gd__layout { grid-template-columns: 1fr; }
   .gd__preview-col { position: static; }
   .gd__font-grid { grid-template-columns: repeat(2, 1fr); }

@@ -230,6 +230,7 @@ export class FloorReservationsService {
         pricePerPerson: p.price_per_person,
         quantity:       p.quantity,
       })),
+      kinderStuehle:       br.kinder_stuehle ?? 0,
       createdAt:           new Date(br.created_at).getTime(),
       updatedAt:          Date.now(),
     };

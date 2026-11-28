@@ -11,7 +11,7 @@
         <p>{{ 'widget.subtitle' | translate }}</p>
       </div>
       <button class="info-button" [class.active]="infoOpen()" (click)="infoOpen.set(!infoOpen())">
-        <mat-icon>info</mat-icon>
+        <mat-icon class="icon-info">info</mat-icon>
       </button>
     </div>
     <div class="info-box" [class.open]="infoOpen()">
@@ -147,8 +147,12 @@
 
       <div class="image-upload-row">
 
-        <!-- Hauptbild (Hero / Sidebar-Hintergrund) — nur für Design 1 & 2 -->
-        @if (selectedLayout() === 'card' || selectedLayout() === 'sidebar') {
+        <!--
+          Hero-Foto — NUR Karten-Stil. Karten- und Hotel-Stil teilten sich früher
+          dieses eine Feld, ein Upload bzw. Entfernen schlug deshalb immer auf
+          beide Layouts durch. Der Hotel-Stil hat jetzt den eigenen Block darunter.
+        -->
+        @if (selectedLayout() === 'card') {
         <div class="image-upload-row__item">
           <span class="image-upload-row__label">{{ 'widget.main_image_label' | translate }}</span>
           <div class="image-upload">
@@ -159,7 +163,7 @@
               </div>
             } @else if (imageUrl()) {
               <div class="image-upload__preview">
-                <img [src]="imageUrl()!" alt="Vorschau">
+                <img [src]="imageUrl()!" alt="Hero-Foto der Buchungskarte im Karten-Stil">
                 <button type="button" class="image-upload__remove" (click)="clearImage()">
                   <mat-icon>close</mat-icon>
                   {{ 'widget.remove' | translate }}
@@ -177,6 +181,42 @@
               <p class="image-upload__error">
                 <mat-icon>error_outline</mat-icon>
                 {{ imageUploadError() }}
+              </p>
+            }
+          </div>
+        </div>
+        }
+
+        <!-- Hintergrundbild — nur Hotel-Stil, eigenes Feld (sidebarImage) -->
+        @if (selectedLayout() === 'sidebar') {
+        <div class="image-upload-row__item">
+          <span class="image-upload-row__label">{{ 'widget.sidebar_image_label' | translate }}</span>
+          <div class="image-upload">
+            @if (sidebarImageUploading()) {
+              <div class="image-upload__uploading">
+                <mat-icon class="image-upload__spin">autorenew</mat-icon>
+                <span>{{ 'widget.uploading' | translate }}</span>
+              </div>
+            } @else if (sidebarImageUrl()) {
+              <div class="image-upload__preview">
+                <img [src]="sidebarImageUrl()!" alt="Hintergrundbild hinter der Buchungskarte im Hotel-Stil">
+                <button type="button" class="image-upload__remove" (click)="clearSidebarImage()">
+                  <mat-icon>close</mat-icon>
+                  {{ 'widget.remove' | translate }}
+                </button>
+              </div>
+            } @else {
+              <label class="image-upload__dropzone">
+                <input type="file" accept="image/*" (change)="onSidebarImageSelected($event)">
+                <mat-icon class="image-upload__dropzone-icon">wallpaper</mat-icon>
+                <span class="image-upload__dropzone-title">{{ 'widget.bg_image_dropzone_title' | translate }}</span>
+                <span class="image-upload__dropzone-hint">{{ 'widget.image_formats' | translate }}</span>
+              </label>
+            }
+            @if (sidebarImageUploadError()) {
+              <p class="image-upload__error">
+                <mat-icon>error_outline</mat-icon>
+                {{ sidebarImageUploadError() }}
               </p>
             }
           </div>
@@ -213,6 +253,47 @@
                 <p class="image-upload__error">
                   <mat-icon>error_outline</mat-icon>
                   {{ cardBgImageUploadError() }}
+                </p>
+              }
+            </div>
+          </div>
+        }
+
+        <!--
+          Seiten-Hintergrundbild des Hotel-Stils. Lag früher im Farb-Abschnitt
+          hinter dem Farbe/Bild-Umschalter — dort gehört es nicht hin, und weil
+          pageBackground Farbe und Bild im selben Feld hält, war die Seitenfarbe
+          nach einem Upload weg. Jetzt wie bei Design 3 & 4 ein eigenes Feld.
+        -->
+        @if (selectedLayout() === 'sidebar') {
+          <div class="image-upload-row__item">
+            <span class="image-upload-row__label">{{ 'widget.page_bg_image_label' | translate }}</span>
+            <div class="image-upload">
+              @if (sidebarBgImageUploading()) {
+                <div class="image-upload__uploading">
+                  <mat-icon class="image-upload__spin">autorenew</mat-icon>
+                  <span>{{ 'widget.uploading' | translate }}</span>
+                </div>
+              } @else if (sidebarBgImageUrl()) {
+                <div class="image-upload__preview">
+                  <img [src]="sidebarBgImageUrl()!" alt="Seitenhintergrund hinter dem Widget im Hotel-Stil">
+                  <button type="button" class="image-upload__remove" (click)="clearSidebarBgImage()">
+                    <mat-icon>close</mat-icon>
+                    {{ 'widget.remove' | translate }}
+                  </button>
+                </div>
+              } @else {
+                <label class="image-upload__dropzone">
+                  <input type="file" accept="image/*" (change)="onSidebarBgImageSelected($event)">
+                  <mat-icon class="image-upload__dropzone-icon">wallpaper</mat-icon>
+                  <span class="image-upload__dropzone-title">{{ 'widget.bg_image_dropzone_title' | translate }}</span>
+                  <span class="image-upload__dropzone-hint">{{ 'widget.page_bg_replace_hint' | translate }}</span>
+                </label>
+              }
+              @if (sidebarBgImageUploadError()) {
+                <p class="image-upload__error">
+                  <mat-icon>error_outline</mat-icon>
+                  {{ sidebarBgImageUploadError() }}
                 </p>
               }
             </div>
@@ -474,11 +555,59 @@
                       class="color-presets__swatch"
                       [class.is-active]="colorText().toLowerCase() === c.toLowerCase()"
                       [style.background]="c"
-                      [attr.aria-label]="c"
+                      [class.is-unreadable]="!isTextPresetReadable(c)"
+                      [attr.title]="isTextPresetReadable(c)
+                        ? c
+                        : ('widget.contrast_preset_warning' | translate)"
+                      [attr.aria-label]="isTextPresetReadable(c)
+                        ? c
+                        : c + ' — ' + ('widget.contrast_preset_warning' | translate)"
                       (click)="setColorText(c)"></button>
             }
           </div>
         </div>
+
+        <!--
+          Kontrast-Hinweis: erscheint nur, wenn das Live-Widget die gewählte
+          Farbe tatsächlich überschreibt. Ohne diesen Hinweis wirkte das wie
+          ein Speicher-Fehler ("ich wähle Schwarz, die Schrift bleibt weiß").
+        -->
+        @if (textContrast().overridden) {
+          <div class="contrast-notice" role="status">
+            <mat-icon class="contrast-notice__icon">contrast</mat-icon>
+            <div class="contrast-notice__body">
+              <div>
+                <p class="contrast-notice__title">
+                  {{ 'widget.contrast_warning_title' | translate: {
+                       ratio: textContrast().ratio
+                     } }}
+                </p>
+                <p class="contrast-notice__sub">
+                  {{ 'widget.contrast_warning_sub' | translate: {
+                       applied: textContrast().applied
+                     } }}
+                </p>
+              </div>
+              <div class="contrast-notice__actions">
+                @if (suggestedCardBackground(); as suggestion) {
+                  <button type="button"
+                          class="contrast-notice__btn contrast-notice__btn--primary"
+                          (click)="applySuggestedCardBackground()">
+                    <span class="contrast-notice__dot" [style.background]="suggestion"></span>
+                    {{ 'widget.contrast_lighten_card' | translate }}
+                  </button>
+                }
+                <button type="button"
+                        class="contrast-notice__btn"
+                        (click)="acceptEffectiveTextColor()">
+                  <span class="contrast-notice__dot"
+                        [style.background]="textContrast().applied"></span>
+                  {{ 'widget.contrast_accept' | translate: { applied: textContrast().applied } }}
+                </button>
+              </div>
+            </div>
+          </div>
+        }
       </div>
 
     </div>
@@ -532,36 +661,54 @@
           <span class="color-row__hint">{{ 'widget.page_bg_hint' | translate }}</span>
         </div>
 
-        <!-- Toggle Farbe / Bild -->
-        <div class="bg-type-toggle">
-          <button type="button"
-                  class="bg-type-toggle__btn"
-                  [class.is-active]="pageBackground().type === 'color'"
-                  (click)="setPageBgType('color')">
-            <mat-icon>palette</mat-icon> {{ 'widget.bg_color' | translate }}
-          </button>
-          <button type="button"
-                  class="bg-type-toggle__btn"
-                  [class.is-active]="pageBackground().type === 'image'"
-                  (click)="setPageBgType('image')">
-            <mat-icon>image</mat-icon> {{ 'widget.bg_image' | translate }}
-          </button>
-        </div>
+        <!--
+          Toggle Farbe / Bild — nicht im Hotel-Stil: dort wird das Bild oben in
+          Abschnitt 02 gepflegt, hier bleibt nur die Farbe.
+        -->
+        @if (!pageBgImageMovedToImageSection()) {
+          <div class="bg-type-toggle">
+            <button type="button"
+                    class="bg-type-toggle__btn"
+                    [class.is-active]="pageBackground().type === 'color'"
+                    (click)="setPageBgType('color')">
+              <mat-icon>palette</mat-icon> {{ 'widget.bg_color' | translate }}
+            </button>
+            <button type="button"
+                    class="bg-type-toggle__btn"
+                    [class.is-active]="pageBackground().type === 'image'"
+                    (click)="setPageBgType('image')">
+              <mat-icon>image</mat-icon> {{ 'widget.bg_image' | translate }}
+            </button>
+          </div>
+        }
 
-        @if (pageBackground().type === 'color') {
+        <!--
+          Der Stil legt gerade ein Hintergrundbild über den Seitenhintergrund —
+          die hier eingestellte Farbe ist dann schlicht nicht sichtbar. Ohne
+          diesen Hinweis stellt man eine Farbe ein und wundert sich, dass die
+          Vorschau sich nicht rührt.
+        -->
+        @if (activeLayoutBgImage()) {
+          <p class="page-bg-note">
+            <mat-icon class="page-bg-note__icon icon-info">info</mat-icon>
+            {{ 'widget.page_bg_overridden' | translate }}
+          </p>
+        }
+
+        @if (pageBgImageMovedToImageSection() || pageBackground().type === 'color') {
           <div class="color-row__controls" style="margin-top:10px">
             <label class="color-input">
               <input type="color"
-                     [value]="pageBackground().value"
+                     [value]="pageBgColorValue()"
                      (input)="setPageBgColor($any($event.target).value)">
-              <span class="color-input__swatch" [style.background]="pageBackground().value"></span>
-              <span class="color-input__hex">{{ pageBackground().value }}</span>
+              <span class="color-input__swatch" [style.background]="pageBgColorValue()"></span>
+              <span class="color-input__hex">{{ pageBgColorValue() }}</span>
             </label>
             <div class="color-presets">
               @for (c of pageBgPresets; track c) {
                 <button type="button"
                         class="color-presets__swatch"
-                        [class.is-active]="pageBackground().value.toLowerCase() === c.toLowerCase()"
+                        [class.is-active]="pageBgColorValue().toLowerCase() === c.toLowerCase()"
                         [style.background]="c"
                         [attr.aria-label]="c"
                         (click)="setPageBgColor(c)"></button>
@@ -581,17 +728,17 @@
           @if (pageGradientEnabled()) {
             <div class="gradient-config">
               <div class="gradient-config__preview"
-                   [style.background]="'linear-gradient(135deg,' + pageBackground().value + ',' + pageGradientColor2() + ')'">
+                   [style.background]="'linear-gradient(135deg,' + pageBgColorValue() + ',' + pageGradientColor2() + ')'">
               </div>
               <div class="gradient-config__pickers">
                 <div class="gradient-config__picker-group">
                   <span class="gradient-config__picker-label">{{ 'widget.gradient_color_1' | translate }}</span>
                   <label class="color-input">
                     <input type="color"
-                           [value]="pageBackground().value"
+                           [value]="pageBgColorValue()"
                            (input)="setPageBgColor($any($event.target).value)">
-                    <span class="color-input__swatch" [style.background]="pageBackground().value"></span>
-                    <span class="color-input__hex">{{ pageBackground().value }}</span>
+                    <span class="color-input__swatch" [style.background]="pageBgColorValue()"></span>
+                    <span class="color-input__hex">{{ pageBgColorValue() }}</span>
                   </label>
                 </div>
                 <div class="gradient-config__picker-group">
@@ -1033,9 +1180,9 @@
             <!-- ─────────── HOTEL-STIL (Bild 2) — „Concierge"-Picker ─────────── -->
             @case ('sidebar') {
               <div class="preview-sidebar"
-                   [class.has-image]="!!imageUrl()"
-                   [style.background-image]="imageUrl() ? 'url(' + imageUrl() + ')' : null">
-                @if (!imageUrl()) {
+                   [class.has-image]="!!sidebarImageUrl()"
+                   [style.background-image]="sidebarImageUrl() ? 'url(' + sidebarImageUrl() + ')' : null">
+                @if (!sidebarImageUrl()) {
                   <div class="preview-sidebar__placeholder">
                     <mat-icon>image</mat-icon>
                     <span>Hintergrundbild hochladen</span>
@@ -1294,32 +1441,31 @@
                  mit DSGVO-Checkbox.
             -->
             @case ('stacked') {
+              <!-- ── Fortschritts-Leiste OBERHALB der Kachel ─────────────────
+                   Ersetzt die frühere „Live"-Statusleiste innerhalb der
+                   Karte: sitzt jetzt als eigene Pille über der Vorschau und
+                   zeigt Schritt-Nummer + Kurzlabel für den aktuellen Stand.
+              -->
+              <nav class="preview-stacked__topsteps" aria-label="Buchungsfortschritt">
+                <span class="preview-stacked__step"
+                      [class.is-active]="stackedStep() === 1"
+                      [class.is-done]="stackedStep() > 1">
+                  <span class="preview-stacked__step-num">1</span>
+                  <span class="preview-stacked__step-label">Auswahl</span>
+                </span>
+                <span class="preview-stacked__step-bar"
+                      [class.is-done]="stackedStep() > 1"></span>
+                <span class="preview-stacked__step"
+                      [class.is-active]="stackedStep() === 2">
+                  <span class="preview-stacked__step-num">2</span>
+                  <span class="preview-stacked__step-label">Kontakt</span>
+                </span>
+              </nav>
+
               <div class="preview-stacked"
                    [class.is-step-2]="stackedStep() === 2">
 
-                <!-- ── „Live"-Statusleiste oben ─────────────────────────────
-                     Pulsierender Dot links + Schritt-Indikator rechts. Sehr
-                     cleane „Tech"-Optik, die sich klar von Layout 1, 2 und 4
-                     abhebt.
-                -->
-                <div class="preview-stacked__statusbar">
-                  <div class="preview-stacked__live">
-                    <span class="preview-stacked__live-dot" aria-hidden="true"></span>
-                    <span class="preview-stacked__live-label">Live · Tisch buchen</span>
-                  </div>
-
-                  <div class="preview-stacked__steps">
-                    <span class="preview-stacked__step"
-                          [class.is-active]="stackedStep() === 1"
-                          [class.is-done]="stackedStep() > 1">1</span>
-                    <span class="preview-stacked__step-bar"
-                          [class.is-done]="stackedStep() > 1"></span>
-                    <span class="preview-stacked__step"
-                          [class.is-active]="stackedStep() === 2">2</span>
-                  </div>
-                </div>
-
-                <!-- Markenfarben-Akzentlinie unter der Status-Leiste -->
+                <!-- Markenfarben-Akzentlinie oben in der Kachel -->
                 <div class="preview-stacked__accent" aria-hidden="true">
                   <span class="preview-stacked__accent-fill"
                         [style.width.%]="stackedStep() === 1 ? 50 : 100"></span>

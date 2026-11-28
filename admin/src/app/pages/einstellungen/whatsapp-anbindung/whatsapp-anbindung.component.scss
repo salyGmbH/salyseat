@@ -1,8 +1,7 @@
 @use '../../../../styles/variables' as *;
 
 .wa {
-  max-width: 700px;
-  padding: 32px;
+  max-width: 1400px;
 }
 
 .wa__header {
@@ -10,7 +9,7 @@
 }
 .wa__header-icon {
   width: 48px; height: 48px; border-radius: 12px;
-  background: rgba($color-accent, .12); color: $color-accent;
+  background: rgba(var(--color-accent-rgb), .12); color: $color-accent-text;
   display: flex; align-items: center; justify-content: center; flex-shrink: 0;
   mat-icon { font-size: 26px; width: 26px; height: 26px; }
 }
@@ -45,8 +44,8 @@
   border-radius: 8px; padding: 10px 12px;
   font-size: 13px; color: $color-text-on-dark; font-family: monospace;
   outline: none; width: 100%; box-sizing: border-box;
-  &:focus { border-color: $color-accent; }
-  &::placeholder { color: rgba($color-text-muted, .5); }
+  &:focus { border-color: $color-accent-text; }
+  &::placeholder { color: rgba(var(--color-text-muted-rgb), .5); }
 }
 
 // ── Advanced ──────────────────────────────────────────────────────────────────
@@ -86,7 +85,7 @@
   &:disabled { opacity: .5; cursor: not-allowed; }
 
   &--primary { background: $color-accent; color: #111; &:hover:not(:disabled) { background: $color-accent-dark; } }
-  &--secondary { background: $color-surface; border: 1px solid $color-border; color: $color-text-on-dark; &:hover { border-color: $color-accent; color: $color-accent; } }
+  &--secondary { background: $color-surface; border: 1px solid $color-border; color: $color-text-on-dark; &:hover { border-color: $color-accent-text; color: $color-accent-text; } }
   &--danger { background: rgba(239,83,80,.12); color: #ef5350; border: 1px solid rgba(239,83,80,.25); &:hover { background: rgba(239,83,80,.2); } }
 }
 

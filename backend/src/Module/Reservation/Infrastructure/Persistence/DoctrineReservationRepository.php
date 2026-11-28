@@ -27,6 +27,11 @@ class DoctrineReservationRepository extends ServiceEntityRepository implements R
         return $this->findOneBy(['token' => $token]);
     }
 
+    public function findByPaymentIntentId(string $paymentIntentId): ?Reservation
+    {
+        return $this->findOneBy(['paymentIntentId' => $paymentIntentId]);
+    }
+
     /**
      * @return Reservation[]
      */

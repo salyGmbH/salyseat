@@ -58,6 +58,13 @@ export class RestaurantplanComponent implements OnInit {
     return this.tableBlocks.blocksForTable(roomId, tableId);
   }
 
+  /** Anzeigewert für einen Tisch: eigene, im Tischplan-Editor vergebene
+   *  Nummer, sonst die technische id als Fallback. */
+  getDisplayNumber(table: PlacedTable): string {
+    const custom = table.displayNumber?.trim();
+    return custom ? custom : String(table.id);
+  }
+
   openAddBlock(roomId: string, table: PlacedTable) {
     const today = localDateIso();
     this.formDateFrom = today;

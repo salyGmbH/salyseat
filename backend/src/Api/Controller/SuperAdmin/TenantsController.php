@@ -196,6 +196,24 @@ class TenantsController extends AbstractController
                 $data['contractStart'] ? new \DateTimeImmutable($data['contractStart']) : null
             );
         }
+        if (array_key_exists('bankDetails', $data)) {
+            // Kontoinhaber/IBAN/BIC darf Support hier pflegen (z.B. nach
+            // einem signierten Papier-Mandat). Die eigentliche Mandats-
+            // Erteilung/-Widerruf bleibt aber ausschließlich dem Tenant
+            // selbst vorbehalten (Einstellungen → Allgemein) — ein
+            // rechtsverbindlicher Akt, den Support nicht für ihn auslösen
+            // darf. Bestehender Mandats-Status wird daher unverändert
+            // übernommen, egal was im Request mitgeschickt wird.
+            $incoming = (array) ($data['bankDetails'] ?? []);
+            $existing = $tenant->getBankDetails() ?? [];
+            $tenant->setBankDetails([
+                'kontoinhaber'      => (string) ($incoming['kontoinhaber'] ?? $existing['kontoinhaber'] ?? ''),
+                'iban'              => (string) ($incoming['iban'] ?? $existing['iban'] ?? ''),
+                'bic'               => ($incoming['bic'] ?? $existing['bic'] ?? null) ?: null,
+                'sepaMandatErteilt' => $existing['sepaMandatErteilt'] ?? false,
+                'sepaMandatDatum'   => $existing['sepaMandatDatum'] ?? null,
+            ]);
+        }
 
         $this->tenants->save($tenant);
 
@@ -285,6 +303,8 @@ class TenantsController extends AbstractController
             'contractDuration'   => $t->getContractDuration(),
             'cancellationPeriod' => $t->getCancellationPeriod(),
             'contractStart'      => $t->getContractStart()?->format('Y-m-d'),
+            'nextDueDate'        => $t->nextDueDate()?->format('Y-m-d'),
+            'bankDetails'        => $t->getBankDetails(),
         ];
     }
 }

@@ -41,7 +41,7 @@
   align-items: center;
   justify-content: center;
 
-  color: $color-accent;
+  color: $color-accent-text;
   padding: 6px;
   border-radius: 50%;
   transition: 0.2s;
@@ -51,12 +51,12 @@
   }
 
   &:hover {
-    background: rgba(var(--color-accent-rgb), 0.1);
+    background: var(--accent-soft-bg-hover);
     transform: scale(1.05);
   }
 
   &.active {
-    background: rgba(var(--color-accent-rgb), 0.15);
+    background: var(--accent-soft-bg);
   }
 }
 
@@ -72,8 +72,8 @@
   transition: 0.2s;
 
   &:hover {
-    border-color: $color-accent;
-    color: $color-accent;
+    border-color: $color-accent-text;
+    color: $color-accent-text;
   }
 }
 
@@ -112,8 +112,8 @@
   align-items: center;
   gap: 10px;
 
-  background: rgba(var(--color-accent-rgb), 0.08);
-  border: 1px solid rgba(var(--color-accent-rgb), 0.25);
+  background: var(--accent-soft-bg);
+  border: 1px solid var(--accent-soft-border);
   border-radius: 8px;
   padding: 8px 12px;
   margin-top: 14px;
@@ -123,7 +123,7 @@
   color: $color-text-muted;
 
   mat-icon {
-    color: $color-accent;
+    color: $color-accent-text;
     font-size: 16px;
     width: 16px;
     height: 16px;
@@ -139,14 +139,14 @@
   align-items: center;
   gap: 12px;
 
-  background: rgba(var(--color-accent-rgb), 0.06);
-  border: 1px solid rgba(var(--color-accent-rgb), 0.25);
+  background: var(--accent-soft-bg);
+  border: 1px solid var(--accent-soft-border);
   border-radius: 10px;
   padding: 10px 12px;
   margin-bottom: 14px;
 
   &__icon {
-    color: $color-accent;
+    color: $color-accent-text;
     font-size: 22px;
     width: 22px;
     height: 22px;
@@ -172,8 +172,8 @@
     margin-left: 6px;
     padding: 2px 8px;
     border-radius: 12px;
-    background: rgba(var(--color-accent-rgb), 0.18);
-    color: $color-accent;
+    background: var(--accent-soft-bg);
+    color: $color-accent-text;
     font-weight: 600;
     font-size: 11px;
     letter-spacing: 0.2px;
@@ -242,13 +242,13 @@
     transition: 0.2s;
 
     &.active {
-      background: rgba(var(--color-accent-rgb), 0.15);
-      border-color: $color-accent;
-      color: $color-accent;
+      background: var(--accent-soft-bg);
+      border-color: $color-accent-text;
+      color: $color-accent-text;
     }
 
     &:hover {
-      border-color: $color-accent;
+      border-color: $color-accent-text;
     }
   }
 }
@@ -309,8 +309,8 @@
   height: 44px;
   border-radius: 8px;
   background: var(--status-color);
-  color: #fff;
-  box-shadow: inset 0 0 0 1px rgba(255,255,255,0.1), 0 1px 2px rgba(0,0,0,0.15);
+  color: #f0f0f0;
+  box-shadow: inset 0 0 0 1px rgba(225,225,225,0.1), 0 1px 2px rgba(0,0,0,0.15);
 }
 
 .icon-picker-label {
@@ -377,7 +377,7 @@
   &.selected {
     background: var(--status-color);
     border-color: var(--status-color);
-    color: #fff;
+    color: #f0f0f0;
     box-shadow: 0 2px 6px rgba(0,0,0,0.18);
   }
 }
@@ -434,12 +434,12 @@
     height: 100%;
     border-radius: 8px;
     background: var(--status-color);
-    color: #fff;
+    color: #f0f0f0;
     font-size: 13px;
     font-weight: 700;
     font-variant-numeric: tabular-nums;
     text-shadow: 0 1px 1px rgba(0, 0, 0, 0.18);
-    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1),
+    box-shadow: inset 0 0 0 1px rgba(225, 225, 225, 0.1),
                 0 1px 2px rgba(0, 0, 0, 0.15);
     transition: filter 0.15s;
   }
@@ -596,14 +596,14 @@
   height: 36px;
   border-radius: 8px;
   background: var(--status-color);
-  color: #fff;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1),
+  color: #f0f0f0;
+  box-shadow: inset 0 0 0 1px rgba(225, 225, 225, 0.1),
               0 1px 3px rgba(0, 0, 0, 0.25);
   transition: filter 0.15s, box-shadow 0.15s;
 
   .sample-row__icon-btn:hover & { filter: brightness(1.08); }
   .sample-row__icon-btn.open & {
-    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18),
+    box-shadow: inset 0 0 0 1px rgba(225, 225, 225, 0.18),
                 0 0 0 3px rgba(var(--color-text-rgb), 0.12),
                 0 2px 6px rgba(0, 0, 0, 0.3);
   }
@@ -713,34 +713,6 @@
 }
 
 // BUTTON
-.save-button {
-  width: 100%;
-  padding: 10px 14px;
-  border-radius: 10px;
-  border: none;
-  cursor: pointer;
-
-  background: $color-accent;
-  color: white;
-  font-weight: 500;
-  font-size: 13px;
-
-  transition: all 0.25s ease;
-
-  &:hover {
-    background: color-mix(in srgb, $color-accent 92%, white);
-  }
-
-  &.saved {
-    background: #22c55e;
-    transform: scale(1.03);
-
-    &:hover {
-      background: color-mix(in srgb, #22c55e 92%, white);
-    }
-  }
-}
-
 // GRID WRAPPER
 .config-grid {
   display: grid;
@@ -792,7 +764,7 @@
   background: transparent;
   cursor: pointer;
 
-  color: $color-accent;
+  color: $color-accent-text;
 
   transition: 0.2s;
 
@@ -801,7 +773,7 @@
   }
 
   &:hover {
-    background: rgba(var(--color-accent-rgb), 0.1);
+    background: var(--accent-soft-bg-hover);
     transform: scale(1.05);
   }
 }
@@ -817,7 +789,7 @@
   border-radius: 10px;
   cursor: pointer;
 
-  color: $color-accent;
+  color: $color-accent-text;
   transition: 0.2s;
 
   mat-icon {
@@ -825,8 +797,8 @@
   }
 
   &:hover {
-    background: rgba(var(--color-accent-rgb), 0.1);
-    border-color: $color-accent;
+    background: var(--accent-soft-bg-hover);
+    border-color: $color-accent-text;
     transform: scale(1.05);
   }
 }
@@ -911,7 +883,7 @@
 
   button:last-child {
     background: $color-accent;
-    color: white;
+    color: #f0f0f0;
   }
 }
 
@@ -950,7 +922,7 @@
 .settings-container::-webkit-scrollbar-thumb {
   background: linear-gradient(
     180deg,
-    color-mix(in srgb, $color-accent 92%, white),
+    color-mix(in srgb, $color-accent 92%, #e1e1e1),
     color-mix(in srgb, $color-accent 92%, black)
   );
   border-radius: 10px;
@@ -962,7 +934,7 @@
 }
 
 .settings-container::-webkit-scrollbar-thumb:hover {
-  background: color-mix(in srgb, $color-accent 92%, white);
+  background: color-mix(in srgb, $color-accent 92%, #e1e1e1);
 }
 
 @media (min-width: 600px) {
@@ -1005,9 +977,6 @@
     font-size: 11px;
   }
 
-  .save-button {
-    width: auto;
-  }
 }
 
 
@@ -1053,12 +1022,6 @@
 
   .svg-label {
     font-size: 12px;
-  }
-
-  .save-button {
-    padding: 12px 20px;
-    font-size: 14px;
-    border-radius: 12px;
   }
 
   .config-grid {

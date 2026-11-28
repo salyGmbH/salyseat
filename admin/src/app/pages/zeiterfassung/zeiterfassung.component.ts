@@ -1,13 +1,14 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { MatIconModule } from '@angular/material/icon';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import { SchichtplanungService, TimeClockEntry, TimeClockSummaryRow } from '../../services/schichtplanung.service';
+import { SchichtplanungService, TimeClockEntry, TimeClockSummaryRow, WorkingTimeViolation } from '../../services/schichtplanung.service';
 import { VerifiedStaff } from '../../services/staff.service';
 import { StaffIdPromptComponent } from '../../shared/staff-id-prompt/staff-id-prompt.component';
+import { PermissionsService } from '../../services/permissions.service';
 
 @Component({
   selector: 'app-zeiterfassung',
@@ -17,9 +18,25 @@ import { StaffIdPromptComponent } from '../../shared/staff-id-prompt/staff-id-pr
   styleUrl: './zeiterfassung.component.scss',
 })
 export class ZeiterfassungComponent implements OnInit {
-  private readonly spService = inject(SchichtplanungService);
+  private readonly spService    = inject(SchichtplanungService);
+  private readonly permissions  = inject(PermissionsService);
+  private readonly translate    = inject(TranslateService);
+  private readonly destroyRef   = inject(DestroyRef);
 
   infoOpen = false;
+
+  // ── Identifikation beim Öffnen der Seite ────────────────────────────────
+  // Wer die Seite sieht, muss sich per Mitarbeiter-Nummer identifizieren,
+  // damit Admin alle Werte sieht und einzelne Mitarbeiter nur ihre eigenen
+  // (serverseitig erzwungen in ShiftPlanController). Bewusst KEIN Speichern
+  // über die Session hinweg — bei jedem Seitenaufruf erneut abfragen.
+  readonly identifiedStaff  = signal<(VerifiedStaff & { employeeNumber: number }) | null>(null);
+  readonly identifyPromptOpen = signal(true);
+
+  readonly canSeeAll = computed(() => {
+    const staff = this.identifiedStaff();
+    return !!staff && this.permissions.can(staff.role, 'zeiterfassung.alle_mitarbeiter');
+  });
 
   readonly stempelPromptOpen = signal(false);
   readonly timeClockBusy     = signal(false);
@@ -41,6 +58,58 @@ export class ZeiterfassungComponent implements OnInit {
 
   readonly notedEntries = computed(() => this.reportEntries().filter(e => !!e.note));
 
+  // ── Schichten-Detail pro Mitarbeiter (bisher nur im PDF-Export einsehbar) ──
+  readonly shiftsDetailFor = signal<TimeClockSummaryRow | null>(null);
+
+  readonly shiftsDetailEntries = computed(() => {
+    const row = this.shiftsDetailFor();
+    if (!row) return [];
+    return this.reportEntries()
+      .filter(e => e.employeeId === row.employeeId)
+      .sort((a, b) => b.clockInAt.localeCompare(a.clockInAt));
+  });
+
+  openShiftsDetail(row: TimeClockSummaryRow): void {
+    this.shiftsDetailFor.set(row);
+  }
+
+  closeShiftsDetail(): void {
+    this.shiftsDetailFor.set(null);
+  }
+
+  // ── Arbeitszeitgesetz-Warnungen (§3/§4/§5 ArbZG) ─────────────────────────
+  // Nur Hinweise, keine Blockade — s. WorkingTimeComplianceChecker im Backend.
+  private static readonly VIOLATION_LABELS: Record<WorkingTimeViolation, string> = {
+    max_hours:        'zeiterfassung.violation_max_hours',
+    missing_break_45: 'zeiterfassung.violation_break_45',
+    missing_break_30: 'zeiterfassung.violation_break_30',
+    rest_period:      'zeiterfassung.violation_rest',
+  };
+
+  readonly reportViolationCount = computed(
+    () => this.reportEntries().filter(e => e.violations.length > 0).length,
+  );
+
+  /**
+   * Verstöße unter den GERADE eingecheckten Mitarbeitern — im Gegensatz zu
+   * reportViolationCount() rückblickend, ist das die Frühwarnung: der Verstoß
+   * läuft noch, der Chef kann jetzt noch eingreifen (Pause schicken, auschecken
+   * lassen), statt es erst hinterher im Report zu sehen.
+   */
+  readonly liveViolationCount = computed(
+    () => this.liveEntries().filter(e => e.violations.length > 0).length,
+  );
+
+  violationTooltip(violations: WorkingTimeViolation[]): string {
+    return violations
+      .map(v => this.translate.instant(ZeiterfassungComponent.VIOLATION_LABELS[v]))
+      .join(' · ');
+  }
+
+  employeeHasViolation(employeeId: string): boolean {
+    return this.reportEntries().some(e => e.employeeId === employeeId && e.violations.length > 0);
+  }
+
   // ── Übersicht: Kennzahlen + Balken für die Auswertung ────────────────────
   readonly totalMinutes = computed(() => this.reportSummary().reduce((sum, s) => sum + s.minutes, 0));
   readonly maxEmployeeMinutes = computed(() => Math.max(1, ...this.reportSummary().map(s => s.minutes)));
@@ -53,8 +122,25 @@ export class ZeiterfassungComponent implements OnInit {
   activePreset: 'today' | 'week' | 'month' | null = 'week';
 
   ngOnInit(): void {
+    // Daten werden erst nach erfolgreicher Identifikation geladen, s. onIdentified().
+  }
+
+  onIdentified(staff: VerifiedStaff & { employeeNumber: number }): void {
+    this.identifiedStaff.set(staff);
+    this.identifyPromptOpen.set(false);
     this.loadLiveEntries();
     this.loadReport();
+    this.startLivePolling();
+  }
+
+  /**
+   * Aktualisiert die Liste der aktuell Eingecheckten alle 60s automatisch,
+   * damit eine ArbZG-Warnung (z.B. "über 6 Std. ohne Pause") sichtbar wird,
+   * SOBALD sie eintritt — ohne dass jemand die Seite neu laden muss.
+   */
+  private startLivePolling(): void {
+    const intervalId = setInterval(() => this.loadLiveEntries(), 60_000);
+    this.destroyRef.onDestroy(() => clearInterval(intervalId));
   }
 
   private toIso(date: Date): string {
@@ -93,21 +179,38 @@ export class ZeiterfassungComponent implements OnInit {
     this.loadReport();
   }
 
+  /**
+   * Native <input type="date"> öffnen den Kalender per Default nur bei Klick
+   * exakt auf das kleine Icon, nicht bei Klick irgendwo im Feld. showPicker()
+   * öffnet ihn bei jedem Klick — nur in Chromium unterstützt, in anderen
+   * Browsern bleibt einfach das bisherige Verhalten (Icon-Klick) erhalten.
+   */
+  openDatePicker(event: MouseEvent): void {
+    const input = event.target as HTMLInputElement;
+    input.showPicker?.();
+  }
+
   barWidth(minutes: number): number {
     return (minutes / this.maxEmployeeMinutes()) * 100;
   }
 
   loadLiveEntries(): void {
+    const staff = this.identifiedStaff();
+    if (!staff) return;
+
     this.liveLoading.set(true);
-    this.spService.loadTimeClockLive().subscribe({
+    this.spService.loadTimeClockLive(staff.employeeNumber).subscribe({
       next: entries => { this.liveEntries.set(entries); this.liveLoading.set(false); },
       error: () => { this.liveEntries.set([]); this.liveLoading.set(false); },
     });
   }
 
   loadReport(): void {
+    const staff = this.identifiedStaff();
+    if (!staff) return;
+
     this.reportLoading.set(true);
-    this.spService.loadTimeClockReport(this.reportFrom, this.reportTo).subscribe({
+    this.spService.loadTimeClockReport(this.reportFrom, this.reportTo, staff.employeeNumber).subscribe({
       next: r => {
         this.reportSummary.set(r.summary);
         this.reportEntries.set(r.entries);

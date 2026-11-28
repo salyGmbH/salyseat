@@ -4,11 +4,14 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatDatepickerModule, MatDatepickerInputEvent } from '@angular/material/datepicker';
 import { MatInputModule } from '@angular/material/input';
 import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatMenuModule } from '@angular/material/menu';
+import { MatDividerModule } from '@angular/material/divider';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { combineLatest, of, startWith, switchMap, take, distinctUntilChanged, catchError } from 'rxjs';
 import { RoomsService } from '../../services/rooms.service';
+import { VenueService } from '../../services/venue.service';
 import { FloorReservationsService } from '../../services/floor-reservations.service';
 import { ReservationsService } from '../../services/reservations.service';
 import { StatusColorsService } from '../../services/status-colors.service';
@@ -41,6 +44,8 @@ type StatusFilter = 'all' | 'active' | FloorReservationStatus;
     MatDatepickerModule,
     MatInputModule,
     MatFormFieldModule,
+    MatMenuModule,
+    MatDividerModule,
     RouterLink,
     FormsModule,
     StatusIconComponent,
@@ -64,6 +69,7 @@ export class RaumDetailComponent implements OnInit, OnDestroy {
   private readonly waitlistService     = inject(WaitlistService);
   private readonly tenantSettings      = inject(TenantSettingsService);
   private readonly ohService           = inject(OpeningHoursService);
+  private readonly venueService        = inject(VenueService);
   private readonly roomBlocksSvc       = inject(RoomBlocksService);
   private readonly route               = inject(ActivatedRoute);
   private readonly router              = inject(Router);
@@ -133,6 +139,12 @@ export class RaumDetailComponent implements OnInit, OnDestroy {
 
   /** Einstellungs-Modal offen? */
   planSettingsOpen = signal(false);
+
+  /** Mobile (≤640px): Reservierungsliste vs. Tischplan/Timeline — auf Mobile
+   *  ist standardmäßig nur eines von beiden gleichzeitig sichtbar (zu wenig
+   *  Breite für beide Spalten), umschaltbar über das Mobile-Header-Menü.
+   *  Auf Tablet/Desktop ohne Wirkung (beide Panels immer sichtbar). */
+  mobilePanel = signal<'list' | 'plan'>('list');
 
   /** Freie Slots Panel im Tischplan aufgeklappt? */
   planFreeSlotsOpen = signal(false);
@@ -509,6 +521,14 @@ export class RaumDetailComponent implements OnInit, OnDestroy {
       .join(', ');
   }
 
+  /** Notiz-Text + ggf. Kinderstühle-Hinweis — für Notiz-Badge-Tooltip. */
+  noteBadgeTooltip(res: FloorReservation): string {
+    const parts: string[] = [];
+    if (res.notes) parts.push(res.notes);
+    if (res.kinderStuehle) parts.push(`${res.kinderStuehle}× Kinderstuhl`);
+    return parts.join('\n');
+  }
+
   /** Farbe für eine Reservierung — kommt aus dem zentralen StatusColorsService. */
   colorFor(status: FloorReservationStatus): string {
     return this.statusColors.colorForReservation(status);
@@ -537,14 +557,14 @@ export class RaumDetailComponent implements OnInit, OnDestroy {
 
   /** Schwarz/Weiß-Textfarbe je nach Hintergrundhelligkeit (für Text-Badges). */
   textColorFor(hex: string): string {
-    if (!hex || !hex.startsWith('#')) return '#fff';
+    if (!hex || !hex.startsWith('#')) return '#f0f0f0';
     const c = hex.substring(1);
     const rgb = parseInt(c.length === 3 ? c.split('').map(x => x + x).join('') : c, 16);
     const r = (rgb >> 16) & 0xff;
     const g = (rgb >> 8) & 0xff;
     const b = rgb & 0xff;
     const brightness = (r * 299 + g * 587 + b * 114) / 1000;
-    return brightness > 150 ? '#000' : '#fff';
+    return brightness > 150 ? '#000' : '#f0f0f0';
   }
 
   constructor() {
@@ -560,6 +580,15 @@ export class RaumDetailComponent implements OnInit, OnDestroy {
       const date = this.formDate();
       const room = this.room();
       if (room) this.syncFromBackend(room.id, date);
+    }, { allowSignalWrites: true });
+
+    // Dialog-Datum/Raum-Wechsel (z. B. anderer Kalendertag im Dialog) →
+    // Kinderstühle-Verfügbarkeit neu abfragen. Der Uhrzeit-Wechsel selbst
+    // triggert refreshKinderStuehleAvailability() direkt über selectFormTimeSlot().
+    effect(() => {
+      this.formDate();
+      this.room();
+      this.refreshKinderStuehleAvailability();
     }, { allowSignalWrites: true });
 
     // Hinweis: loadWaitlistEntries() liefert IMMER alle offenen Warteliste-
@@ -683,6 +712,27 @@ export class RaumDetailComponent implements OnInit, OnDestroy {
       if (s.hinweise?.length)  this.availableHinweise.set(s.hinweise);
       this.staffIdCheckEnabled.set(!!s.staffIdCheck?.enabled);
     });
+    // Öffnungszeiten/Sonderschließtage hängen am Venue. Die Einstellungs-
+    // seite pflegt sie am ersten Venue (venues[0]) — hier dieselbe Quelle
+    // lesen, damit Raumplan und Einstellungen nicht auseinanderlaufen.
+    this.venueService.load().subscribe(({ venues }) => {
+      const venueId = venues[0]?.id;
+      if (!venueId) return;
+      this.ohService.getHours(venueId).subscribe(days => {
+        this.allDayHours.set(days);
+        this.closedWeekdays.set(days.filter(d => !d.open).map(d => d.weekday));
+      });
+      this.ohService.getSpecialClosings(venueId).subscribe(closings => {
+        this.specialClosings.set(closings);
+      });
+    });
+
+    // Sperrzeiten werden weiter unten im paramMap-Subscriber geladen (siehe
+    // dortigen Kommentar) — so werden sie AUCH beim Raum-Wechsel (Tab-Klick)
+    // neu geholt, statt (wie zuvor) nur einmalig beim ersten Aufruf. Sonst
+    // blieb z. B. eine Sperrzeit von Raum A fälschlich sichtbar, nachdem man
+    // zu Raum B gewechselt hatte.
+
     // xmove-Parameter nur beim ersten Aufruf auslesen (snapshot reicht hier)
     const xmove     = this.route.snapshot.queryParamMap.get('xmove');
     const xbackend  = this.route.snapshot.queryParamMap.get('xbackend') ?? '';
@@ -714,12 +764,6 @@ export class RaumDetailComponent implements OnInit, OnDestroy {
         const id = params.get('id');
         if (!id) return of(null);
         this.layoutLoading.set(true);
-        this.ohService.getHours(id).subscribe(days => {
-          this.allDayHours.set(days);
-          this.closedWeekdays.set(days.filter(d => !d.open).map(d => d.weekday));
-        });
-        this.ohService.getSpecialClosings(id).subscribe(closings => this.specialClosings.set(closings));
-        this.roomBlocksSvc.getBlocks(id).subscribe(blocks => this.venueBlocks.set(blocks));
 
         // Bei Direktaufruf von /raum/:id ist die Venue-Liste evtl. noch leer,
         // weil sonst nur /raum sie lädt. Erst Räume holen, dann das Layout.
@@ -738,6 +782,9 @@ export class RaumDetailComponent implements OnInit, OnDestroy {
         this.layoutLoading.set(false);
         this.syncFromBackend(id, this.selectedDate());
         this.tableBlockSvc.loadForVenue(id).subscribe();
+        this.roomBlocksSvc.getBlocks(id).subscribe(blocks => {
+          this.venueBlocks.set(blocks);
+        });
         this.loadWaitlistEntries(id);
 
         // xmove nur einmal beim ersten Laden aktivieren
@@ -806,6 +853,16 @@ export class RaumDetailComponent implements OnInit, OnDestroy {
     return this.closedWeekdays().includes(weekday);
   });
 
+  /** Ganztägige Raum-Sperrzeit (siehe Raumplan → "Raum sperren"), die den
+   *  gerade ausgewählten Tag abdeckt — oder null, wenn keine aktiv ist.
+   *  Nur ganztägige Sperren zählen hier, da bei einer Teil-Sperre der Tag
+   *  weiterhin teilweise buchbar bleibt (siehe filteredTimeSlots()). */
+  readonly selectedDayVenueBlock = computed(() => {
+    const iso = this.selectedDate();
+    const vb = this.venueBlocks().find(b => iso >= b.date_from && iso <= b.date_to);
+    return vb?.full_day ? vb : null;
+  });
+
   readonly dateFilter = (d: Date | null): boolean => {
     if (!d) return true;
     const iso = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
@@ -822,6 +879,28 @@ export class RaumDetailComponent implements OnInit, OnDestroy {
   private _statusFilterResetKey: string | null = null;
   sortDir         = signal<'default' | 'asc' | 'desc'>('default');
   filterPanelOpen = signal(false);
+
+  /**
+   * Detail-Status, die ausschließlich über das Filter-Panel gesetzt werden
+   * (die Status-Bar kennt nur 'active' | 'all' | 'completed').
+   */
+  private static readonly PANEL_STATUS: StatusFilter[] =
+    ['no-show', 'cancelled', 'late', 'confirmed', 'upcoming', 'seated'];
+
+  /**
+   * Filter-Button + Panel bleiben sichtbar, solange ein Panel-Status aktiv ist.
+   * Vorher hing beides an `statusFilter() === 'all'` — sobald man z. B.
+   * "Verspätet" wählte, verschwand der Button und die Auswahl war beim
+   * erneuten Öffnen scheinbar verloren.
+   */
+  filterPanelAvailable = computed(() =>
+    this.statusFilter() === 'all' ||
+    RaumDetailComponent.PANEL_STATUS.includes(this.statusFilter()));
+
+  /** Klick auf einen Panel-Status: erneuter Klick wählt wieder ab → 'all'. */
+  togglePanelStatus(s: StatusFilter): void {
+    this.statusFilter.set(this.statusFilter() === s ? 'all' : s);
+  }
 
   // ── Widget-Warteliste (Gäste, die sich für einen ausgebuchten Slot im
   //    Widget eingetragen haben — eigenständige Daten, keine Reservierungen) ──
@@ -1038,6 +1117,7 @@ export class RaumDetailComponent implements OnInit, OnDestroy {
     const sel   = this.formDate();
     const closedWds  = this.closedWeekdays();    // Signal-Abhängigkeit
     const specials   = this.specialClosings();   // Signal-Abhängigkeit
+    const venueBlocks = this.venueBlocks();      // Signal-Abhängigkeit
 
     // Vorausbuchungslimit: wie viele Tage in die Zukunft darf das Admin-Team buchen?
     // Im Admin ohne Limit — wir lassen beliebig weit in die Zukunft zu.
@@ -1052,7 +1132,7 @@ export class RaumDetailComponent implements OnInit, OnDestroy {
     const cells: {
       iso: string; day: number; cur: boolean;
       past: boolean; isToday: boolean; sel: boolean; disabled: boolean;
-      closed: boolean; open: boolean;
+      closed: boolean; open: boolean; blocked: boolean;
     }[] = [];
 
     const makeCell = (iso: string, day: number, cur: boolean) => {
@@ -1060,10 +1140,13 @@ export class RaumDetailComponent implements OnInit, OnDestroy {
       const isToday = iso === today;
       // hasAvailableSlotsForDate prüft Wochentag-Schließung, Sonderschließung,
       // Öffnungszeiten UND ob heute noch Slots in der Zukunft liegen.
-      const isClosed = !isPast && !this.hasAvailableSlotsForDate(iso);
-      const isOpen   = !isPast && !isClosed && cur;
+      const isClosed  = !isPast && !this.hasAvailableSlotsForDate(iso);
+      // Ganztägige Raum-Sperrzeit separat markieren, damit sie im Kalender
+      // rot mit Schloss-Icon statt generisch grau/durchgestrichen erscheint.
+      const isBlocked = !isPast && venueBlocks.some(b => b.full_day && iso >= b.date_from && iso <= b.date_to);
+      const isOpen    = !isPast && !isClosed && cur;
       return { iso, day, cur, past: isPast, isToday, sel: iso === sel,
-               disabled: isPast || isClosed, closed: isClosed, open: isOpen };
+               disabled: isPast || isClosed, closed: isClosed, open: isOpen, blocked: isBlocked };
     };
 
     // Vormonat auffüllen
@@ -1301,6 +1384,7 @@ export class RaumDetailComponent implements OnInit, OnDestroy {
   showKundenConfirm = signal(false);
   guestCardOpen    = signal(false);
   guestCardRes     = signal<FloorReservation | null>(null);
+  gcFirstName      = signal('');
   gcName           = signal('');
   gcPhone          = signal('');
   gcNotes          = signal('');
@@ -1350,7 +1434,14 @@ export class RaumDetailComponent implements OnInit, OnDestroy {
   openGuestCard(res: FloorReservation): void {
     if (res.source === 'waitlist') return;
     this.guestCardRes.set(res);
-    this.gcName.set(res.guestName);
+    if (res.guestFirstName) {
+      this.gcFirstName.set(res.guestFirstName);
+      this.gcName.set(res.guestName);
+    } else {
+      const { vorname, nachname } = this.splitName(res.guestName);
+      this.gcFirstName.set(vorname);
+      this.gcName.set(nachname);
+    }
     this.gcPhone.set(res.phone ?? '');
     // Backend-Platzhalter (…@noemail.local) nie als "echte" E-Mail anzeigen/vorbelegen.
     this.gcEmail.set(this.isRealEmail(res.guestEmail ?? '') ? res.guestEmail! : '');
@@ -1415,11 +1506,12 @@ export class RaumDetailComponent implements OnInit, OnDestroy {
 
   saveGuestCard(): void {
     const res = this.guestCardRes();
-    if (!res?.guestId || !this.gcName().trim()) return;
+    if (!res?.guestId || !this.gcFirstName().trim()) return;
     this.gcSaving.set(true);
     this.gcError.set(null);
+    const fullName = [this.gcFirstName().trim(), this.gcName().trim()].filter(Boolean).join(' ');
     this.guestsService.update(res.guestId, {
-      name:           this.gcName().trim(),
+      name:           fullName,
       phone:          this.gcPhone().trim() || null,
       email:          this.gcEmail().trim() || null,
       internal_notes: this.gcNotes().trim() || null,
@@ -1431,7 +1523,8 @@ export class RaumDetailComponent implements OnInit, OnDestroy {
       next: updated => {
         // FloorReservation sofort aktualisieren
         this.reservationsService.update(res.id, {
-          guestName:          updated.name,
+          guestName:          this.gcName().trim(),
+          guestFirstName:     this.gcFirstName().trim() || undefined,
           phone:              updated.phone ?? undefined,
           guestEmail:         updated.email ?? undefined,
           guestInternalNotes: updated.internal_notes ?? undefined,
@@ -1454,6 +1547,8 @@ export class RaumDetailComponent implements OnInit, OnDestroy {
   guestSuggestions      = signal<Guest[]>([]);
   showSuggestions       = signal(false);  // Dropdown unter Vorname
   showSuggestionsNachname = signal(false); // Dropdown unter Nachname
+  showSuggestionsPhone   = signal(false); // Dropdown unter Telefon
+  showSuggestionsEmail   = signal(false); // Dropdown unter E-Mail
   private searchTimeout: ReturnType<typeof setTimeout> | null = null;
 
   // Formular für neue/bearbeitete Reservierung
@@ -1472,7 +1567,57 @@ export class RaumDetailComponent implements OnInit, OnDestroy {
     isWalkIn: false,
     source:     '' as string,
     roomNumber: '' as string,
+    kinderStuehle: 0,
   };
+
+  // ── Kinderstühle-Verfügbarkeit (nur "Neue Reservierung"-Dialog) ─────────
+  /** Bereits gebuchte Kinderstühle im aktuell gewählten Zeitfenster (vom Backend). */
+  private readonly kinderStuehleBooked = signal<number>(0);
+  /** Laufende Anfrage-Nr. — verwirft veraltete Antworten bei schnellem Slot-Wechsel. */
+  private kinderStuehleFetchSeq = 0;
+
+  readonly kinderStuehleAktiv = computed(() => !!this.tenantSettings.snapshot.widgetFunctional?.kinderStuehleAktiv);
+  private readonly kinderStuehleOnlineTotal = computed(() => this.tenantSettings.snapshot.widgetFunctional?.kinderStuehleOnline ?? 0);
+  /** Wie viele Kinderstühle im gewählten Zeitfenster noch frei sind. */
+  readonly kinderStuehleRemaining = computed(() => Math.max(0, this.kinderStuehleOnlineTotal() - this.kinderStuehleBooked()));
+
+  /**
+   * Fragt beim Backend ab, wie viele Kinderstühle im aktuell gewählten
+   * Datum/Uhrzeit-Fenster schon durch andere Reservierungen belegt sind —
+   * derselbe öffentliche Endpoint, den auch das Buchungswidget nutzt.
+   * Nur relevant im "Neue Reservierung"-Dialog (siehe kinderStuehleAktiv-Gate in der Vorlage).
+   */
+  private refreshKinderStuehleAvailability(): void {
+    if (!this.newDialogOpen()) return;
+    if (!this.kinderStuehleAktiv()) return;
+    const room = this.room();
+    const date = this.formDate();
+    const time = this.form.time;
+    if (!room || !date || !time) { this.kinderStuehleBooked.set(0); return; }
+
+    const seq = ++this.kinderStuehleFetchSeq;
+    this.apiReservations.checkAvailability(room.id, date, time).subscribe(res => {
+      if (seq !== this.kinderStuehleFetchSeq) return; // veraltete Antwort verwerfen
+      const booked = res.bookedKinderStuehle ?? 0;
+      this.kinderStuehleBooked.set(booked);
+      const remaining = Math.max(0, this.kinderStuehleOnlineTotal() - booked);
+      if (this.form.kinderStuehle > remaining) this.form.kinderStuehle = remaining;
+    });
+  }
+
+  /** Uhrzeit-Slot im Dialog anklicken — setzt form.time und aktualisiert die Kinderstühle-Verfügbarkeit. */
+  selectFormTimeSlot(slot: string): void {
+    this.form.time = slot;
+    this.refreshKinderStuehleAvailability();
+  }
+
+  incKinderStuehle(): void {
+    if (this.form.kinderStuehle < this.kinderStuehleRemaining()) this.form.kinderStuehle++;
+  }
+
+  decKinderStuehle(): void {
+    if (this.form.kinderStuehle > 0) this.form.kinderStuehle--;
+  }
 
   /** Reaktives Signal für die Formulardauer — damit filteredTimeSlots darauf reagiert. */
   readonly formDurationMinutes = signal<number>(90);
@@ -1932,6 +2077,16 @@ export class RaumDetailComponent implements OnInit, OnDestroy {
   todayIsoPublic(): string { return this.todayIso(); }
 
   /**
+   * True, wenn die Reservierung heute oder in der Vergangenheit liegt.
+   * Ein Check-in für eine zukünftige Reservierung ergibt keinen Sinn (der
+   * Gast kann noch gar nicht da sein) — die entsprechenden Check-in-Buttons
+   * werden dafür ausgegraut/deaktiviert (siehe Template).
+   */
+  canCheckIn(res: FloorReservation): boolean {
+    return res.date <= this.todayIso();
+  }
+
+  /**
    * True, wenn die Reservierung HEUTE über das Buchungs-Widget für HEUTE
    * angelegt wurde (spontaner Online-Gast). Dient nur der visuellen
    * Hervorhebung in der Liste (kleines Blitz-Icon) — keine Business-Logik.
@@ -2017,13 +2172,31 @@ export class RaumDetailComponent implements OnInit, OnDestroy {
   onVornameInput(val: string): void {
     this.form.guestName = (val + ' ' + this.form.nachname).trim();
     this.showSuggestionsNachname.set(false);
+    this.showSuggestionsPhone.set(false);
+    this.showSuggestionsEmail.set(false);
     this.onGuestNameInput(val, 'vorname');
   }
 
   onNachnameInput(val: string): void {
     this.form.guestName = (this.form.vorname + ' ' + val).trim();
     this.showSuggestions.set(false);
+    this.showSuggestionsPhone.set(false);
+    this.showSuggestionsEmail.set(false);
     this.onGuestNameInput(val, 'nachname');
+  }
+
+  onPhoneInput(val: string): void {
+    this.showSuggestions.set(false);
+    this.showSuggestionsNachname.set(false);
+    this.showSuggestionsEmail.set(false);
+    this.onGuestNameInput(val, 'phone');
+  }
+
+  onEmailInput(val: string): void {
+    this.showSuggestions.set(false);
+    this.showSuggestionsNachname.set(false);
+    this.showSuggestionsPhone.set(false);
+    this.onGuestNameInput(val, 'email');
   }
 
   hideSuggestionsDelayed(): void {
@@ -2031,17 +2204,32 @@ export class RaumDetailComponent implements OnInit, OnDestroy {
       this.guestSuggestions.set([]);
       this.showSuggestions.set(false);
       this.showSuggestionsNachname.set(false);
+      this.showSuggestionsPhone.set(false);
+      this.showSuggestionsEmail.set(false);
     }, 150);
   }
 
-  /** Scrollt die selektierte Uhrzeit-Karte in den sichtbaren Bereich. */
+  /**
+   * Zentriert die selektierte Karte innerhalb ihrer Picker-Zeile — ausschliesslich
+   * horizontal.
+   *
+   * Vorher lief das über selected.scrollIntoView(). Das scrollt aber nicht nur die
+   * Zeile, sondern JEDEN scrollbaren Vorfahren — also auch .dialog--form. Auf
+   * kurzen Viewports (iPad quer) ist der Dialog scrollbar, dadurch sprang er beim
+   * Öffnen mitten in das Formular statt oben zu starten.
+   *
+   * Wir setzen jetzt nur scrollLeft der Zeile selbst. Zeilen ohne horizontales
+   * Overflow (aktuell alle, .picker-row ist flex-wrap) ignorieren das stillschweigend.
+   */
   scrollSelectedPickerCard(): void {
     const rows = document.querySelectorAll<HTMLElement>('.picker-row');
     rows.forEach(row => {
+      if (row.scrollWidth <= row.clientWidth) return;   // kein H-Overflow → nichts zu tun
       const selected = row.querySelector<HTMLElement>('.table-inline__card--selected');
-      if (selected) {
-        selected.scrollIntoView({ block: 'nearest', inline: 'center' });
-      }
+      if (!selected) return;
+      const rowBox = row.getBoundingClientRect();
+      const selBox = selected.getBoundingClientRect();
+      row.scrollLeft += (selBox.left - rowBox.left) - (row.clientWidth - selBox.width) / 2;
     });
   }
 
@@ -2131,6 +2319,7 @@ export class RaumDetailComponent implements OnInit, OnDestroy {
       isWalkIn: false,
       source:     '',
       roomNumber: '',
+      kinderStuehle: 0,
       ...preset,
     };
     // tableIds aus tableId ableiten falls nicht explizit gesetzt
@@ -2159,8 +2348,20 @@ export class RaumDetailComponent implements OnInit, OnDestroy {
     this.editingId.set(null);
     this.mobileStep.set(1);
     this.newDialogOpen.set(true);
+    this.kinderStuehleBooked.set(0);
+    this.refreshKinderStuehleAvailability();
     setTimeout(() => {
-      (document.querySelector('.reservation-form__name-input') as HTMLInputElement | null)?.focus();
+      // Dialog immer oben starten. Auf kurzen Viewports (iPad quer) ist
+      // .dialog--form scrollbar; ohne diesen Reset landet man mitten im
+      // Formular, weil der Fokus-/Scroll-Code darunter den Container mitzieht.
+      document.querySelectorAll<HTMLElement>('.dialog--form, .reservation-form')
+        .forEach(el => { el.scrollTop = 0; });
+
+      // preventScroll: sonst scrollt der Browser das Vorname-Feld in den
+      // sichtbaren Bereich — und damit den ganzen Dialog nach unten.
+      (document.querySelector('.reservation-form__name-input') as HTMLInputElement | null)
+        ?.focus({ preventScroll: true });
+
       this.scrollSelectedPickerCard();
     }, 0);
   }
@@ -2680,6 +2881,9 @@ export class RaumDetailComponent implements OnInit, OnDestroy {
       isWalkIn: false,
       source:     res.source ?? '',
       roomNumber: res.hotelRoomNumber ?? '',
+      // Kinderstühle-Anzahl wird beim Bearbeiten (noch) nicht vorbelegt/angezeigt —
+      // das Feld ist aktuell auf den "Neue Reservierung"-Dialog beschränkt.
+      kinderStuehle: 0,
     };
     this.formDurationMinutes.set(res.durationMinutes);
     this.formError.set(null);
@@ -2732,12 +2936,14 @@ export class RaumDetailComponent implements OnInit, OnDestroy {
     if (this.mobileStep() > 1) this.mobileStep.update(s => s - 1);
   }
 
-  onGuestNameInput(value: string, anchor: 'vorname' | 'nachname' = 'vorname'): void {
+  onGuestNameInput(value: string, anchor: 'vorname' | 'nachname' | 'phone' | 'email' = 'vorname'): void {
     if (this.searchTimeout) clearTimeout(this.searchTimeout);
     if (value.trim().length < 2) {
       this.guestSuggestions.set([]);
       this.showSuggestions.set(false);
       this.showSuggestionsNachname.set(false);
+      this.showSuggestionsPhone.set(false);
+      this.showSuggestionsEmail.set(false);
       return;
     }
     this.searchTimeout = setTimeout(() => {
@@ -2746,6 +2952,8 @@ export class RaumDetailComponent implements OnInit, OnDestroy {
         const hasResults = res.guests.length > 0;
         this.showSuggestions.set(anchor === 'vorname' && hasResults);
         this.showSuggestionsNachname.set(anchor === 'nachname' && hasResults);
+        this.showSuggestionsPhone.set(anchor === 'phone' && hasResults);
+        this.showSuggestionsEmail.set(anchor === 'email' && hasResults);
       });
     }, 200);
   }
@@ -2760,6 +2968,8 @@ export class RaumDetailComponent implements OnInit, OnDestroy {
     this.guestSuggestions.set([]);
     this.showSuggestions.set(false);
     this.showSuggestionsNachname.set(false);
+    this.showSuggestionsPhone.set(false);
+    this.showSuggestionsEmail.set(false);
   }
 
   /** Gibt true zurück wenn die E-Mail eine echte (nicht generierte) Adresse ist */
@@ -3089,6 +3299,7 @@ export class RaumDetailComponent implements OnInit, OnDestroy {
       status:          isWalkIn ? 'seated'
                          : (primaryTableId || this.form.tableIds.length) ? 'confirmed'
                          : 'upcoming',
+      kinderStuehle:   this.kinderStuehleAktiv() ? this.form.kinderStuehle : 0,
     });
 
     const startsAt = `${formDateVal}T${this.form.time}:00`;
@@ -3106,6 +3317,7 @@ export class RaumDetailComponent implements OnInit, OnDestroy {
       source:           isWalkIn ? 'walk_in' : ((this.form.source || 'admin') as 'admin' | 'pms' | 'online' | 'walk_in'),
       room_number:      this.form.roomNumber || undefined,
       performed_by_employee_number: performedBy?.employeeNumber,
+      kinder_stuehle:   this.kinderStuehleAktiv() && this.form.kinderStuehle > 0 ? this.form.kinderStuehle : undefined,
     }).subscribe({
       next: res => {
         this.reservationsService.update(local.id, { backendId: res.id });
@@ -3324,6 +3536,24 @@ export class RaumDetailComponent implements OnInit, OnDestroy {
   getTableCenter(t: PlacedTable): { x: number; y: number } {
     const { w, h } = this.getTableSize(t.type);
     return { x: t.x + (w * t.scale) / 2, y: t.y + (h * t.scale) / 2 };
+  }
+
+  /** Anzeigewert für einen Tisch: eigene, im Tischplan-Editor vergebene
+   *  Nummer, sonst die technische id als Fallback. */
+  getDisplayNumber(table: PlacedTable): string {
+    const custom = table.displayNumber?.trim();
+    return custom ? custom : String(table.id);
+  }
+
+  /** Wie getDisplayNumber, aber ausgehend von einer reinen Tisch-id (z. B.
+   *  aus res.tableId/tableIds) — sucht den Tisch im aktuell geladenen
+   *  Raum-Layout und liefert dessen frei definierte Nummer, sonst die id.
+   *  Heißt bewusst NICHT `tableLabel` — dieser Name ist bereits für die
+   *  Typ/Sitzplatz-Beschreibung ("Rund · 4 Pl.") vergeben (siehe unten). */
+  tableNumberLabel(id: number | null | undefined): string {
+    if (id === null || id === undefined) return '';
+    const t = this.room()?.tables.find(x => x.id === id);
+    return t ? this.getDisplayNumber(t) : String(id);
   }
 
   getSeatPositions(count: number): Array<{ x: number; y: number }> {

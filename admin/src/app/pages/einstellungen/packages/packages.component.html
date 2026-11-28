@@ -13,7 +13,7 @@
               [class.active]="infoOpen"
               (click)="toggleInfo()"
               [title]="'packages.examples' | translate">
-        <mat-icon>info</mat-icon>
+        <mat-icon class="icon-info">info</mat-icon>
       </button>
       <button class="primary-button" (click)="openAdd()">
         <mat-icon>add</mat-icon>
@@ -103,6 +103,18 @@
                 {{ pkg.durationHours }}&nbsp;h
               </span>
             }
+            @if (pkg.totalQuantity !== null) {
+              <span class="meta-item">
+                <mat-icon>inventory</mat-icon>
+                {{ 'packages.quota_short' | translate }}:&nbsp;{{ pkg.totalQuantity }}
+              </span>
+            }
+            @if (pkg.validFrom || pkg.validTo) {
+              <span class="meta-item">
+                <mat-icon>event</mat-icon>
+                {{ pkg.validFrom || '…' }} – {{ pkg.validTo || '…' }}
+              </span>
+            }
           </div>
 
           @if (pkg.includes.length) {
@@ -183,7 +195,6 @@
         <mat-icon>check</mat-icon>
         {{ 'common.saved' | translate }}
       } @else {
-        <mat-icon>save</mat-icon>
         {{ 'common.save' | translate }}
       }
     </button>
@@ -332,10 +343,41 @@
           }
         </div>
 
-        <!-- 5. Bild -->
+        <!-- 5. Verfügbarkeit -->
         <div class="section">
           <div class="section__title">
             <span class="section__num">5</span>
+            {{ 'packages.availability' | translate }}
+            <span class="section__optional">{{ 'common.optional' | translate }}</span>
+          </div>
+
+          <label class="field">
+            <span class="field__label">{{ 'packages.total_quantity' | translate }}</span>
+            <input type="number"
+                   [(ngModel)]="draft.totalQuantity"
+                   min="0"
+                   step="1"
+                   [placeholder]="'packages.total_quantity_ph' | translate">
+          </label>
+
+          <div class="field-row">
+            <label class="field">
+              <span class="field__label">{{ 'packages.valid_from' | translate }}</span>
+              <input type="date" [(ngModel)]="draft.validFrom">
+            </label>
+            <label class="field">
+              <span class="field__label">{{ 'packages.valid_to' | translate }}</span>
+              <input type="date" [(ngModel)]="draft.validTo" [min]="draft.validFrom ?? undefined">
+            </label>
+          </div>
+
+          <div class="section__hint">{{ 'packages.availability_hint' | translate }}</div>
+        </div>
+
+        <!-- 6. Bild -->
+        <div class="section">
+          <div class="section__title">
+            <span class="section__num">6</span>
             {{ 'packages.image' | translate }}
             <span class="section__optional">{{ 'common.optional' | translate }}</span>
           </div>

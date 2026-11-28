@@ -1,22 +1,25 @@
 @use '../../../styles/variables' as *;
 
+// Linksbündig wie alle anderen Seiten: kein "margin: 0 auto" (zentrierte den
+// Inhalt ab 1100px+Layout-Padding) und kein Eigen-Padding — der Seitenabstand
+// kommt einheitlich von .admin-layout__content.
 .gc {
-  padding: 32px;
-  max-width: 1100px;
-  margin: 0 auto;
+  max-width: 1400px;
 }
 
 // ── Header ──────────────────────────────────────────────────────────────────
 .gc__header {
   display: flex; align-items: flex-start; justify-content: space-between;
-  gap: 16px; margin-bottom: 28px; flex-wrap: wrap;
+  // Row-Gap 24px: auf schmaleren Breiten bricht .gc__header-actions unter den
+  // Subtitle um — dort war der Abstand zum Text vorher zu eng.
+  gap: 24px 16px; margin-bottom: 36px; flex-wrap: wrap;
 }
 .gc__header-left {}
 .gc__header-actions { display: flex; gap: 10px; flex-shrink: 0; }
 .gc__title {
   display: flex; align-items: center; gap: 10px;
   margin: 0 0 4px; font-size: 24px; font-weight: 700; color: $color-text-on-dark;
-  mat-icon { color: $color-accent; font-size: 28px; width: 28px; height: 28px; }
+  mat-icon { color: $color-accent-text; font-size: 28px; width: 28px; height: 28px; }
 }
 .gc__subtitle { margin: 0; font-size: 14px; color: $color-text-muted; }
 
@@ -50,7 +53,7 @@
 
   mat-icon { font-size: 28px; width: 28px; height: 28px; flex-shrink: 0; }
 
-  &--active   mat-icon { color: $color-accent; }
+  &--active   mat-icon { color: $color-accent-text; }
   &--redeemed mat-icon { color: $color-success; }
   &--revenue  mat-icon { color: $color-primary; }
 }
@@ -106,7 +109,7 @@
   min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px;
   font-size: 11px; font-weight: 700;
   background: rgba(var(--color-text-rgb), 0.08); color: $color-text-muted;
-  &--active { background: rgba(var(--color-accent-rgb), 0.2); color: $color-accent; }
+  &--active { background: var(--accent-soft-bg); color: $color-accent-text; }
 }
 
 // ── Loading / Empty ───────────────────────────────────────────────────────────
@@ -171,7 +174,7 @@
   padding: 3px 10px; border-radius: 20px; font-size: 11px; font-weight: 700;
   mat-icon { font-size: 13px; width: 13px; height: 13px; }
 
-  &--active   { background: rgba(var(--color-accent-rgb), 0.15);  color: $color-accent; }
+  &--active   { background: var(--accent-soft-bg);  color: $color-accent-text; }
   &--redeemed { background: rgba(var(--color-success-rgb), 0.15); color: $color-success; }
   &--expired  { background: rgba(var(--color-text-rgb), 0.07);    color: $color-text-muted; }
   &--post     { background: rgba(255, 152, 0, 0.15); color: #f57c00; }
@@ -278,23 +281,8 @@
   pointer-events: none;
 }
 
-.gc__postal-cost-save {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 8px 16px;
-  border-radius: 8px;
-  border: none;
-  background: $color-primary;
-  color: #fff;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: opacity .15s;
-  mat-icon { font-size: 15px; width: 15px; height: 15px; }
-  &:disabled { opacity: 0.6; cursor: not-allowed; }
-  &:hover:not(:disabled) { opacity: 0.85; }
-}
+// Der Speichern-Button nutzt jetzt die globale .save-button-Definition
+// (styles.scss) — hier bleibt nur die Positionierung in der Zeile.
 
 .gc__postal-cost-hint {
   display: flex;
@@ -355,6 +343,8 @@
 // ── Modal: Label-Optional ────────────────────────────────────────────────────
 .gc-modal__label-opt { font-weight: 400; opacity: 0.6; }
 
+.gc-modal__hint { font-size: 11px; color: $color-text-muted; }
+
 // ── Modal: Bild-Grid ─────────────────────────────────────────────────────────
 .gc-modal__img-grid {
   display: grid; grid-template-columns: repeat(auto-fill, minmax(90px, 1fr)); gap: 8px;
@@ -375,7 +365,7 @@
 .gc-modal__img-check {
   position: absolute; top: 4px; right: 4px;
   width: 18px; height: 18px; border-radius: 50%;
-  background: $color-primary; color: #fff;
+  background: $color-primary; color: #f0f0f0;
   display: flex; align-items: center; justify-content: center;
   mat-icon { font-size: 13px; width: 13px; height: 13px; }
 }
@@ -419,9 +409,9 @@
   padding: 6px 14px; border-radius: 7px; border: 1px solid $color-border;
   background: rgba(var(--color-text-rgb), 0.04); color: $color-text-on-dark;
   font-size: 13px; font-weight: 600; cursor: pointer; transition: all .12s;
-  &:hover { border-color: rgba(var(--color-accent-rgb), 0.4); background: rgba(var(--color-accent-rgb), 0.1); }
+  &:hover { border-color: var(--accent-soft-border); background: var(--accent-soft-bg-hover); }
   &--active {
-    background: rgba(var(--color-accent-rgb), 0.18); border-color: $color-accent; color: $color-accent;
+    background: var(--accent-soft-bg); border-color: $color-accent-text; color: $color-accent-text;
   }
 }
 
@@ -481,7 +471,7 @@
 .gc__img-card-badge {
   position: absolute; top: 6px; left: 6px;
   padding: 2px 7px; border-radius: 10px; font-size: 10px; font-weight: 700;
-  background: rgba(0,0,0,0.55); color: #fff; pointer-events: none;
+  background: rgba(0,0,0,0.55); color: #f0f0f0; pointer-events: none;
 }
 .gc__img-card-footer {
   display: flex; align-items: center; justify-content: space-between;
@@ -571,6 +561,56 @@
 }
 .gc__pm-sub { font-size: 12px; color: $color-text-muted; margin-top: 2px; }
 
+// ── Toggle-Switch ────────────────────────────────────────────────────────────
+// Identisch zu den Schaltern in Einstellungen (kreditkarte, allgemein, emails …).
+// Der Postversand-Schalter war vorher ein <button class="gc__pm-toggle"> ganz
+// ohne CSS — die Klasse existierte im Projekt an keiner Stelle als Regel, also
+// blieb der native Button-Look mit mat-icon stehen.
+.toggle {
+  position: relative;
+  display: inline-flex;
+  cursor: pointer;
+  flex-shrink: 0;
+
+  input { position: absolute; opacity: 0; width: 0; height: 0; }
+
+  &__track {
+    width: 44px;
+    height: 24px;
+    background: rgba(var(--color-text-rgb), 0.12);
+    border-radius: 99px;
+    transition: background 0.2s;
+    position: relative;
+  }
+
+  &__thumb {
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: #e1e1e1;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+    transition: transform 0.2s;
+  }
+
+  input:checked ~ .toggle__track {
+    background: var(--accent-soft-bg);
+  }
+
+  input:checked ~ .toggle__track .toggle__thumb {
+    transform: translateX(20px);
+    background: $color-accent;
+    box-shadow: 0 1px 6px rgba(var(--color-accent-rgb), 0.6);
+  }
+
+  input:disabled ~ .toggle__track {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+}
+
 .gc__pm-info-box {
   display: flex; align-items: flex-start; gap: 10px;
   padding: 12px 14px; border-radius: 10px;
@@ -581,7 +621,6 @@
 }
 
 @media (max-width: 640px) {
-  .gc { padding: 16px; }
   .gc__stats { grid-template-columns: 1fr; }
   .gc__card { flex-direction: column; }
   .gc__card-right { align-items: flex-start; }

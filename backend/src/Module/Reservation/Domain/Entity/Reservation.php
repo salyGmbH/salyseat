@@ -57,6 +57,10 @@ class Reservation
     #[ORM\Column]
     private int $partySize;
 
+    /** Anzahl gebuchter Kinderstühle — zählt gegen das online konfigurierte Limit pro Zeitfenster. */
+    #[ORM\Column(options: ['default' => 0])]
+    private int $kinderStuehle = 0;
+
     #[ORM\Column(nullable: true)]
     private ?int $tableNumber = null;
 
@@ -87,6 +91,20 @@ class Reservation
     /** Capture-Methode: null | 'automatic' (Sofortzahlung) | 'manual' (No-Show-Schutz) */
     #[ORM\Column(length: 20, nullable: true)]
     private ?string $paymentCaptureMethod = null;
+
+    /**
+     * War bei dieser Buchung eine No-Show-Kartenanzahlung erforderlich? Bei
+     * Modus 'always' entspricht das 1:1 dem Tenant-Schalter noShowSchutzAktiv,
+     * bei Modus 'risk_based' das Ergebnis von NoShowRiskScorer — hier dauerhaft
+     * festgehalten, damit auch bei späteren Rückfragen ("warum musste ich
+     * anzahlen?") nachvollziehbar bleibt, was zum Buchungszeitpunkt galt.
+     */
+    #[ORM\Column(options: ['default' => false])]
+    private bool $depositRequired = false;
+
+    /** Risiko-Score (0-100), der zur depositRequired-Entscheidung geführt hat — null wenn Modus 'always' war. */
+    #[ORM\Column(type: 'smallint', nullable: true)]
+    private ?int $depositRiskScore = null;
 
     /** Buchungskanal: 'online' | 'admin' | 'walk_in' */
     #[ORM\Column(length: 20, nullable: true)]
@@ -145,6 +163,7 @@ class Reservation
         ?string $guestNotes = null,
         ?string $guestFirstName = null,
         ?string $occasion = null,
+        int $kinderStuehle = 0,
     ) {
         $this->id = Uuid::v7();
         $this->venue = $venue;
@@ -156,6 +175,7 @@ class Reservation
         $this->guestNotes = $guestNotes;
         $this->occasion = $occasion;
         $this->partySize = $partySize;
+        $this->kinderStuehle = $kinderStuehle;
         $this->startsAt = $startsAt;
         $this->endsAt = $endsAt;
         $this->createdAt = new \DateTimeImmutable();
@@ -249,6 +269,10 @@ class Reservation
     {
         return $this->partySize;
     }
+    public function getKinderStuehle(): int
+    {
+        return $this->kinderStuehle;
+    }
     public function getTableNumber(): ?int
     {
         return $this->tableNumber;
@@ -326,12 +350,16 @@ class Reservation
         ?string $guestNotes,
         ?string $guestFirstName = null,
         ?string $occasion = null,
+        ?int $kinderStuehle = null,
     ): void {
         if ($guestName !== null) {
             $this->guestName = $guestName;
         }
         if ($partySize !== null) {
             $this->partySize = $partySize;
+        }
+        if ($kinderStuehle !== null) {
+            $this->kinderStuehle = $kinderStuehle;
         }
         if ($startsAt !== null) {
             $this->startsAt = $startsAt;
@@ -356,6 +384,14 @@ class Reservation
     public function getPaymentIntentId(): ?string      { return $this->paymentIntentId;      }
     public function getPaymentStatus(): ?string        { return $this->paymentStatus;         }
     public function getPaymentCaptureMethod(): ?string { return $this->paymentCaptureMethod;  }
+    public function isDepositRequired(): bool          { return $this->depositRequired;       }
+    public function getDepositRiskScore(): ?int        { return $this->depositRiskScore;      }
+
+    public function setDepositRequired(bool $required, ?int $riskScore = null): void
+    {
+        $this->depositRequired  = $required;
+        $this->depositRiskScore = $riskScore;
+    }
 
     public function setPaymentIntent(string $intentId, string $captureMethod = 'automatic'): void
     {

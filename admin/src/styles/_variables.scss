@@ -14,12 +14,22 @@ $color-primary:       var(--color-primary);
 $color-primary-dark:  var(--color-primary-dark);
 $color-accent:        var(--color-accent);
 $color-accent-dark:   var(--color-accent-dark);
+// Nur für Textfarben: im Hellmodus dunkles Gold (lesbar auf hellen Flächen
+// und auf --accent-soft-bg), im Dim-/Dark-Modus identisch mit $color-accent.
+$color-accent-text:   var(--color-accent-text);
+
+// Primär-Button. Eigene Variablen, weil $color-accent-text im Hellmodus #000
+// ist — als Fläche verwendet ergäbe das einen komplett schwarzen Button.
+// Hell: Primärblau, Dim/Dark: Akzent-Gelb (siehe styles.scss).
+$btn-primary-bg:       var(--btn-primary-bg);
+$btn-primary-bg-hover: var(--btn-primary-bg-hover);
+$btn-primary-fg:       var(--btn-primary-fg);
 
 // ─── Neutrals ────────────────────────────────────────────────────────────────
 $color-dark:          var(--color-dark);
 $color-dark-soft:     var(--color-dark-soft);
 $color-light:         #f4f5f7;                // statisch
-$color-white:         #ffffff;                // statisch
+$color-white:         #f0f0f0;                // statisch
 
 // ─── Surfaces (wechseln mit Theme) ───────────────────────────────────────────
 $color-bg:            var(--color-bg);

@@ -7,6 +7,7 @@ namespace App\Command;
 use App\Messenger\Message\SendReminderEmail;
 use App\Module\Tenant\Infrastructure\Persistence\DoctrineTenantRepository;
 use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Bridge\Doctrine\Types\UuidType;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
@@ -62,17 +63,25 @@ final class SendReminderEmailsCommand extends Command
             $windowStart = $now->modify(sprintf('+%d minutes', $windowMinutes - 5));
             $windowEnd   = $now->modify(sprintf('+%d minutes', $windowMinutes + 5));
 
+            // WICHTIG: Tenant-Filter läuft bewusst über IDENTITY(v.tenant) = :tenantId
+            // (Uuid-Wert, expliziter UuidType) statt v.tenant = :tenant (ganzes
+            // Tenant-Entity als Parameter). Letzteres band den Wert in Doctrine
+            // ORM 3.6 nicht über UuidType — der Query traf dadurch nie eine
+            // Reservierung (0 Treffer, egal welcher Tenant), Erinnerungsmails
+            // wurden dadurch faktisch nie verschickt. Per Testlauf verifiziert:
+            // v.tenant = :tenant (Entity) → 0 Treffer, IDENTITY(...) = :id
+            // (Uuid + UuidType) → korrekte Treffer.
             $reservations = $this->em->createQuery(
                 'SELECT r FROM App\Module\Reservation\Domain\Entity\Reservation r
                  JOIN r.venue v
-                 WHERE v.tenant = :tenant
+                 WHERE IDENTITY(v.tenant) = :tenantId
                    AND r.startsAt >= :windowStart
                    AND r.startsAt <= :windowEnd
                    AND r.reminderSentAt IS NULL
                    AND r.status IN (:statuses)
                    AND r.guestEmail != \'\'',
             )
-                ->setParameter('tenant', $tenant)
+                ->setParameter('tenantId', $tenant->getId(), UuidType::NAME)
                 ->setParameter('windowStart', $windowStart)
                 ->setParameter('windowEnd', $windowEnd)
                 ->setParameter('statuses', ['pending', 'confirmed'])

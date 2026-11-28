@@ -88,6 +88,19 @@ class Tenant
     #[ORM\Column(type: 'date_immutable', nullable: true)]
     private ?\DateTimeImmutable $contractStart = null;
 
+    /**
+     * Kontodaten für den SEPA-Lastschrift-Einzug der Abo-Gebühr durch uns.
+     * Bewusst als eigene Tenant-Spalte (nicht Teil von uiSettings) — sowohl
+     * Superadmin (Kunden-Verwaltung) als auch der Tenant selbst (Einstellungen
+     * → Allgemein) lesen/schreiben dieselbe Spalte, statt zwei Kopien
+     * synchron halten zu müssen. Struktur: {kontoinhaber, iban, bic,
+     * sepaMandatErteilt, sepaMandatDatum} — das Mandat wird bewusst nur vom
+     * Tenant selbst gesetzt (siehe Admin\TenantSettingsController), die
+     * Superadmin zeigt es nur lesend an.
+     */
+    #[ORM\Column(type: 'json', nullable: true)]
+    private ?array $bankDetails = null;
+
     public function __construct(string $name, string $slug)
     {
         $this->id = Uuid::v7();
@@ -237,4 +250,42 @@ class Tenant
 
     public function getContractStart(): ?\DateTimeImmutable { return $this->contractStart; }
     public function setContractStart(?\DateTimeImmutable $v): void { $this->contractStart = $v; }
+
+    /**
+     * Nächste rechnerische Fälligkeit, abgeleitet aus Vertragsbeginn + -dauer
+     * (kein Bezug zu einer echten Rechnungs-/Einzugs-Engine — die gibt es noch
+     * nicht, siehe CLAUDE.md-Kontext). Läuft vom Vertragsbeginn in vollen
+     * Perioden vor, bis ein Termin >= heute erreicht ist — funktioniert daher
+     * auch für lange zurückliegende Vertragsbeginne korrekt (z.B. 3 Jahre alter
+     * Jahresvertrag → nächste Fälligkeit ist der kommende Jahrestag, nicht der
+     * ursprüngliche Vertragsbeginn). Einmal hier implementiert, von Admin- und
+     * Superadmin-Controller gleichermaßen genutzt statt doppelt im Frontend.
+     */
+    public function nextDueDate(): ?\DateTimeImmutable
+    {
+        if ($this->contractStart === null || $this->contractDuration === null) {
+            return null;
+        }
+
+        $intervalSpec = match ($this->contractDuration) {
+            'monthly' => '+1 month',
+            'yearly'  => '+1 year',
+            '2yearly' => '+2 years',
+            default   => null,
+        };
+        if ($intervalSpec === null) {
+            return null;
+        }
+
+        $today = new \DateTimeImmutable('today');
+        $due   = $this->contractStart;
+        while ($due < $today) {
+            $due = $due->modify($intervalSpec);
+        }
+
+        return $due;
+    }
+
+    public function getBankDetails(): ?array { return $this->bankDetails; }
+    public function setBankDetails(?array $v): void { $this->bankDetails = $v; }
 }

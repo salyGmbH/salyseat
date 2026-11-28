@@ -71,8 +71,9 @@ export class OverviewComponent {
   items: SettingsItem[] = [
     { label: 'settings.abo',               route: 'abo',                    icon: 'workspace_premium' },  // Abo & Pakete
     { label: 'settings.general',           route: 'allgemein',              icon: 'tune' },               // Allgemeine Einstellungen
-    { label: 'settings.reviews',           route: 'bewertungen',            icon: 'rate_review', requiresFeature: 'bewertungen' }, // Gäste-Bewertungen
-    { label: 'settings.notifications',     route: 'notifications',          icon: 'notifications_active' },// Benachrichtigungen
+    // Gäste-Bewertungen bewusst NICHT als Kachel: die Seite hängt bereits als
+    // eigener Punkt in der linken Navigation (sidebar.component.html) — inkl.
+    // Ungelesen-Zähler. Die Route /einstellungen/bewertungen bleibt bestehen.
     { label: 'settings.permissions',       route: 'rechte',                 icon: 'admin_panel_settings' },// Berechtigungen
     { label: 'settings.emails',            route: 'emails',                 icon: 'mail',          requiresFeature: 'email-design' }, // E-Mails
     { label: 'settings.voucher_designer',  route: 'gutschein-designer',     icon: 'card_giftcard',  addonKey: 'vouchers' }, // Gutschein Designer

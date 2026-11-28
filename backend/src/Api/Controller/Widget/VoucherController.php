@@ -154,10 +154,12 @@ class VoucherController extends AbstractController
         }
 
         return $this->json([
-            'code'          => $voucher->getCode(),
-            'amount'        => $voucher->getAmount(),
-            'recipientName' => $voucher->getRecipientName(),
-            'expiresAt'     => $voucher->getExpiresAt()->format('Y-m-d'),
+            'code'           => $voucher->getCode(),
+            'amount'         => $voucher->getAmount(),
+            'recipientName'  => $voucher->getRecipientName(),
+            'expiresAt'      => $voucher->getExpiresAt()->format('Y-m-d'),
+            'deliveryMethod' => $voucher->getDeliveryMethod(),
+            'postalAddress'  => $voucher->getPostalAddress(),
         ], Response::HTTP_CREATED);
     }
 

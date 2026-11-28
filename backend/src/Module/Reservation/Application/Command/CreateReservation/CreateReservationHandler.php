@@ -10,8 +10,10 @@ use App\Module\Availability\Infrastructure\Persistence\DoctrineTableBlockReposit
 use App\Module\Reservation\Domain\Entity\Guest;
 use App\Module\Reservation\Domain\Entity\Reservation;
 use App\Module\Reservation\Domain\Repository\GuestRepositoryInterface;
+use App\Module\Reservation\Domain\Service\NoShowRiskScorer;
 use App\Module\Tenant\Domain\Entity\Tenant;
 use App\Module\Venue\Domain\Entity\Venue;
+use App\Shared\Phone\PhoneNumberNormalizer;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
@@ -26,6 +28,7 @@ final class CreateReservationHandler
         private readonly Connection $dbal,
         private readonly DoctrineTableBlockRepository $tableBlockRepo,
         private readonly LoggerInterface $logger,
+        private readonly NoShowRiskScorer $riskScorer,
     ) {}
 
     public function __invoke(CreateReservationCommand $cmd): Reservation
@@ -63,12 +66,20 @@ final class CreateReservationHandler
 
         $tenant = $venue->getTenant();
 
+        // Telefonnummer einmalig normalisieren (E.164) — wird sowohl für den
+        // neu angelegten Gast als auch für die Reservierung selbst verwendet,
+        // damit beide Kopien konsistent im selben Format gespeichert werden
+        // und die Telefonsuche im Admin zuverlässig matcht.
+        $normalizedGuestPhone = ($cmd->guestPhone !== null && $cmd->guestPhone !== '')
+            ? PhoneNumberNormalizer::normalize($cmd->guestPhone)
+            : $cmd->guestPhone;
+
         $guest = $this->guests->findByTenantAndEmail($tenant->getId(), $cmd->guestEmail);
 
         if ($guest === null) {
             $guest = new Guest($tenant, $cmd->guestName, $cmd->guestEmail);
-            if ($cmd->guestPhone !== null) {
-                $guest->setPhone($cmd->guestPhone);
+            if ($normalizedGuestPhone !== null) {
+                $guest->setPhone($normalizedGuestPhone);
             }
         }
 
@@ -87,11 +98,15 @@ final class CreateReservationHandler
             $cmd->partySize,
             $cmd->startsAt,
             $endsAt,
-            $cmd->guestPhone,
+            $normalizedGuestPhone,
             $cmd->guestNotes,
             $cmd->guestFirstName,
             $cmd->occasion,
+            $cmd->kinderStuehle,
         );
+
+        $this->applyDepositDecision($reservation, $tenant, $guest, $cmd->startsAt, $cmd->partySize);
+
         // ─── Race-Condition-Schutz ──────────────────────────────────────────────
         // Zwischen "ist der Tisch frei?" (Lesen) und dem tatsächlichen Speichern
         // lag bisher kein Schutz gegen parallele Requests: zwei gleichzeitige
@@ -112,6 +127,48 @@ final class CreateReservationHandler
         }
 
         try {
+            // ─── Kinderstühle-Kapazität ─────────────────────────────────────────────
+            // Die online konfigurierte Obergrenze (tenant.uiSettings.widgetFunctional.
+            // kinderStuehleOnline) wurde bisher nur im Frontend als statischer Stepper-
+            // Max-Wert verwendet — nie gegen bereits durch andere, zeitlich überlappende
+            // Reservierungen verbrauchte Kinderstühle geprüft. Dadurch konnte für
+            // dasselbe Zeitfenster beliebig oft die volle Anzahl "gleichzeitig" gebucht
+            // werden. Prüfung läuft innerhalb des Venue-Locks (wie die Tischprüfungen
+            // unten), damit zwei parallele Anfragen sich nicht gegenseitig überholen.
+            if ($cmd->kinderStuehle > 0) {
+                $uiSettings          = $tenant->getUiSettings() ?? [];
+                $kinderStuehleOnline = (int) ($uiSettings['widgetFunctional']['kinderStuehleOnline'] ?? 0);
+
+                if ($kinderStuehleOnline <= 0) {
+                    throw new \DomainException('Kinderstühle sind für dieses Venue aktuell nicht buchbar.');
+                }
+
+                $bereitsGebucht = (int) $this->dbal->fetchOne(
+                    'SELECT COALESCE(SUM(r.kinder_stuehle), 0)
+                       FROM reservations r
+                      WHERE r.venue_id  = UNHEX(REPLACE(?, \'-\', \'\'))
+                        AND r.status    NOT IN (\'cancelled\', \'completed\', \'no_show\')
+                        AND r.starts_at < ?
+                        AND r.ends_at   > ?',
+                    [$venue->getId()->toRfc4122(), $endsAt->format('Y-m-d H:i:s'), $cmd->startsAt->format('Y-m-d H:i:s')],
+                );
+
+                if ($bereitsGebucht + $cmd->kinderStuehle > $kinderStuehleOnline) {
+                    $verbleibend = max(0, $kinderStuehleOnline - $bereitsGebucht);
+                    $this->logger->warning('Reservierungsversuch: Kinderstühle-Limit überschritten', [
+                        'venue_id'    => $cmd->venueId,
+                        'angefragt'   => $cmd->kinderStuehle,
+                        'verbleibend' => $verbleibend,
+                        'starts_at'   => $cmd->startsAt->format(\DateTimeInterface::ATOM),
+                    ]);
+                    throw new \DomainException(
+                        $verbleibend > 0
+                            ? "Für diesen Zeitraum sind nur noch {$verbleibend} Kinderstuhl/Kinderstühle verfügbar."
+                            : 'Für diesen Zeitraum sind aktuell keine Kinderstühle mehr verfügbar.'
+                    );
+                }
+            }
+
             // ─── Automatische Tischzuweisung ──────────────────────────────────────
             // Nur im Widget-Flow (adminOverride=false): passendsten freien Tisch suchen.
             // Admin-Reservierungen ohne expliziten Tisch bleiben bewusst auf Warteliste —
@@ -268,6 +325,7 @@ final class CreateReservationHandler
             if ($cmd->packages !== null && count($cmd->packages) > 0) {
                 $availablePackages = $tenant->getUiSettings()['packages'] ?? [];
                 $totalQuantity     = 0;
+                $bookingDate       = $cmd->startsAt->format('Y-m-d');
 
                 foreach ($cmd->packages as $selection) {
                     $packageId = (string) ($selection['package_id'] ?? '');
@@ -286,6 +344,35 @@ final class CreateReservationHandler
                     }
                     if ($package === null || empty($package['active'])) {
                         throw new \DomainException('Das gewählte Package ist nicht verfügbar.');
+                    }
+
+                    // Gültigkeitszeitraum: das Package darf nur für Reservierungen gebucht
+                    // werden, deren Datum innerhalb von validFrom/validTo liegt (beide optional).
+                    $validFrom = $package['validFrom'] ?? null;
+                    $validTo   = $package['validTo']   ?? null;
+                    if ((!empty($validFrom) && $bookingDate < $validFrom)
+                        || (!empty($validTo) && $bookingDate > $validTo)) {
+                        throw new \DomainException('Das gewählte Package ist für dieses Datum nicht verfügbar.');
+                    }
+
+                    // Gesamtkontingent: Summe aller bisher nicht stornierten Buchungen dieses
+                    // Packages (über alle Reservierungen hinweg, s. Package::totalQuantity)
+                    // darf durch diese Buchung nicht überschritten werden.
+                    $packageTotalQuantity = isset($package['totalQuantity']) && $package['totalQuantity'] !== null && $package['totalQuantity'] !== ''
+                        ? (int) $package['totalQuantity']
+                        : null;
+                    if ($packageTotalQuantity !== null) {
+                        $alreadySold = (int) $this->dbal->fetchOne(
+                            'SELECT COALESCE(SUM(rp.quantity), 0)
+                               FROM reservation_packages rp
+                               INNER JOIN reservations r ON r.id = rp.reservation_id
+                              WHERE rp.package_id = ?
+                                AND r.status != \'cancelled\'',
+                            [$packageId],
+                        );
+                        if ($alreadySold + $quantity > $packageTotalQuantity) {
+                            throw new \DomainException('Für das gewählte Package ist nicht mehr genug Kontingent verfügbar.');
+                        }
                     }
 
                     $totalQuantity += $quantity;
@@ -418,6 +505,54 @@ final class CreateReservationHandler
             : null;
 
         return $threshold !== null && $guest->getNoShowCount() >= $threshold;
+    }
+
+    /**
+     * Entscheidet, ob für diese Reservierung eine No-Show-Kartenanzahlung
+     * erforderlich ist, und hält das Ergebnis auf der Reservation fest.
+     * Zwei Modi (tenant.uiSettings.widgetFunctional.noShowMode):
+     *  - 'always' (Default, unverändertes Altverhalten): Anzahlung für JEDE
+     *    Buchung, sobald noShowSchutzAktiv an ist — keine Risikoprüfung.
+     *  - 'risk_based': NoShowRiskScorer entscheidet pro Buchung anhand von
+     *    Gast-Historie, Vorlaufzeit und Personenzahl; nur bei Score über dem
+     *    vom Tenant gewählten Schwellenwert wird eine Karte verlangt.
+     * Bewusst außerhalb des Venue-Locks (hängt nicht von Tisch-/Kapazitäts-
+     * daten ab) und vor dem Anlegen des Reservation-Datensatzes, damit der
+     * Controller die Entscheidung direkt aus der zurückgegebenen Entity lesen
+     * kann, ohne einen separaten Rückgabewert einzuführen.
+     */
+    private function applyDepositDecision(
+        Reservation $reservation,
+        Tenant $tenant,
+        Guest $guest,
+        \DateTimeImmutable $startsAt,
+        int $partySize,
+    ): void {
+        $fn = $tenant->getUiSettings()['widgetFunctional'] ?? [];
+
+        if (!($fn['noShowSchutzAktiv'] ?? false)) {
+            return; // No-Show-Schutz komplett aus — nichts zu entscheiden
+        }
+
+        if (($fn['noShowMode'] ?? 'always') !== 'risk_based') {
+            $reservation->setDepositRequired(true); // Altverhalten: immer
+            return;
+        }
+
+        $threshold = (int) ($fn['noShowRiskThreshold'] ?? 50);
+        $result    = $this->riskScorer->score($guest, $startsAt, $partySize, new \DateTimeImmutable());
+        $required  = $result->exceeds($threshold);
+
+        $reservation->setDepositRequired($required, $result->total);
+
+        if ($required) {
+            $this->logger->info('No-Show-Risiko-Score verlangt Kartenanzahlung', [
+                'guest_email' => $guest->getEmail(),
+                'score'       => $result->total,
+                'threshold'   => $threshold,
+                'breakdown'   => $result->breakdown,
+            ]);
+        }
     }
 
     /** Clean-up-Zeit in Minuten — 0 wenn der Schalter in den Tenant-Settings aus ist. */

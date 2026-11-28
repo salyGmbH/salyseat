@@ -7,6 +7,7 @@ namespace App\Api\Controller\Admin;
 use App\Module\Staff\Domain\Entity\Staff;
 use App\Module\Staff\Infrastructure\Persistence\DoctrineStaffRepository;
 use App\Module\Tenant\Domain\Entity\Tenant;
+use App\Module\Tenant\Infrastructure\Persistence\DoctrineTenantRepository;
 use App\Module\User\Domain\Entity\User;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -22,9 +23,13 @@ class StaffController extends AbstractController
 {
     private const VALID_ROLES = ['admin', 'manager', 'staff'];
 
+    /** Tag-Key, der automatisch mit der Rolle 'admin' mitgeführt wird — s. syncAdminTag(). */
+    private const ADMIN_TAG_KEY = 'admin';
+
     public function __construct(
         private readonly EntityManagerInterface $em,
         private readonly DoctrineStaffRepository $repo,
+        private readonly DoctrineTenantRepository $tenants,
     ) {}
 
     #[Route('', name: 'admin_staff_list', methods: ['GET'])]
@@ -89,6 +94,11 @@ class StaffController extends AbstractController
         $number = $this->repo->nextEmployeeNumber($tenant);
         $staff  = new Staff($tenant, $number, $name, $email, $role);
 
+        if (isset($data['tags']) && is_array($data['tags'])) {
+            $staff->setTags(array_values(array_filter($data['tags'], 'is_string')));
+        }
+        $this->syncAdminTag($staff, $tenant);
+
         $this->em->persist($staff);
         $this->em->flush();
 
@@ -127,6 +137,10 @@ class StaffController extends AbstractController
         if (isset($data['active'])) {
             $staff->setActive((bool) $data['active']);
         }
+        if (array_key_exists('tags', $data) && is_array($data['tags'])) {
+            $staff->setTags(array_values(array_filter($data['tags'], 'is_string')));
+        }
+        $this->syncAdminTag($staff, $tenant);
 
         $this->em->flush();
 
@@ -180,6 +194,46 @@ class StaffController extends AbstractController
         return null;
     }
 
+    /**
+     * Hält den Tag 'admin' konsistent mit der aktuellen Rolle: wird automatisch
+     * gesetzt, sobald ein Mitarbeiter die Rolle 'admin' hat, und automatisch
+     * wieder entfernt, sobald er sie verliert — alle anderen (manuell vom
+     * Tenant gesetzten) Tags bleiben davon unberührt. Legt die Tag-Definition
+     * (Label + Farbe) einmalig in tenant.uiSettings.mitarbeiterTags an, falls
+     * sie noch nicht existiert, damit der Tag sofort sichtbar/filterbar ist
+     * (z.B. im Schichtplan-Filter), ohne dass der Tenant sie manuell anlegen muss.
+     */
+    private function syncAdminTag(Staff $staff, Tenant $tenant): void
+    {
+        $tags    = $staff->getTags();
+        $hasTag  = in_array(self::ADMIN_TAG_KEY, $tags, true);
+        $isAdmin = $staff->getRole() === 'admin';
+
+        if ($isAdmin && !$hasTag) {
+            $staff->setTags([...$tags, self::ADMIN_TAG_KEY]);
+        } elseif (!$isAdmin && $hasTag) {
+            $staff->setTags(array_values(array_filter($tags, fn (string $t) => $t !== self::ADMIN_TAG_KEY)));
+        }
+
+        if (!$isAdmin) {
+            return;
+        }
+
+        $settings = $tenant->getUiSettings() ?? [];
+        $existing = $settings['mitarbeiterTags'] ?? [];
+        $alreadyDefined = count(array_filter(
+            $existing,
+            fn (array $t) => ($t['key'] ?? null) === self::ADMIN_TAG_KEY,
+        )) > 0;
+
+        if (!$alreadyDefined) {
+            $existing[] = ['key' => self::ADMIN_TAG_KEY, 'label' => 'Admin', 'color' => '#dc2626'];
+            $settings['mitarbeiterTags'] = $existing;
+            $tenant->setUiSettings($settings);
+            $this->tenants->save($tenant);
+        }
+    }
+
     private function resolveStaff(string $id, User $user): ?Staff
     {
         $tenant = $user->getTenant();
@@ -208,6 +262,7 @@ class StaffController extends AbstractController
             'email'           => $s->getEmail(),
             'role'            => $s->getRole(),
             'active'          => $s->isActive(),
+            'tags'            => $s->getTags(),
             'created_at'      => $s->getCreatedAt()->format('Y-m-d'),
         ];
     }

@@ -8,7 +8,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  color: $color-accent;
+  color: $color-accent-text;
   padding: 6px;
   border-radius: 50%;
   flex-shrink: 0;
@@ -16,8 +16,8 @@
 
   mat-icon { font-size: 20px; }
 
-  &:hover { background: rgba(var(--color-accent-rgb), 0.1); transform: scale(1.05); }
-  &.active { background: rgba(var(--color-accent-rgb), 0.15); }
+  &:hover { background: var(--accent-soft-bg-hover); transform: scale(1.05); }
+  &.active { background: var(--accent-soft-bg); }
 }
 
 .info-box {
@@ -49,7 +49,7 @@
   display: flex;
   flex-direction: column;
   gap: 16px;
-  max-width: 1100px;
+  max-width: 1400px;
 }
 
 .settings-block {
@@ -68,7 +68,7 @@
     rgba(var(--color-accent-rgb), 0.12),
     rgba(var(--color-primary-rgb), 0.08)
   );
-  border: 1px solid rgba(var(--color-accent-rgb), 0.3);
+  border: 1px solid var(--accent-soft-border);
   border-radius: 14px;
   padding: 18px 20px;
 
@@ -81,7 +81,7 @@
       width: 32px;
       height: 32px;
       font-size: 30px;
-      color: $color-accent;
+      color: $color-accent-text;
       flex-shrink: 0;
     }
 
@@ -127,8 +127,8 @@
     height: 24px;
     padding: 0 6px;
     border-radius: 6px;
-    background: rgba(var(--color-accent-rgb), 0.18);
-    color: $color-accent;
+    background: var(--accent-soft-bg);
+    color: $color-accent-text;
     font-size: 11px;
     font-weight: 700;
     letter-spacing: 0.6px;
@@ -176,14 +176,14 @@
   position: relative;
 
   &:hover {
-    border-color: rgba(var(--color-accent-rgb), 0.5);
+    border-color: var(--accent-soft-border);
     transform: translateY(-2px);
     box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
   }
 
   &.is-active {
-    border-color: $color-accent;
-    background: rgba(var(--color-accent-rgb), 0.08);
+    border-color: $color-accent-text;
+    background: var(--accent-soft-bg);
     box-shadow: 0 0 0 3px rgba(var(--color-accent-rgb), 0.18);
   }
 
@@ -228,16 +228,16 @@
   }
 
   &.is-active &__sketch {
-    background: rgba(var(--color-accent-rgb), 0.08);
+    background: var(--accent-soft-bg);
     border-style: solid;
-    border-color: rgba(var(--color-accent-rgb), 0.3);
+    border-color: var(--accent-soft-border);
 
     .sketch-block      { fill: $color-accent; }
     .sketch-row        { fill: rgba(var(--color-accent-rgb), 0.5); }
     .sketch-row--cta   { fill: $color-accent; }
     .sketch-cta-outline { stroke: $color-accent; }
     .sketch-bg         { fill: rgba(var(--color-accent-rgb), 0.08); }
-    .sketch-card       { fill: rgba(255,255,255,0.6); stroke: rgba(var(--color-accent-rgb), 0.3); }
+    .sketch-card       { fill: rgba(225,225,225,0.6); stroke: rgba(var(--color-accent-rgb), 0.3); }
     .sketch-line       { fill: rgba(var(--color-accent-rgb), 0.5); }
   }
 
@@ -260,7 +260,7 @@
   }
 
   &__check {
-    color: $color-accent;
+    color: $color-accent-text;
     font-size: 18px;
     width: 18px;
     height: 18px;
@@ -269,7 +269,7 @@
   &__tagline {
     font-size: 12px;
     font-weight: 600;
-    color: $color-accent;
+    color: $color-accent-text;
     letter-spacing: 0.2px;
   }
 
@@ -357,7 +357,7 @@
       width: 16px;
       height: 16px;
       font-size: 16px;
-      color: $color-accent;
+      color: $color-accent-text;
     }
   }
 }
@@ -420,7 +420,7 @@
   border-radius: 36px;
   padding: 10px;
   box-shadow: 0 18px 38px rgba(0, 0, 0, 0.32),
-              inset 0 0 0 1.5px rgba(255, 255, 255, 0.08);
+              inset 0 0 0 1.5px rgba(225, 225, 225, 0.08);
 
   &__notch {
     position: absolute;
@@ -442,13 +442,13 @@
     width: 100px;
     height: 4px;
     border-radius: 999px;
-    background: rgba(255, 255, 255, 0.45);
+    background: rgba(225, 225, 225, 0.45);
   }
 
   &__screen {
     width: 100%;
     height: 100%;
-    background: #ffffff;
+    background: #e1e1e1;
     border-radius: 28px;
     overflow: hidden;
     display: flex;
@@ -518,13 +518,16 @@
 .preview {
   // Defaults — werden durch [ngStyle]="previewStyle()" zur Laufzeit
   // überschrieben. So funktioniert die Vorschau auch ohne Bindings.
-  --preview-text:        #1f2937;
-  --preview-muted:       #6b7280;
-  --preview-border:      #e5e7eb;
-  --preview-bg:          #ffffff;
-  --preview-card-bg:     #ffffff;
-  --preview-soft:        #f9fafb;
-  --preview-primary:     #2563eb;
+  // Werte spiegeln DEFAULT_WIDGET_DESIGN (../../../services/
+  // tenant-settings.service.ts). Bei Änderungen dort hier mitziehen.
+  --preview-text:        #eaf0fa;
+  --preview-muted:       rgba(255, 255, 255, 0.6);
+  --preview-border:      rgba(255, 255, 255, 0.14);
+  --preview-bg:          #1e2b47;
+  --preview-card-bg:     #1e2b47;
+  --preview-soft:        rgba(255, 255, 255, 0.06);
+  --preview-primary:     #ffc107;
+  --preview-on-primary:  #111827;
   --preview-base:        14px;
   --preview-radius:      10px;
   --preview-radius-cta:  10px;
@@ -668,7 +671,7 @@
     border: none;
     cursor: default;
     background: var(--preview-primary);
-    color: #fff;
+    color: var(--preview-on-primary, #fff);
     border-radius: var(--preview-radius-cta);
     padding: 14px 16px;
     font-size: 1em;
@@ -698,6 +701,17 @@
   align-items: center;
   gap: 18px;
   text-align: center;
+  // Muss identisch zu .preview-card im echten Widget bleiben
+  // (widget/src/app/pages/start/start.component.scss). Die Kachel steht auf
+  // dem dunklen Seitenverlauf und hätte ohne eigene Kante nur ~1,3:1 Kontrast
+  // zur Seite. Haarlinie + weicher Schein in der Markenfarbe trennen sie ab
+  // und liefern den Neon-Look des Admin-Layouts; die Farbanteile sind klein
+  // genug, dass es auch bei heller Markenfarbe dezent bleibt.
+  border-radius: var(--preview-radius);
+  border: 1px solid color-mix(in srgb, var(--preview-primary) 24%, var(--preview-border));
+  box-shadow:
+    0 4px 24px rgba(0, 0, 0, 0.35),
+    0 14px 48px -14px color-mix(in srgb, var(--preview-primary) 32%, transparent);
 
   &__hero {
     width: 78%;
@@ -952,6 +966,8 @@
   }
 
   // Outlined CTA — typischer Look für den Karten-Stil
+  // Gefüllt in Markenfarbe — muss identisch zum echten Widget bleiben, siehe
+  // widget/src/app/pages/start/start.component.scss (.preview-card__cta).
   &__cta {
     appearance: none;
     cursor: pointer;
@@ -959,23 +975,27 @@
     width: 86%;
     max-width: 320px;
     padding: 14px 20px;
-    background: transparent;
-    color: var(--preview-text);
-    border: 1.5px solid var(--preview-text);
+    background: var(--preview-primary);
+    color: var(--preview-on-primary, #fff);
+    border: 1.5px solid var(--preview-primary);
     border-radius: var(--preview-radius-cta);
+    box-shadow: 0 6px 18px color-mix(in srgb, var(--preview-primary) 30%, transparent);
     font-family: inherit;
     font-size: 1.1em;
-    font-weight: 500;
-    transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    font-weight: 600;
+    letter-spacing: 0.3px;
+    transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
 
     &:hover {
-      background: color-mix(in srgb, var(--preview-text) 6%, transparent);
+      background: color-mix(in srgb, var(--preview-primary) 88%, black);
+      color: var(--preview-on-primary, #fff);
+      border-color: color-mix(in srgb, var(--preview-primary) 88%, black);
     }
 
     // Schritt-2-Variante: gefüllt in Markenfarbe (visuell „final action")
     &--submit {
       background: var(--preview-primary);
-      color: #fff;
+      color: var(--preview-on-primary, #fff);
       border-color: var(--preview-primary);
       box-shadow: 0 4px 14px color-mix(in srgb, var(--preview-primary) 35%, transparent);
       flex: 1 1 0;
@@ -983,19 +1003,32 @@
       max-width: none;
       width: auto;
 
+      // color: #fff hier erneut explizit setzen: &__cta (Basisklasse, s.o.)
+      // hat eine eigene &:hover-Regel mit color: var(--preview-primary), die
+      // wegen der :hover-Pseudoklasse eine höhere Spezifität hat als die
+      // einfache &--submit-Regel (color: #fff) oben und diese sonst beim
+      // Hovern überschreiben würde — der Button-Text würde dann in der
+      // Primärfarbe erscheinen und auf dem (ebenfalls primärfarbenen)
+      // Button-Hintergrund unsichtbar werden.
       &:hover {
         background: color-mix(in srgb, var(--preview-primary) 88%, black);
+        color: var(--preview-on-primary, #fff);
       }
 
-      // Solange die DSGVO-Einwilligung fehlt, sieht der Button „disabled" aus
+      // Solange die DSGVO-Einwilligung fehlt, sieht der Button „disabled" aus.
+      // Wichtig: die Füllung bleibt die volle Markenfarbe (var(--preview-primary))
+      // und wird nur per opacity/saturate gedämpft — KEIN color-mix() Richtung
+      // --preview-bg mehr. Je nach eingestellter Hintergrundfarbe konnte der
+      // Button sonst fast weiß werden, während der Button-Text fest weiß
+      // (color: #fff) bleibt — der Text wurde dadurch praktisch unsichtbar.
       &.is-disabled {
-        background: color-mix(in srgb, var(--preview-primary) 35%, var(--preview-bg));
         border-color: color-mix(in srgb, var(--preview-primary) 25%, transparent);
         box-shadow: none;
         cursor: not-allowed;
-        opacity: 0.85;
+        opacity: 0.5;
+        filter: saturate(0.6);
 
-        &:hover { background: color-mix(in srgb, var(--preview-primary) 35%, var(--preview-bg)); }
+        &:hover { background: var(--preview-primary); }
       }
     }
   }
@@ -1038,7 +1071,7 @@
         font-size: 14px;
         width: 14px;
         height: 14px;
-        color: #fff;
+        color: #f0f0f0;
       }
     }
 
@@ -1189,6 +1222,19 @@
   justify-content: flex-end;
   padding: 32px;
 
+  // Ohne Bild kein leeres Grau, sondern derselbe Marken-Verlauf wie im echten
+  // Widget (widget/src/app/pages/start/start.component.scss). Beide Stellen
+  // müssen identisch bleiben, sonst weicht die Vorschau vom Ergebnis ab.
+  &:not(.has-image) {
+    background-image:
+      radial-gradient(120% 90% at 12% 18%,
+        color-mix(in srgb, var(--preview-accent, #ffc107) 26%, transparent) 0%,
+        transparent 58%),
+      linear-gradient(140deg,
+        color-mix(in srgb, var(--preview-primary) 92%, #fff) 0%,
+        color-mix(in srgb, var(--preview-primary) 70%, #000) 100%);
+  }
+
   // Dunkler Schleier auf dem Hintergrundbild — bessere Lesbarkeit der Karte
   &.has-image::before {
     content: '';
@@ -1211,7 +1257,7 @@
     align-items: center;
     justify-content: center;
     gap: 8px;
-    color: var(--preview-muted);
+    color: rgba(255, 255, 255, 0.55);
     font-size: 0.85em;
     letter-spacing: 0.4px;
 
@@ -1359,7 +1405,7 @@
     padding: 12px 18px;
     border: none;
     background: var(--preview-primary);
-    color: #fff;
+    color: var(--preview-on-primary, #fff);
     border-radius: var(--preview-radius-cta);
     font-family: inherit;
     font-size: 0.95em;
@@ -1546,7 +1592,7 @@
 
     &.is-selected {
       background: var(--preview-primary);
-      color: #fff;
+      color: var(--preview-on-primary, #fff);
       border-color: var(--preview-primary);
       box-shadow: 0 4px 12px color-mix(in srgb, var(--preview-primary) 35%, transparent);
       font-weight: 700;
@@ -1598,10 +1644,10 @@
 
     &.is-selected {
       background: var(--preview-primary);
-      color: #fff;
+      color: var(--preview-on-primary, #fff);
       border-color: var(--preview-primary);
       box-shadow: 0 4px 12px color-mix(in srgb, var(--preview-primary) 35%, transparent);
-      &::before { width: 100%; background: #fff; opacity: 0.55; }
+      &::before { width: 100%; background: #e1e1e1; opacity: 0.55; }
     }
   }
 
@@ -1664,8 +1710,8 @@
       box-shadow: 0 4px 12px color-mix(in srgb, var(--preview-primary) 35%, transparent);
 
       .preview-sidebar__seat-icon,
-      .preview-sidebar__seat-count { color: #fff; }
-      .preview-sidebar__seat-label { color: rgba(255, 255, 255, 0.85); }
+      .preview-sidebar__seat-count { color: #f0f0f0; }
+      .preview-sidebar__seat-label { color: rgba(225, 225, 225, 0.85); }
     }
   }
 
@@ -1734,7 +1780,7 @@
         font-size: 12px;
         width: 12px;
         height: 12px;
-        color: #fff;
+        color: #f0f0f0;
       }
     }
 
@@ -1812,15 +1858,18 @@
 
     &:hover { background: color-mix(in srgb, var(--preview-primary) 88%, black); }
 
-    // Solange die DSGVO-Einwilligung fehlt, sieht der Submit „disabled" aus
+    // Solange die DSGVO-Einwilligung fehlt, sieht der Submit „disabled" aus.
+    // Wie bei .preview-card: Füllung bleibt var(--preview-primary), nur per
+    // opacity/saturate gedämpft — sonst wird der Button je nach eingestellter
+    // Hintergrundfarbe zu hell und der fest weiße Button-Text unlesbar.
     &.is-disabled {
-      background: color-mix(in srgb, var(--preview-primary) 35%, var(--preview-bg));
       box-shadow: none;
       cursor: not-allowed;
-      opacity: 0.85;
+      opacity: 0.5;
+      filter: saturate(0.6);
 
       &:hover {
-        background: color-mix(in srgb, var(--preview-primary) 35%, var(--preview-bg));
+        background: var(--preview-primary);
       }
     }
   }
@@ -1860,85 +1909,77 @@
   overflow: hidden;
   border-radius: inherit;
 
-  // ── „Live"-Statusleiste oben ──────────────────────────────────────────
-  // Dunkler Streifen als technisches Akzent-Element. Nutzt die Textfarbe
-  // (gemixt mit BG) für ein dezentes „Cockpit-Display"-Feeling.
-  &__statusbar {
+  // ── Fortschritts-Leiste OBERHALB der Kachel ───────────────────────────
+  // Ersetzt die frühere „Live"-Statusleiste in der Karte: sitzt jetzt als
+  // eigenständige Pille über der Vorschau-Kachel und zeigt den aktuellen
+  // Schritt inkl. Kurzlabel — angelehnt an die Schritt-Anzeige des echten
+  // Widgets, nur kompakter für die Einstellungen-Vorschau.
+  &__topsteps {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    padding: 10px 16px;
-    background: color-mix(in srgb, var(--preview-text) 92%, transparent);
-    color: color-mix(in srgb, var(--preview-bg) 90%, transparent);
-    font-size: 0.7em;
-    letter-spacing: 1.4px;
-    text-transform: uppercase;
-    font-weight: 700;
-  }
-
-  &__live {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-  }
-
-  // Pulsierender Dot — animierter „Live"-Indikator in Markenfarbe
-  &__live-dot {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: var(--preview-primary);
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--preview-primary) 70%, transparent);
-    animation: preview-stacked-pulse 1.6s ease-out infinite;
-  }
-
-  @keyframes preview-stacked-pulse {
-    0%   { box-shadow: 0 0 0 0   color-mix(in srgb, var(--preview-primary) 65%, transparent); }
-    70%  { box-shadow: 0 0 0 8px color-mix(in srgb, var(--preview-primary)  0%, transparent); }
-    100% { box-shadow: 0 0 0 0   color-mix(in srgb, var(--preview-primary)  0%, transparent); }
-  }
-
-  &__live-label {
-    font-size: 0.95em;
-    color: inherit;
-  }
-
-  &__steps {
-    display: inline-flex;
-    align-items: center;
+    justify-content: center;
     gap: 6px;
+    width: fit-content;
+    margin: 0 auto 10px;
+    padding: 5px 8px;
+    background: color-mix(in srgb, var(--preview-primary) 7%, var(--preview-card-bg));
+    border: 1px solid color-mix(in srgb, var(--preview-primary) 22%, transparent);
+    border-radius: 999px;
   }
 
   &__step {
     display: inline-flex;
     align-items: center;
-    justify-content: center;
-    width: 18px;
-    height: 18px;
-    border-radius: 50%;
-    background: color-mix(in srgb, var(--preview-bg) 18%, transparent);
-    color: color-mix(in srgb, var(--preview-bg) 70%, transparent);
-    font-size: 0.85em;
-    font-weight: 700;
-    transition: 0.2s ease;
+    gap: 6px;
+    padding: 3px 10px 3px 3px;
+    border-radius: 999px;
+    transition: background 0.2s ease;
 
     &.is-active {
-      background: var(--preview-primary);
-      color: #fff;
-      box-shadow: 0 0 0 3px color-mix(in srgb, var(--preview-primary) 25%, transparent);
+      background: color-mix(in srgb, var(--preview-primary) 14%, transparent);
+
+      .preview-stacked__step-num {
+        background: var(--preview-primary);
+        color: var(--preview-on-primary, #fff);
+        box-shadow: 0 0 0 3px color-mix(in srgb, var(--preview-primary) 22%, transparent);
+      }
+
+      .preview-stacked__step-label { color: var(--preview-text); }
     }
 
-    &.is-done {
+    &.is-done .preview-stacked__step-num {
       background: color-mix(in srgb, var(--preview-primary) 70%, transparent);
-      color: #fff;
+      color: var(--preview-on-primary, #fff);
     }
+  }
+
+  &__step-num {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    flex-shrink: 0;
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--preview-text) 14%, transparent);
+    color: color-mix(in srgb, var(--preview-text) 65%, transparent);
+    font-size: 0.75em;
+    font-weight: 700;
+    transition: 0.2s ease;
+  }
+
+  &__step-label {
+    font-size: 0.72em;
+    font-weight: 600;
+    color: var(--preview-muted);
+    white-space: nowrap;
+    transition: color 0.2s ease;
   }
 
   &__step-bar {
     width: 14px;
     height: 2px;
-    background: color-mix(in srgb, var(--preview-bg) 18%, transparent);
+    background: color-mix(in srgb, var(--preview-text) 16%, transparent);
     border-radius: 999px;
     transition: 0.2s ease;
 
@@ -2187,7 +2228,7 @@
 
     &.is-selected {
       background: var(--preview-primary);
-      color: #fff;
+      color: var(--preview-on-primary, #fff);
       border-color: var(--preview-primary);
       box-shadow: 0 4px 10px color-mix(in srgb, var(--preview-primary) 35%, transparent);
     }
@@ -2226,7 +2267,7 @@
     &.is-selected {
       background: var(--preview-primary);
       border-color: var(--preview-primary);
-      color: #fff;
+      color: var(--preview-on-primary, #fff);
       box-shadow: 0 4px 10px color-mix(in srgb, var(--preview-primary) 35%, transparent);
     }
   }
@@ -2277,10 +2318,10 @@
     &.is-selected {
       background: var(--preview-primary);
       border-color: var(--preview-primary);
-      color: #fff;
+      color: var(--preview-on-primary, #fff);
       box-shadow: 0 4px 10px color-mix(in srgb, var(--preview-primary) 35%, transparent);
 
-      .preview-stacked__seat-label { color: rgba(255, 255, 255, 0.85); }
+      .preview-stacked__seat-label { color: rgba(225, 225, 225, 0.85); }
     }
   }
 
@@ -2291,7 +2332,7 @@
     margin: 0 20px 20px;
     padding: 14px 18px;
     background: var(--preview-primary);
-    color: #fff;
+    color: var(--preview-on-primary, #fff);
     border: none;
     border-radius: var(--preview-radius-cta);
     font-family: inherit;
@@ -2448,7 +2489,7 @@
         font-size: 13px;
         width: 13px;
         height: 13px;
-        color: #fff;
+        color: #f0f0f0;
       }
     }
 
@@ -2580,7 +2621,7 @@
 
   &__step.is-active &__step-num {
     background: var(--preview-primary);
-    color: #fff;
+    color: var(--preview-on-primary, #fff);
     box-shadow: 0 0 0 4px color-mix(in srgb, var(--preview-primary) 18%, transparent);
   }
 
@@ -2874,7 +2915,7 @@
     &.is-checked .preview-planner__consent-box {
       background: var(--preview-primary);
       border-color: var(--preview-primary);
-      color: #fff;
+      color: var(--preview-on-primary, #fff);
     }
   }
 
@@ -3019,7 +3060,7 @@
 
     &.is-selected {
       background: var(--preview-primary);
-      color: #fff;
+      color: var(--preview-on-primary, #fff);
       font-weight: 700;
       border-color: var(--preview-primary);
     }
@@ -3069,7 +3110,7 @@
 
     &.is-selected {
       background: var(--preview-primary);
-      color: #fff;
+      color: var(--preview-on-primary, #fff);
       border-color: var(--preview-primary);
       box-shadow: 0 4px 12px color-mix(in srgb, var(--preview-primary) 35%, transparent);
     }
@@ -3095,7 +3136,7 @@
     flex-shrink: 0;
     color: var(--preview-primary);
   }
-  &__chip--seat.is-selected &__chip-icon { color: #fff; }
+  &__chip--seat.is-selected &__chip-icon { color: #f0f0f0; }
   &__chip-label {
     text-align: center;
     min-width: 0;
@@ -3163,7 +3204,7 @@
     pointer-events: none;
 
     &.is-available { fill: var(--preview-primary); }
-    &.is-selected  { fill: #fff; }
+    &.is-selected  { fill: #e1e1e1; }
   }
 
   // Nadel: Linie vom Zentrum zum ausgewählten Tick + kleiner Punkt am Ende.
@@ -3494,7 +3535,7 @@
 
     &:focus {
       outline: none;
-      border-color: $color-accent;
+      border-color: $color-accent-text;
       box-shadow: 0 0 0 3px rgba(var(--color-accent-rgb), 0.18);
     }
 
@@ -3540,13 +3581,13 @@
     width: 18px;
     height: 18px;
     border-radius: 50%;
-    background: #fff;
+    background: #e1e1e1;
     box-shadow: 0 1px 4px rgba(0,0,0,0.25);
     transition: transform 0.2s;
   }
 
   input:checked ~ .toggle__track {
-    background: rgba(var(--color-accent-rgb), 0.35);
+    background: var(--accent-soft-bg);
   }
   input:checked ~ .toggle__track .toggle__thumb {
     transform: translateX(20px);
@@ -3587,8 +3628,8 @@
     &:hover { color: $color-text-on-dark; }
 
     &.is-active {
-      background: rgba(var(--color-accent-rgb), 0.18);
-      color: $color-accent;
+      background: var(--accent-soft-bg);
+      color: $color-accent-text;
     }
   }
 }
@@ -3617,13 +3658,13 @@
   transition: 0.15s;
 
   &:hover {
-    border-color: rgba(var(--color-accent-rgb), 0.5);
+    border-color: var(--accent-soft-border);
     transform: translateY(-1px);
   }
 
   &.is-active {
-    border-color: $color-accent;
-    background: rgba(var(--color-accent-rgb), 0.08);
+    border-color: $color-accent-text;
+    background: var(--accent-soft-bg);
     box-shadow: 0 0 0 3px rgba(var(--color-accent-rgb), 0.15);
   }
 
@@ -3663,7 +3704,7 @@
   }
 
   &__check {
-    color: $color-accent;
+    color: $color-accent-text;
     font-size: 16px;
     width: 16px;
     height: 16px;
@@ -3706,12 +3747,12 @@
   gap: 1px;
   transition: 0.15s;
 
-  &:hover { border-color: rgba(var(--color-accent-rgb), 0.5); }
+  &:hover { border-color: var(--accent-soft-border); }
 
   &.is-active {
-    background: rgba(var(--color-accent-rgb), 0.12);
-    border-color: $color-accent;
-    color: $color-accent;
+    background: var(--accent-soft-bg);
+    border-color: $color-accent-text;
+    color: $color-accent-text;
   }
 
   &__label {
@@ -3724,7 +3765,7 @@
     color: $color-text-muted;
   }
 
-  &.is-active &__hint { color: $color-accent; opacity: 0.8; }
+  &.is-active &__hint { color: $color-accent-text; opacity: 0.8; }
 }
 
 // ── Farben-Sektion ────────────────────────────────────────────────────
@@ -3829,14 +3870,156 @@
     border-radius: 8px;
     transition: 0.12s;
     box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.15);
+    // Bezugspunkt fuer die ::after-Markierung bei &.is-unreadable.
+    position: relative;
 
     &:hover { transform: scale(1.08); }
 
     &.is-active {
-      border-color: $color-accent;
+      border-color: $color-accent-text;
       box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.15),
                   0 0 0 3px rgba(var(--color-accent-rgb), 0.25);
     }
+
+    // Farbe hat auf der aktuellen Kachel zu wenig Kontrast und wuerde vom
+    // Widget verworfen. Bewusst NICHT disabled: der Kunde darf sie waehlen
+    // (und sieht dann den Hinweis), soll aber vorher gewarnt sein.
+    &.is-unreadable {
+      opacity: 0.55;
+
+      &:hover { opacity: 0.85; }
+
+      &::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        border-radius: 8px;
+        // Diagonaler Strich als "geht hier nicht"-Markierung.
+        // Heller Kern mit dunklen Raendern: liegt direkt auf dem Farbfeld,
+        // dessen Farbe der Kunde frei waehlt — eine einfarbige Linie waere
+        // mal auf Weiss, mal auf Schwarz unsichtbar. Die Doppelkante haelt
+        // in Hell- wie Dunkel-Theme und auf jedem Preset.
+        background: linear-gradient(
+          to top left,
+          transparent calc(50% - 1.6px),
+          rgba(0, 0, 0, 0.45)       calc(50% - 1.6px),
+          rgba(255, 255, 255, 0.95) calc(50% - 0.6px),
+          rgba(255, 255, 255, 0.95) calc(50% + 0.6px),
+          rgba(0, 0, 0, 0.45)       calc(50% + 0.6px),
+          transparent calc(50% + 1.6px)
+        );
+      }
+    }
+  }
+}
+
+// ── Kontrast-Hinweis unter der Textfarbe ─────────────────────────────
+// Erscheint nur, wenn das Live-Widget die gewaehlte Textfarbe ersetzt.
+//
+// Durchgehend ueber Theme-Variablen gebaut (--color-warn-rgb, $color-text,
+// $color-surface), damit der Kasten in Hell, Dim und Dunkel funktioniert.
+// Harte Hex-Werte waeren im Dark-Mode als oranger Text auf dunklem Grund
+// gelandet — lesbar schlecht und optisch ein Fremdkoerper.
+.contrast-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  margin-top: 14px;
+  padding: 12px 14px;
+  border: 1px solid rgba(var(--color-warn-rgb), 0.28);
+  background: rgba(var(--color-warn-rgb), 0.07);
+  border-radius: 11px;
+
+  &__icon {
+    flex: none;
+    font-size: 20px;
+    width: 20px;
+    height: 20px;
+    margin-top: 1px;
+    color: $color-warn;
+  }
+
+  &__body {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+    flex: 1;
+  }
+
+  // Kernaussage (der konkrete Kontrastwert) als Titelzeile.
+  &__title {
+    margin: 0;
+    font-size: 0.84rem;
+    font-weight: 600;
+    line-height: 1.4;
+    color: $color-text;
+  }
+
+  // Erklaerung bewusst in der gedaempften Textfarbe, nicht in Warn-Orange:
+  // Orange auf dunklem Grund ist schlecht lesbar und wirkt wie ein Fehler.
+  // Die Signalfarbe tragen hier Rahmen und Icon.
+  &__sub {
+    margin: 3px 0 0;
+    font-size: 0.78rem;
+    line-height: 1.5;
+    color: $color-text-muted;
+  }
+
+  &__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  &__btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    appearance: none;
+    cursor: pointer;
+    font: inherit;
+    font-size: 0.78rem;
+    font-weight: 500;
+    padding: 6px 12px;
+    border-radius: 8px;
+    border: 1px solid $color-border;
+    background: $color-surface;
+    color: $color-text;
+    transition: 0.14s ease;
+
+    &:hover {
+      border-color: rgba(var(--color-warn-rgb), 0.55);
+      background: rgba(var(--color-warn-rgb), 0.10);
+    }
+
+    &:focus-visible {
+      outline: 2px solid rgba(var(--color-warn-rgb), 0.6);
+      outline-offset: 2px;
+    }
+
+    &--primary {
+      border-color: rgba(var(--color-warn-rgb), 0.45);
+      background: rgba(var(--color-warn-rgb), 0.12);
+      font-weight: 600;
+
+      &:hover { background: rgba(var(--color-warn-rgb), 0.20); }
+    }
+  }
+
+  // Farbfeld im "Kachel aufhellen"-Button: zeigt vorab, welcher Ton gesetzt
+  // wird. Heller Rahmen, damit es auf hellem wie dunklem Grund abgesetzt ist.
+  &__dot {
+    width: 14px;
+    height: 14px;
+    border-radius: 4px;
+    flex: none;
+    box-shadow: inset 0 0 0 1px rgba(var(--color-text-rgb), 0.35);
+  }
+
+  @media (max-width: 600px) {
+    &__actions { width: 100%; }
+    &__btn     { flex: 1 1 auto; justify-content: center; }
   }
 }
 
@@ -3881,6 +4064,38 @@
   }
 }
 
+// ── Hinweis: Bild ueberdeckt die Seiten-Hintergrundfarbe ─────────────
+// Erscheint nur, wenn der aktive Stil ein Layout-Hintergrundbild traegt.
+// Ohne den Hinweis stellt man hier eine Farbe ein und wundert sich, dass
+// die Vorschau sich nicht rührt.
+//
+// Bewusst ruhiger gehalten als .contrast-notice: das ist kein Problem,
+// das man beheben muss, sondern nur eine Erklaerung. Daher gedaempfte
+// Flaeche ueber Theme-Variablen statt Warn-Orange — haelt in Hell, Dim
+// und Dunkel gleichermassen.
+.page-bg-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  border: 1px solid $color-border;
+  background: $color-bg;
+  border-radius: 10px;
+  font-size: 0.78rem;
+  line-height: 1.5;
+  color: $color-text-muted;
+
+  &__icon {
+    flex: none;
+    font-size: 17px;
+    width: 17px;
+    height: 17px;
+    margin-top: 1px;
+    color: $color-text-muted;
+  }
+}
+
 // ── Seiten-Hintergrundbild Preview ────────────────────────────────────
 .page-bg-image {
   width: 100%;
@@ -3911,7 +4126,7 @@
     appearance: none;
     border: none;
     background: rgba(0, 0, 0, 0.55);
-    color: #fff;
+    color: #f0f0f0;
     border-radius: 6px;
     padding: 4px 8px;
     font-size: 11px;
@@ -3965,18 +4180,18 @@
   min-width: 80px;
   transition: 0.15s;
 
-  &:hover { border-color: rgba(var(--color-accent-rgb), 0.5); }
+  &:hover { border-color: var(--accent-soft-border); }
 
   &.is-active {
-    background: rgba(var(--color-accent-rgb), 0.08);
-    border-color: $color-accent;
+    background: var(--accent-soft-bg);
+    border-color: $color-accent-text;
     box-shadow: 0 0 0 3px rgba(var(--color-accent-rgb), 0.15);
   }
 
   &__sketch {
     width: 56px;
     height: 30px;
-    background: rgba(var(--color-accent-rgb), 0.25);
+    background: var(--accent-soft-bg);
     border: 1.5px solid $color-accent;
     display: block;
   }
@@ -4016,6 +4231,11 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
+  // Deckel für Dropzone UND Vorschau: die Vorschau ist 16/9 auf voller Breite,
+  // was im breiten Desktop-Layout eine ~900px hohe Kachel ergab. Der Deckel
+  // sitzt bewusst auf .image-upload statt nur auf __preview, damit die Box
+  // beim Hochladen/Entfernen nicht in der Breite springt.
+  max-width: 360px;
 
   // Drop-/Klick-Zone wenn noch kein Bild gewählt ist
   &__dropzone {
@@ -4043,9 +4263,9 @@
     }
 
     &:hover {
-      border-color: $color-accent;
-      background: rgba(var(--color-accent-rgb), 0.06);
-      color: $color-accent;
+      border-color: $color-accent-text;
+      background: var(--accent-soft-bg-hover);
+      color: $color-accent-text;
     }
   }
 
@@ -4095,7 +4315,7 @@
     gap: 4px;
     background: rgba(0, 0, 0, 0.7);
     backdrop-filter: blur(4px);
-    color: #fff;
+    color: #f0f0f0;
     border: none;
     border-radius: 8px;
     padding: 6px 10px;
@@ -4162,7 +4382,7 @@
 // ─────────────────────────────────────────────────────────────────────────
 .settings-actions {
   position: sticky;
-  bottom: 32px;
+  bottom: 0;
   z-index: 10;
 
   display: flex;
@@ -4302,44 +4522,6 @@
 }
 
 // ─── Save Button ─────────────────────────────────────────────────────────────
-.save-button {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-
-  appearance: none;
-  border: none;
-  cursor: pointer;
-
-  background: $color-accent;
-  color: $color-dark;
-  border-radius: 10px;
-  padding: 10px 18px;
-  font-size: 13px;
-  font-weight: 700;
-  letter-spacing: 0.2px;
-  transition: 0.15s;
-
-  mat-icon { font-size: 16px; width: 16px; height: 16px; }
-
-  &:hover { background: $color-accent-dark; }
-
-  &.saved {
-    background: #22c55e;
-    color: #fff;
-  }
-
-  &:disabled {
-    opacity: 0.6;
-    cursor: not-allowed;
-    pointer-events: none;
-  }
-
-  .spin {
-    animation: spin 1s linear infinite;
-  }
-}
-
 // ─── Farbverlauf-Toggle ───────────────────────────────────────────────────────
 .gradient-toggle {
   display: flex;
@@ -4357,13 +4539,13 @@
     height: 18px;
     border: 1.5px solid var(--color-border, #e5e7eb);
     border-radius: 4px;
-    background: #fff;
+    background: #e1e1e1;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     font-size: 0.75em;
     font-weight: 700;
-    color: #fff;
+    color: #f0f0f0;
     transition: 0.15s ease;
   }
 

@@ -349,8 +349,8 @@
           </tr>
         </thead>
         <tbody>
-          @for (g of topGuests; track g.name) {
-            <tr>
+          @for (g of topGuests; track g.id) {
+            <tr class="data-table__row--clickable" (click)="openGuestProfile(g.id)">
               <td>
                 <div class="user-cell">
                   <div class="user-avatar">{{ g.name[0].toUpperCase() }}</div>

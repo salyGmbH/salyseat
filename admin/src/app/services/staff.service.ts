@@ -9,6 +9,8 @@ export interface StaffMember {
   email: string | null;
   role: 'admin' | 'manager' | 'staff';
   active: boolean;
+  /** Zugewiesene Tag-Keys (z.B. Abteilung) — Definition (Label/Farbe) kommt aus den Tenant-Settings. */
+  tags: string[];
   created_at: string;
 }
 
@@ -16,6 +18,7 @@ export interface CreateStaffDto {
   name: string;
   email?: string;
   role: 'admin' | 'manager' | 'staff';
+  tags?: string[];
 }
 
 export interface UpdateStaffDto {
@@ -23,9 +26,9 @@ export interface UpdateStaffDto {
   email?: string | null;
   role?: 'admin' | 'manager' | 'staff';
   active?: boolean;
+  tags?: string[];
 }
 
-/** Antwort von POST /staff/verify */
 export interface VerifiedStaff {
   id: string;
   name: string;
@@ -41,7 +44,7 @@ export class StaffService {
     return this.http.get<StaffMember[]>(this.base);
   }
 
-  /** Löst eine Mitarbeiter-Nummer auf (nur aktive Mitarbeiter) */
+  /** Löst eine Mitarbeiter-Nummer auf (Mitarbeiter-ID-Abfrage) — reine Anzeige/UX, keine Autorisierung. */
   verify(employeeNumber: number): Observable<VerifiedStaff> {
     return this.http.post<VerifiedStaff>(`${this.base}/verify`, { employeeNumber });
   }

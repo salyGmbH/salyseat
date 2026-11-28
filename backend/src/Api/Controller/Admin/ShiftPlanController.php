@@ -11,6 +11,7 @@ use App\Module\Shift\Domain\Entity\ShiftSettings;
 use App\Module\Shift\Domain\Entity\ShiftSwapRequest;
 use App\Module\Shift\Domain\Entity\ShiftTemplate;
 use App\Module\Shift\Domain\Entity\TimeClockEntry;
+use App\Module\Shift\Domain\WorkingTimeComplianceChecker;
 use Doctrine\DBAL\Types\Types;
 use Symfony\Bridge\Doctrine\Types\UuidType;
 use App\Module\Shift\Domain\Entity\ShiftWage;
@@ -33,6 +34,7 @@ class ShiftPlanController extends AbstractController
     public function __construct(
         private readonly EntityManagerInterface $em,
         private readonly MessageBusInterface    $bus,
+        private readonly WorkingTimeComplianceChecker $complianceChecker,
     ) {}
 
     // ═══════════════════════════════════════════════════════════════════════
@@ -367,6 +369,9 @@ class ShiftPlanController extends AbstractController
         if (array_key_exists('user_shifts', $data)) {
             $s->setUserShifts(is_array($data['user_shifts']) ? $data['user_shifts'] : null);
         }
+        if (isset($data['guests_per_staff_per_hour'])) {
+            $s->setGuestsPerStaffPerHour((int) $data['guests_per_staff_per_hour']);
+        }
 
         $this->em->flush();
         return $this->json($this->serializeSettings($s));
@@ -454,7 +459,13 @@ class ShiftPlanController extends AbstractController
         $this->em->persist($entry);
         $this->em->flush();
 
-        return $this->json($this->serializeTimeClockEntry($entry, $staff->getName()), Response::HTTP_CREATED);
+        $violations = $this->complianceChecker->check(
+            0,
+            $entry->getClockInAt(),
+            $this->previousClockOutAt($tenant, $employeeId, $entry->getClockInAt()),
+        );
+
+        return $this->json($this->serializeTimeClockEntry($entry, $staff->getName(), $violations), Response::HTTP_CREATED);
     }
 
     /** POST /api/v1/admin/shift-plan/time-clock/check-out — { employee_id, note? } */
@@ -483,35 +494,69 @@ class ShiftPlanController extends AbstractController
         $open->clockOut(new \DateTimeImmutable(), $note !== '' ? $note : null);
         $this->em->flush();
 
-        return $this->json($this->serializeTimeClockEntry($open, $staff->getName()));
+        $violations = $this->complianceChecker->check(
+            $this->durationMinutes($open),
+            $open->getClockInAt(),
+            $this->previousClockOutAt($tenant, $employeeId, $open->getClockInAt()),
+        );
+
+        return $this->json($this->serializeTimeClockEntry($open, $staff->getName(), $violations));
     }
 
-    /** GET /api/v1/admin/shift-plan/time-clock/live — aktuell eingecheckte Mitarbeiter */
+    /**
+     * GET /api/v1/admin/shift-plan/time-clock/live — aktuell eingecheckte Mitarbeiter
+     *
+     * `employeeNumber` identifiziert die aufrufende Person (dieselbe Mitarbeiter-
+     * Nummer-Abfrage wie beim Stempeln). Ohne gültige Rolle "alle sehen" wird
+     * serverseitig auf die eigenen Einträge gefiltert — die tatsächliche Rolle
+     * kommt dabei IMMER aus der DB, nie aus einem Client-Feld, s. canSeeAllTimeClock().
+     */
     #[Route('/time-clock/live', name: 'admin_time_clock_live', methods: ['GET'])]
-    public function timeClockLive(#[CurrentUser] User $user): JsonResponse
+    public function timeClockLive(Request $request, #[CurrentUser] User $user): JsonResponse
     {
         $tenant = $this->requireTenant($user);
         if ($tenant === null) return $this->noTenant();
 
-        $entries = $this->em->getRepository(TimeClockEntry::class)->findBy(
-            ['tenant' => $tenant, 'clockOutAt' => null],
-            ['clockInAt' => 'ASC'],
-        );
+        $viewer = $this->findViewerByNumber($tenant, (int) $request->query->get('employeeNumber', 0));
+        if ($viewer === null) {
+            // Nicht identifiziert — fail-closed, keine Daten statt versehentlich alles zu zeigen.
+            return $this->json([]);
+        }
+
+        $criteria = ['tenant' => $tenant, 'clockOutAt' => null];
+        if (!$this->canSeeAllTimeClock($tenant, $viewer)) {
+            $criteria['employeeId'] = $viewer->getId()->toRfc4122();
+        }
+
+        $entries = $this->em->getRepository(TimeClockEntry::class)->findBy($criteria, ['clockInAt' => 'ASC']);
 
         $names = $this->staffNameMap($tenant);
 
         return $this->json(array_map(
-            fn(TimeClockEntry $e) => $this->serializeTimeClockEntry($e, $names[$e->getEmployeeId()] ?? '—'),
+            fn(TimeClockEntry $e) => $this->serializeTimeClockEntry(
+                $e,
+                $names[$e->getEmployeeId()] ?? '—',
+                $this->complianceChecker->check(
+                    $this->durationMinutes($e),
+                    $e->getClockInAt(),
+                    $this->previousClockOutAt($tenant, $e->getEmployeeId(), $e->getClockInAt()),
+                ),
+            ),
             $entries,
         ));
     }
 
-    /** GET /api/v1/admin/shift-plan/time-clock/report?from=YYYY-MM-DD&to=YYYY-MM-DD */
+    /** GET /api/v1/admin/shift-plan/time-clock/report?from=YYYY-MM-DD&to=YYYY-MM-DD&employeeNumber=… */
     #[Route('/time-clock/report', name: 'admin_time_clock_report', methods: ['GET'])]
     public function timeClockReport(Request $request, #[CurrentUser] User $user): JsonResponse
     {
         $tenant = $this->requireTenant($user);
         if ($tenant === null) return $this->noTenant();
+
+        $viewer = $this->findViewerByNumber($tenant, (int) $request->query->get('employeeNumber', 0));
+        if ($viewer === null) {
+            return $this->json(['entries' => [], 'summary' => []]);
+        }
 
         $from = $request->query->getString('from');
         $to   = $request->query->getString('to');
@@ -521,6 +566,11 @@ class ShiftPlanController extends AbstractController
             ->where('e.tenant = :tenant')
             ->setParameter('tenant', $tenant->getId(), UuidType::NAME)
             ->orderBy('e.clockInAt', 'ASC');
+
+        if (!$this->canSeeAllTimeClock($tenant, $viewer)) {
+            $qb->andWhere('e.employeeId = :employeeId')
+               ->setParameter('employeeId', $viewer->getId()->toRfc4122());
+        }
 
         if ($from !== '') {
             try {
@@ -549,7 +599,15 @@ class ShiftPlanController extends AbstractController
 
         return $this->json([
             'entries' => array_map(
-                fn(TimeClockEntry $e) => $this->serializeTimeClockEntry($e, $names[$e->getEmployeeId()] ?? '—'),
+                fn(TimeClockEntry $e) => $this->serializeTimeClockEntry(
+                    $e,
+                    $names[$e->getEmployeeId()] ?? '—',
+                    $this->complianceChecker->check(
+                        $this->durationMinutes($e),
+                        $e->getClockInAt(),
+                        $this->previousClockOutAt($tenant, $e->getEmployeeId(), $e->getClockInAt()),
+                    ),
+                ),
                 $entries,
             ),
             'summary' => array_map(
@@ -766,6 +824,33 @@ class ShiftPlanController extends AbstractController
         return $map;
     }
 
+    /** Löst die im Request mitgegebene Mitarbeiter-Nummer auf — null bei ungültiger/fehlender Nummer. */
+    private function findViewerByNumber(Tenant $tenant, int $employeeNumber): ?Staff
+    {
+        if ($employeeNumber <= 0) return null;
+
+        return $this->em->getRepository(Staff::class)->findOneBy([
+            'tenant'         => $tenant,
+            'employeeNumber' => $employeeNumber,
+            'active'         => true,
+        ]);
+    }
+
+    /**
+     * Admin darf immer alle Zeiterfassungs-Werte sehen (hart, wie überall sonst
+     * in der Berechtigungs-Matrix). Für andere Rollen entscheidet die im
+     * Superadmin/Rechte-Bereich gepflegte Berechtigung
+     * 'zeiterfassung.alle_mitarbeiter' (Default false, s. PermissionsService
+     * im Frontend) — kommt aus tenant.uiSettings.permissions, nie vom Client.
+     */
+    private function canSeeAllTimeClock(Tenant $tenant, Staff $viewer): bool
+    {
+        if ($viewer->getRole() === 'admin') return true;
+
+        $permissions = $tenant->getUiSettings()['permissions'] ?? [];
+        return (bool) ($permissions[$viewer->getRole()]['zeiterfassung.alle_mitarbeiter'] ?? false);
+    }
+
     private function durationMinutes(TimeClockEntry $e): int
     {
         $end = $e->getClockOutAt() ?? new \DateTimeImmutable();
@@ -807,10 +892,11 @@ class ShiftPlanController extends AbstractController
     private function serializeSettings(ShiftSettings $s): array
     {
         return [
-            'overtime_limit' => $s->getOvertimeLimit(),
-            'min_staff'      => $s->getMinStaff(),
-            'shift_times'    => $s->getShiftTimes(),
-            'user_shifts'    => $s->getUserShifts(),
+            'overtime_limit'            => $s->getOvertimeLimit(),
+            'min_staff'                 => $s->getMinStaff(),
+            'shift_times'               => $s->getShiftTimes(),
+            'user_shifts'               => $s->getUserShifts(),
+            'guests_per_staff_per_hour' => $s->getGuestsPerStaffPerHour(),
         ];
     }
 
@@ -823,7 +909,8 @@ class ShiftPlanController extends AbstractController
         ];
     }
 
-    private function serializeTimeClockEntry(TimeClockEntry $e, string $employeeName): array
+    /** @param list<string> $violations Codes aus WorkingTimeComplianceChecker::check(). */
+    private function serializeTimeClockEntry(TimeClockEntry $e, string $employeeName, array $violations = []): array
     {
         return [
             'id'             => $e->getId()->toRfc4122(),
@@ -834,7 +921,32 @@ class ShiftPlanController extends AbstractController
             'note'           => $e->getNote() ?? '',
             'duration_minutes' => $this->durationMinutes($e),
             'open'           => $e->isOpen(),
+            'violations'     => $violations,
         ];
+    }
+
+    /**
+     * Ermittelt den Check-out-Zeitpunkt des letzten ABGESCHLOSSENEN Einsatzes
+     * desselben Mitarbeiters vor `$beforeClockIn` — Basis für die Ruhezeit-
+     * Prüfung (§5 ArbZG) in WorkingTimeComplianceChecker.
+     */
+    private function previousClockOutAt(Tenant $tenant, string $employeeId, \DateTimeImmutable $beforeClockIn): ?\DateTimeImmutable
+    {
+        $prev = $this->em->createQueryBuilder()
+            ->select('e')->from(TimeClockEntry::class, 'e')
+            ->where('e.tenant = :tenant')
+            ->andWhere('e.employeeId = :employeeId')
+            ->andWhere('e.clockOutAt IS NOT NULL')
+            ->andWhere('e.clockInAt < :beforeClockIn')
+            ->setParameter('tenant', $tenant->getId(), UuidType::NAME)
+            ->setParameter('employeeId', $employeeId)
+            ->setParameter('beforeClockIn', $beforeClockIn, Types::DATETIME_IMMUTABLE)
+            ->orderBy('e.clockInAt', 'DESC')
+            ->setMaxResults(1)
+            ->getQuery()
+            ->getOneOrNullResult();
+
+        return $prev?->getClockOutAt();
     }
 
     private function serializeSwap(ShiftSwapRequest $r): array

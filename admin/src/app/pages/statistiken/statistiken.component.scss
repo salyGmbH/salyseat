@@ -9,6 +9,7 @@
   display: flex;
   flex-direction: column;
   gap: 32px;
+  max-width: 1400px;
 }
 
 // ─── Zeitraum-Filter ─────────────────────────────────────────────────────────
@@ -577,7 +578,7 @@
   display: block;
   height: 100%;
   border-radius: 99px;
-  background: linear-gradient(90deg, rgba(41,121,255,0.55), rgba(41,121,255,0.95));
+  background: linear-gradient(90deg, rgba(var(--color-primary-rgb),0.55), rgba(var(--color-primary-rgb),0.95));
 }
 
 .peak-times__value {
@@ -714,6 +715,12 @@
   tr:last-child td { border-bottom: none; }
   tbody tr { transition: background 0.15s; }
   tbody tr:hover td { background: rgba(var(--color-text-rgb), 0.03); }
+}
+
+.data-table__row--clickable {
+  cursor: pointer;
+
+  &:hover td { background: var(--accent-soft-bg-hover) !important; }
 }
 
 .user-cell { display: flex; align-items: center; gap: 10px; }

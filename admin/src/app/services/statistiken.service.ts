@@ -22,6 +22,7 @@ export interface StatsTotals {
 }
 
 export interface StatsTopGuest {
+  id: string;
   name: string;
   visits: number;
   noShows: number;

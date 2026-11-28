@@ -9,17 +9,30 @@
       }
     </div>
     <button class="info-button" [class.active]="infoOpen()" (click)="infoOpen.set(!infoOpen())">
-      <mat-icon>info</mat-icon>
+      <mat-icon class="icon-info">info</mat-icon>
     </button>
   </div>
   <div class="info-box" [class.open]="infoOpen()">
     {{ 'reservierungsliste.info' | translate }}
   </div>
 
+  <!-- Aktionen: PDF / Drucken / Aktualisieren -->
+  <div class="page-actions">
+    <button class="action-btn action-btn--pdf" (click)="startExport('pdf')">
+      <mat-icon>picture_as_pdf</mat-icon><span>PDF</span>
+    </button>
+    <button class="action-btn action-btn--print" (click)="startExport('print')">
+      <mat-icon>print</mat-icon><span>{{ 'reservierungsliste.print' | translate }}</span>
+    </button>
+    <button class="action-btn action-btn--refresh" (click)="resetToToday()" [disabled]="loading()">
+      <mat-icon>refresh</mat-icon><span>{{ 'reservierungsliste.refresh' | translate }}</span>
+    </button>
+  </div>
+
   <!-- Filter Bar -->
   <div class="filter-bar">
 
-    <!-- Zeile 1: Datumsbereich + Sortierung + Aktionen -->
+    <!-- Zeile 1: Datumsbereich + Sortierung -->
     <div class="filter-bar__top">
       <div class="filter-bar__dates">
         <div class="filter-bar__field">
@@ -46,18 +59,6 @@
             {{ opt.label | translate }}
           </button>
         }
-      </div>
-
-      <div class="filter-bar__actions">
-        <button class="action-btn action-btn--pdf" (click)="startExport('pdf')">
-          <mat-icon>picture_as_pdf</mat-icon><span>PDF</span>
-        </button>
-        <button class="action-btn action-btn--print" (click)="startExport('print')">
-          <mat-icon>print</mat-icon><span>{{ 'reservierungsliste.print' | translate }}</span>
-        </button>
-        <button class="action-btn action-btn--refresh" (click)="resetToToday()" [disabled]="loading()">
-          <mat-icon>refresh</mat-icon>
-        </button>
       </div>
     </div>
 
@@ -176,7 +177,7 @@
               </div>
               <div class="rc__sub">
                 @if (r.table_number) {
-                  <span><mat-icon>table_restaurant</mat-icon>Tisch #{{ r.table_number }}</span>
+                  <span><mat-icon>table_restaurant</mat-icon>Tisch #{{ getTableDisplay(r) }}</span>
                 }
                 @if (isRealEmail(r.guest_email)) {
                   <span class="print-hide"><mat-icon>mail</mat-icon>{{ r.guest_email }}</span>

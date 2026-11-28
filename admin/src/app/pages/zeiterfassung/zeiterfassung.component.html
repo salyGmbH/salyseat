@@ -1,5 +1,20 @@
 <div class="ze">
 
+  @if (!identifiedStaff()) {
+    <div class="state-box">
+      <mat-icon class="state-box__icon">badge</mat-icon>
+      <span>{{ 'zeiterfassung.identify_pending' | translate }}</span>
+    </div>
+  }
+
+  @if (identifiedStaff() && !canSeeAll()) {
+    <div class="info-box open">
+      {{ 'zeiterfassung.own_data_notice' | translate }}
+    </div>
+  }
+
+  @if (identifiedStaff()) {
+
   <!-- Header -->
   <div class="page-header">
     <div class="page-header__left">
@@ -13,13 +28,20 @@
         <mat-icon>picture_as_pdf</mat-icon><span>{{ 'zeiterfassung.download_pdf' | translate }}</span>
       </button>
       <button class="info-button" [class.active]="infoOpen" (click)="infoOpen = !infoOpen">
-        <mat-icon>info</mat-icon>
+        <mat-icon class="icon-info">info</mat-icon>
       </button>
     </div>
   </div>
   <div class="info-box" [class.open]="infoOpen">
     {{ 'zeiterfassung.info' | translate }}
   </div>
+
+  @if (reportViolationCount() > 0) {
+    <div class="ze-law-banner">
+      <mat-icon>gavel</mat-icon>
+      <span>{{ 'zeiterfassung.law_banner' | translate:{ count: reportViolationCount() } }}</span>
+    </div>
+  }
 
   <!-- ── Kennzahlen ───────────────────────────────────────────────────── -->
   <div class="ze-stats">
@@ -55,6 +77,13 @@
         }
       </div>
 
+      @if (liveViolationCount() > 0) {
+        <div class="ze-law-banner ze-law-banner--live">
+          <mat-icon>gavel</mat-icon>
+          <span>{{ 'zeiterfassung.live_law_banner' | translate:{ count: liveViolationCount() } }}</span>
+        </div>
+      }
+
       <h2 class="ze-section__title">{{ 'zeiterfassung.live_title' | translate }}</h2>
       @if (liveLoading()) {
         <div class="state-box"><div class="spinner"></div><span>{{ 'common.loading' | translate }}</span></div>
@@ -66,12 +95,15 @@
       } @else {
         <div class="ze-live-list">
           @for (e of liveEntries(); track e.id) {
-            <div class="ze-live-row">
+            <div class="ze-live-row" [class.ze-live-row--violation]="e.violations.length > 0">
               <span class="ze-live-dot"></span>
               <span class="ze-live-row__name">{{ e.employeeName }}</span>
               <span class="ze-live-row__time">
                 {{ 'zeiterfassung.since' | translate }} {{ e.clockInAt | date:'HH:mm' }} · {{ formatDuration(e.durationMinutes) }}
               </span>
+              @if (e.violations.length > 0) {
+                <mat-icon class="ze-violation-icon" [title]="violationTooltip(e.violations)">gavel</mat-icon>
+              }
               <button class="ze-live-row__checkout" [title]="'zeiterfassung.manual_checkout' | translate"
                       (click)="openManualCheckout(e)">
                 <mat-icon>logout</mat-icon>
@@ -99,9 +131,11 @@
           </button>
         </div>
         <div class="ze-report__dates">
-          <input type="date" class="ze-report__date" [(ngModel)]="reportFrom" (change)="onManualDateChange()">
+          <input type="date" class="ze-report__date" [(ngModel)]="reportFrom"
+                 (change)="onManualDateChange()" (click)="openDatePicker($event)">
           <span>–</span>
-          <input type="date" class="ze-report__date" [(ngModel)]="reportTo" (change)="onManualDateChange()">
+          <input type="date" class="ze-report__date" [(ngModel)]="reportTo"
+                 (change)="onManualDateChange()" (click)="openDatePicker($event)">
         </div>
       </div>
 
@@ -116,7 +150,12 @@
         <div class="ze-report__summary">
           @for (s of reportSummary(); track s.employeeId) {
             <div class="ze-bar-row">
-              <span class="ze-bar-row__label" [title]="s.employeeName">{{ s.employeeName }}</span>
+              <span class="ze-bar-row__label-wrap">
+                <span class="ze-bar-row__label" [title]="s.employeeName">{{ s.employeeName }}</span>
+                @if (employeeHasViolation(s.employeeId)) {
+                  <mat-icon class="ze-violation-icon" [title]="'zeiterfassung.violation_hint' | translate">gavel</mat-icon>
+                }
+              </span>
               <div class="ze-bar-row__track">
                 <div class="ze-bar-row__fill" [style.width.%]="barWidth(s.minutes)"></div>
               </div>
@@ -124,6 +163,10 @@
                 <span class="ze-bar-row__duration">{{ formatDuration(s.minutes) }}</span>
                 <span class="ze-bar-row__count">{{ s.entryCount }} {{ (s.entryCount === 1 ? 'zeiterfassung.shift_one' : 'zeiterfassung.shift_other') | translate }}</span>
               </span>
+              <button class="ze-bar-row__details-btn" [title]="'zeiterfassung.view_shifts' | translate"
+                      (click)="openShiftsDetail(s)">
+                <mat-icon>visibility</mat-icon>
+              </button>
             </div>
           }
         </div>
@@ -161,12 +204,80 @@
     </div>
   }
 
+  @if (shiftsDetailFor(); as row) {
+    <div class="ze-modal-overlay" (click)="closeShiftsDetail()"></div>
+    <div class="ze-modal ze-modal--wide">
+      <div class="ze-modal__header">
+        <div class="ze-modal__header-info">
+          <span class="ze-modal__avatar">{{ row.employeeName.charAt(0) }}</span>
+          <div>
+            <h3 class="ze-modal__title">{{ row.employeeName }}</h3>
+            <p class="ze-modal__sub">{{ reportFrom }} – {{ reportTo }}</p>
+          </div>
+        </div>
+        <button class="ze-modal__close" (click)="closeShiftsDetail()">
+          <mat-icon>close</mat-icon>
+        </button>
+      </div>
+
+      <div class="ze-modal__chips">
+        <span class="ze-modal__chip">
+          <mat-icon>schedule</mat-icon>{{ formatDuration(row.minutes) }}
+        </span>
+        <span class="ze-modal__chip">
+          <mat-icon>event_repeat</mat-icon>{{ row.entryCount }} {{ (row.entryCount === 1 ? 'zeiterfassung.shift_one' : 'zeiterfassung.shift_other') | translate }}
+        </span>
+      </div>
+
+      <div class="ze-shifts-list">
+        @for (e of shiftsDetailEntries(); track e.id) {
+          <div class="ze-shift-row" [class.ze-shift-row--active]="!e.clockOutAt">
+            <span class="ze-shift-row__dot" [class.ze-shift-row__dot--live]="!e.clockOutAt"></span>
+            <div class="ze-shift-row__main">
+              <div class="ze-shift-row__time">
+                <span>{{ formatDateTime(e.clockInAt) }}</span>
+                <mat-icon>arrow_forward</mat-icon>
+                <span [class.ze-shift-row__out--live]="!e.clockOutAt">
+                  {{ e.clockOutAt ? formatDateTime(e.clockOutAt) : ('zeiterfassung.still_active' | translate) }}
+                </span>
+              </div>
+              @if (e.note) {
+                <div class="ze-shift-row__note"><mat-icon>sticky_note_2</mat-icon>{{ e.note }}</div>
+              }
+              @if (e.violations.length > 0) {
+                <div class="ze-shift-row__violation" [title]="violationTooltip(e.violations)">
+                  <mat-icon>gavel</mat-icon>{{ violationTooltip(e.violations) }}
+                </div>
+              }
+            </div>
+            <span class="ze-shift-row__duration">{{ formatDuration(e.durationMinutes) }}</span>
+          </div>
+        } @empty {
+          <div class="state-box">
+            <mat-icon class="state-box__icon">schedule</mat-icon>
+            <span>{{ 'zeiterfassung.report_empty' | translate }}</span>
+          </div>
+        }
+      </div>
+    </div>
+  }
+
   <app-staff-id-prompt
     [open]="stempelPromptOpen()"
     [title]="'zeiterfassung.stamp_title' | translate"
     [message]="'zeiterfassung.stamp_message' | translate"
     (confirmed)="onStempelConfirmed($event)"
     (cancelled)="stempelPromptOpen.set(false)">
+  </app-staff-id-prompt>
+
+  }
+
+  <app-staff-id-prompt
+    [open]="identifyPromptOpen()"
+    [title]="'zeiterfassung.identify_title' | translate"
+    [message]="'zeiterfassung.identify_message' | translate"
+    (confirmed)="onIdentified($event)"
+    (cancelled)="identifyPromptOpen.set(true)">
   </app-staff-id-prompt>
 
 </div>

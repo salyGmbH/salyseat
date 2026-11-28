@@ -11,7 +11,6 @@ export interface WidgetLabels {
   reset:             string;
   close:             string;
 
-  // Steps
   stepDate:          string;
   stepTime:          string;
   stepGuests:        string;
@@ -87,6 +86,12 @@ export interface WidgetLabels {
   // Extended – booking flow UI
   understood:           string;
   menuLabel:            string;
+  tourLabel:            string;
+  tourTitle:            string;
+  tourHint:             string;
+  tourEmpty:            string;
+  tourPickLabel:        string;
+  tourPickHint:         string;
   reserve:              string;
   yourData:             string;
   yourDataFormal:       string;
@@ -96,6 +101,7 @@ export interface WidgetLabels {
   submitting:           string;
   submitReservation:    string;
   consentText:          string;
+  winbackConsentHint:   string;
   allergiesLabel:       string;
   dogLabel:             string;
   wheelchairLabel:      string;
@@ -109,6 +115,14 @@ export interface WidgetLabels {
   packageCatSonstiges:  string;
   packageDurationSuffix: string;
   packageIncludesMore:  string;
+  packageStockAvailable: string;
+  packageSoldOut:       string;
+  preorderTitle:        string;
+  preorderOptional:     string;
+  preorderHint:         string;
+  preorderSelected:     string;
+  preorderLimit:        string;
+  preorderSummary:      string;
   bookingConfirmed:     string;
   successPerson:        string;
   successPersons:       string;
@@ -127,10 +141,14 @@ export interface WidgetLabels {
   tablesDimmedPlural:   string;
   tableSelected:        string;
   changeTable:          string;
+  tableLabel:           string;
   autoAssign:           string;
   autoAssignSub:        string;
+  autoAssignChosen:     string;
+  currentlySelectedTable: string;
   chooseSelf:           string;
   chooseSelfSub:        string;
+  chooseSelfSubTour:    string;
   creditCardTitle:      string;
   completePayment:      string;
   reservationPending:   string;
@@ -172,10 +190,24 @@ export interface WidgetLabels {
   // Warteliste
   waitlistHint:         string;
   waitlistFull:         string;
+  /** Hinweis im Tischwahl-Schritt, wenn für die gewählte Personenzahl/Zeit
+   *  ausschließlich noch die Warteliste möglich ist (siehe waitlistOnly()). */
+  waitlistOnlyHint:     string;
   waitlistModalTitle:   string;
   waitlistModalSubmit:  string;
   waitlistModalSuccess: string;
   waitlistModalError:   string;
+
+  // Kalender-Export (Erfolgs-Bildschirm)
+  calendarAddTitle:  string;
+  calendarGoogle:    string;
+  calendarOutlook:   string;
+  calendarApple:     string;
+  calendarEventTitle: string;
+
+  // Anfahrt (Erfolgs-Bildschirm)
+  directionsTitle:   string;
+  directionsButton:  string;
 }
 
 const DE: WidgetLabels = {
@@ -248,10 +280,16 @@ const DE: WidgetLabels = {
   chooseVenueTitle:  'Wähle deinen Bereich',
   chooseVenueHint:   'Die Verfügbarkeit von Datum und Uhrzeit richtet sich nach dem gewählten Bereich.',
   tischwahlInvalidHint: 'Für diese Auswahl ist aktuell keine Reservierung möglich. Bitte passe Datum, Uhrzeit oder Personenzahl an.',
-  timeAutoAdjustedHint: 'Die gewählte Uhrzeit war nicht mehr verfügbar und wurde auf die nächste freie Zeit angepasst.',
+  timeAutoAdjustedHint: 'Die gewählte Uhrzeit war für diese Personenzahl nicht mehr verfügbar — wir haben automatisch eine passende Uhrzeit ausgewählt.',
 
   understood:           'Verstanden',
   menuLabel:            'Speisekarte ansehen',
+  tourLabel:            '360° Rundgang ansehen',
+  tourTitle:            'Virtueller Rundgang',
+  tourHint:             'Zum Umsehen ziehen · Pfeile anklicken zum Weitergehen',
+  tourEmpty:            'Der Rundgang ist gerade nicht verfügbar.',
+  tourPickLabel:        'Tisch im 360° Rundgang aussuchen',
+  tourPickHint:         'Grüne Tische sind frei und passen – antippen zum Auswählen',
   reserve:              'Reservieren',
   yourData:             'Deine Daten',
   yourDataFormal:       'Ihre Daten',
@@ -261,6 +299,7 @@ const DE: WidgetLabels = {
   submitting:           'Wird gesendet …',
   submitReservation:    'Reservierung absenden',
   consentText:          'Ich willige ein, dass meine Daten zur Bearbeitung der Reservierung gespeichert werden.',
+  winbackConsentHint:   'Solltest du länger nicht bei uns gewesen sein, erinnern wir dich gelegentlich per E-Mail an uns — jederzeit kostenlos abbestellbar.',
   allergiesLabel:       'Allergien / Unverträglichkeiten',
   dogLabel:             'Hund dabei',
   wheelchairLabel:      'Rollstuhlgerechter Platz gewünscht',
@@ -274,6 +313,14 @@ const DE: WidgetLabels = {
   packageCatSonstiges:  'Sonstiges',
   packageDurationSuffix: 'h',
   packageIncludesMore:  'mehr',
+  packageStockAvailable: 'verfügbar',
+  packageSoldOut:       'Ausverkauft',
+  preorderTitle:        'Essenswünsche',
+  preorderOptional:     '(optional, unverbindlich)',
+  preorderHint:         'Hilft unserer Küche bei der Planung – bestellt und bezahlt wird vor Ort. Preise zur Info.',
+  preorderSelected:     'gewählt',
+  preorderLimit:        'Höchstmenge erreicht',
+  preorderSummary:      'Essenswünsche',
   bookingConfirmed:     'Reservierung bestätigt',
   successPerson:        'Person',
   successPersons:       'Personen',
@@ -292,10 +339,14 @@ const DE: WidgetLabels = {
   tablesDimmedPlural:   'Tische ausgegraut',
   tableSelected:        'ausgewählt',
   changeTable:          'Ändern',
+  tableLabel:           'Tisch',
   autoAssign:           'Automatisch zuweisen',
   autoAssignSub:        'Wir wählen den besten Tisch für dich',
+  autoAssignChosen:     'Automatische Tischzuteilung',
+  currentlySelectedTable: 'Aktuell ausgewählt:',
   chooseSelf:           'Tisch selbst wählen',
   chooseSelfSub:        'Wähle deinen Lieblingstisch im Grundriss',
+  chooseSelfSubTour:    'Wähle deinen Lieblingstisch im 360° Rundgang',
   creditCardTitle:      'Kreditkarte hinterlegen',
   completePayment:      'Zahlung abschließen',
   reservationPending:   'Deine Reservierung ist vorgemerkt. Bitte schließe jetzt die Zahlung ab.',
@@ -333,10 +384,20 @@ const DE: WidgetLabels = {
 
   waitlistHint:         'Auf die Warteliste setzen',
   waitlistFull:         'Warteliste',
+  waitlistOnlyHint:     'Für diese Auswahl ist aktuell kein Tisch frei. Du kannst dich aber auf die Warteliste setzen – wir melden uns, sobald ein Platz frei wird.',
   waitlistModalTitle:   'Auf die Warteliste setzen',
   waitlistModalSubmit:  'Eintragen',
-  waitlistModalSuccess: 'Du wurdest auf die Warteliste gesetzt. Wir melden uns innerhalb von {hours} Stunden, falls ein Platz frei wird.',
+  waitlistModalSuccess: 'Du wurdest auf die Warteliste gesetzt. Wird vor deinem Termin ein Platz frei, melden wir uns bei dir – du hast dann {hours} Stunden Zeit, um zuzusagen.',
   waitlistModalError:   'Eintragung fehlgeschlagen. Bitte versuche es erneut.',
+
+  calendarAddTitle:  'Zum Kalender hinzufügen',
+  calendarGoogle:    'Google',
+  calendarOutlook:   'Outlook',
+  calendarApple:     'Apple',
+  calendarEventTitle: 'Reservierung bei {venue}',
+
+  directionsTitle:   'Anfahrt',
+  directionsButton:  'Route planen (Google Maps)',
 };
 
 const EN: WidgetLabels = {
@@ -409,10 +470,16 @@ const EN: WidgetLabels = {
   chooseVenueTitle:  'Choose your area',
   chooseVenueHint:   'Date and time availability depends on the selected area.',
   tischwahlInvalidHint: 'No reservation is possible for this selection right now. Please adjust the date, time, or party size.',
-  timeAutoAdjustedHint: 'The selected time was no longer available and has been adjusted to the next free time.',
+  timeAutoAdjustedHint: 'The selected time was no longer available for this party size — we automatically picked a suitable time.',
 
   understood:           'Got it',
   menuLabel:            'View menu',
+  tourLabel:            'Take a 360° tour',
+  tourTitle:            'Virtual tour',
+  tourHint:             'Drag to look around · click the arrows to move',
+  tourEmpty:            'The tour is currently unavailable.',
+  tourPickLabel:        'Pick your table in the 360° tour',
+  tourPickHint:         'Green tables are free and fit your party – tap to select',
   reserve:              'Reserve',
   yourData:             'Your details',
   yourDataFormal:       'Your details',
@@ -422,6 +489,7 @@ const EN: WidgetLabels = {
   submitting:           'Sending …',
   submitReservation:    'Send reservation',
   consentText:          'I consent to my data being stored to process the reservation.',
+  winbackConsentHint:   "If you haven't been in for a while, we may occasionally email you a reminder — you can unsubscribe for free at any time.",
   allergiesLabel:       'Allergies / Intolerances',
   dogLabel:             'Dog with me',
   wheelchairLabel:      'Wheelchair-accessible seat requested',
@@ -435,6 +503,14 @@ const EN: WidgetLabels = {
   packageCatSonstiges:  'Other',
   packageDurationSuffix: 'h',
   packageIncludesMore:  'more',
+  packageStockAvailable: 'available',
+  packageSoldOut:       'Sold out',
+  preorderTitle:        'Meal wishes',
+  preorderOptional:     '(optional, non-binding)',
+  preorderHint:         'Helps our kitchen plan ahead – you order and pay on site. Prices for information only.',
+  preorderSelected:     'selected',
+  preorderLimit:        'Maximum reached',
+  preorderSummary:      'meal wishes',
   bookingConfirmed:     'Booking confirmed',
   successPerson:        'person',
   successPersons:       'people',
@@ -453,10 +529,14 @@ const EN: WidgetLabels = {
   tablesDimmedPlural:   'tables dimmed',
   tableSelected:        'selected',
   changeTable:          'Change',
+  tableLabel:           'Table',
   autoAssign:           'Auto-assign',
   autoAssignSub:        'We choose the best table for you',
+  autoAssignChosen:     'Automatic table assignment',
+  currentlySelectedTable: 'Currently selected:',
   chooseSelf:           'Choose table yourself',
   chooseSelfSub:        'Pick your favourite table from the floor plan',
+  chooseSelfSubTour:    'Pick your favourite table in the 360° tour',
   creditCardTitle:      'Add credit card',
   completePayment:      'Complete payment',
   reservationPending:   'Your reservation is pending. Please complete the payment now.',
@@ -494,10 +574,20 @@ const EN: WidgetLabels = {
 
   waitlistHint:         'Join the waitlist',
   waitlistFull:         'Waitlist',
+  waitlistOnlyHint:     'No table is available for this selection right now. You can join the waitlist – we\'ll get in touch as soon as a spot opens up.',
   waitlistModalTitle:   'Join the waitlist',
   waitlistModalSubmit:  'Join waitlist',
-  waitlistModalSuccess: 'You\'ve been added to the waitlist. We\'ll get in touch within {hours} hours if a spot opens up.',
+  waitlistModalSuccess: 'You\'ve been added to the waitlist. If a spot opens up before your requested date, we\'ll reach out – you\'ll then have {hours} hours to confirm.',
   waitlistModalError:   'Could not join the waitlist. Please try again.',
+
+  calendarAddTitle:  'Add to calendar',
+  calendarGoogle:    'Google',
+  calendarOutlook:   'Outlook',
+  calendarApple:     'Apple',
+  calendarEventTitle: 'Reservation at {venue}',
+
+  directionsTitle:   'Directions',
+  directionsButton:  'Get directions (Google Maps)',
 };
 
 const DICT: Record<WidgetLang, WidgetLabels> = { de: DE, en: EN };

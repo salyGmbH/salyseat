@@ -4,6 +4,7 @@
   display: flex;
   flex-direction: column;
   gap: 16px;
+  max-width: 1400px;
 }
 
 // ── Header ──────────────────────────────────────────────────────────────
@@ -69,7 +70,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  color: $color-accent;
+  color: $color-accent-text;
   padding: 6px;
   border-radius: 50%;
   flex-shrink: 0;
@@ -77,8 +78,8 @@
 
   mat-icon { font-size: 20px; }
 
-  &:hover { background: rgba(var(--color-accent-rgb), 0.1); transform: scale(1.05); }
-  &.active { background: rgba(var(--color-accent-rgb), 0.15); }
+  &:hover { background: var(--accent-soft-bg-hover); transform: scale(1.05); }
+  &.active { background: var(--accent-soft-bg); }
 }
 
 .info-box {
@@ -121,7 +122,7 @@
   align-items: center;
   gap: 4px;
   padding: 16px;
-  background: var(--color-card);
+  background: $color-surface;
   border: 1px solid $color-border;
   border-radius: 14px;
 }
@@ -133,8 +134,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(var(--color-accent-rgb), .15);
-  color: $color-accent;
+  background: var(--accent-soft-bg);
+  color: $color-accent-text;
   margin-bottom: 2px;
 
   mat-icon { font-size: 17px; width: 17px; height: 17px; }
@@ -183,7 +184,7 @@
   border-radius: 12px;
   border: none;
   background: $color-accent;
-  color: #fff;
+  color: #f0f0f0;
   font-size: 15px;
   font-weight: 700;
   cursor: pointer;
@@ -205,7 +206,7 @@
 
 // ── Sections ────────────────────────────────────────────────────────────
 .ze-section {
-  background: var(--color-card);
+  background: $color-surface;
   border: 1px solid $color-border;
   border-radius: 14px;
   padding: 18px 20px;
@@ -234,6 +235,11 @@
   padding: 9px 12px;
   border-radius: 8px;
   background: rgba(var(--color-success-rgb, 34 197 94), .08);
+
+  &--violation {
+    background: var(--accent-soft-bg);
+    box-shadow: inset 0 0 0 1px rgba(var(--color-accent-rgb), .35);
+  }
 }
 
 .ze-live-dot {
@@ -299,9 +305,9 @@
   &:hover { border-color: rgba(var(--color-text-rgb), .3); color: $color-text-on-dark; }
 
   &--active {
-    border-color: $color-accent;
-    background: rgba(var(--color-accent-rgb), .12);
-    color: $color-accent;
+    border-color: $color-accent-text;
+    background: var(--accent-soft-bg);
+    color: $color-accent-text;
   }
 }
 
@@ -330,11 +336,35 @@
 
 .ze-bar-row {
   display: grid;
-  grid-template-columns: minmax(70px, 110px) 1fr auto;
+  grid-template-columns: minmax(70px, 110px) 1fr auto auto;
   align-items: center;
   gap: 10px;
   padding: 4px 0;
   font-size: 12px;
+}
+
+.ze-bar-row__details-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
+  color: $color-text-muted;
+  cursor: pointer;
+  flex-shrink: 0;
+
+  mat-icon { font-size: 17px; width: 17px; height: 17px; }
+  &:hover { background: rgba(var(--color-text-rgb), 0.08); color: $color-text-on-dark; }
+}
+
+.ze-bar-row__label-wrap {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
 }
 
 .ze-bar-row__label {
@@ -342,6 +372,7 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  min-width: 0;
 }
 
 .ze-bar-row__track {
@@ -403,7 +434,7 @@
   font-size: 12px;
   color: $color-text-muted;
 
-  mat-icon { font-size: 15px; width: 15px; height: 15px; flex-shrink: 0; margin-top: 1px; color: $color-accent; }
+  mat-icon { font-size: 15px; width: 15px; height: 15px; flex-shrink: 0; margin-top: 1px; color: $color-accent-text; }
   strong { color: $color-text-on-dark; }
 }
 
@@ -416,18 +447,224 @@
 .ze-modal {
   position: fixed; top: 50%; left: 50%; transform: translate(-50%,-50%);
   z-index: 101; width: 360px; max-width: 92vw;
-  background: var(--color-card); border: 1px solid $color-border;
+  background: $color-surface; border: 1px solid $color-border;
   border-radius: 13px; padding: 18px; box-shadow: 0 24px 60px rgba(0,0,0,.5);
 }
 
+.ze-modal--wide {
+  width: 480px;
+  max-width: 92vw;
+  max-height: 80vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.ze-modal__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
 .ze-modal__title {
-  font-size: 14px;
+  font-size: 14.5px;
   font-weight: 700;
-  margin: 0 0 10px;
+  margin: 0;
+}
+
+.ze-modal__header-info {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.ze-modal__avatar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: var(--accent-soft-bg);
+  color: $color-accent-text;
+  font-size: 15px;
+  font-weight: 700;
+  text-transform: uppercase;
+  flex-shrink: 0;
+}
+
+.ze-modal__close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
+  color: $color-text-muted;
+  cursor: pointer;
+  flex-shrink: 0;
+
+  mat-icon { font-size: 16px; width: 16px; height: 16px; }
+  &:hover { background: rgba(var(--color-text-rgb), 0.08); color: $color-text-on-dark; }
+}
+
+.ze-modal__sub {
+  font-size: 11.5px;
+  color: $color-text-muted;
+  margin: 1px 0 0;
+}
+
+.ze-modal__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0 14px;
+}
+
+.ze-modal__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: rgba(var(--color-text-rgb), 0.06);
+  color: $color-text-muted;
+  font-size: 11.5px;
+  font-weight: 600;
+
+  mat-icon { font-size: 14px; width: 14px; height: 14px; color: $color-accent-text; }
+}
+
+// ── Schichten-Detail-Liste (pro Mitarbeiter) ────────────────────────────
+.ze-shifts-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow-y: auto;
+  padding-top: 4px;
+  border-top: 1px solid $color-border;
+}
+
+.ze-shift-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: $color-surface-soft;
+  border: 1px solid transparent;
+  font-size: 12px;
+  transition: border-color .15s, background .15s;
+
+  &:hover { border-color: $color-border; }
+
+  &--active {
+    background: rgba(var(--color-success-rgb, 34 197 94), .06);
+  }
+}
+
+.ze-shift-row__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: $color-text-muted;
+  opacity: .5;
+  flex-shrink: 0;
+
+  &--live {
+    background: var(--color-success);
+    opacity: 1;
+    animation: ze-pulse 1.8s infinite;
+  }
+}
+
+.ze-shift-row__main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.ze-shift-row__time {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  color: $color-text-on-dark;
+
+  mat-icon { font-size: 13px; width: 13px; height: 13px; color: $color-text-muted; }
+}
+
+.ze-shift-row__out--live {
+  color: var(--color-success);
+}
+
+.ze-shift-row__duration {
+  font-weight: 700;
+  color: $color-accent-text;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.ze-shift-row__note {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: $color-text-muted;
+  font-size: 11.5px;
+
+  mat-icon { font-size: 14px; width: 14px; height: 14px; flex-shrink: 0; }
+}
+
+// ── Arbeitszeitgesetz-Warnungen (§3/§4/§5 ArbZG) — nur Hinweis, keine Blockade ──
+.ze-law-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--accent-soft-bg);
+  border: 1px solid var(--accent-soft-border);
+  color: var(--color-accent-dark);
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 12.5px;
+  font-weight: 600;
+
+  mat-icon { flex-shrink: 0; }
+
+  &--live {
+    margin-bottom: 12px;
+  }
+}
+
+.ze-violation-icon {
+  font-size: 15px;
+  width: 15px;
+  height: 15px;
+  color: var(--color-accent-dark);
+  cursor: help;
+  flex-shrink: 0;
+  vertical-align: middle;
+}
+
+.ze-shift-row__violation {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--color-accent-dark);
+  font-size: 11.5px;
+  font-weight: 600;
+
+  mat-icon { font-size: 14px; width: 14px; height: 14px; flex-shrink: 0; }
 }
 
 .ze-modal__note {
   width: 100%;
+  box-sizing: border-box;
+  margin-top: 10px;
   padding: 8px 10px;
   border-radius: 8px;
   border: 1px solid $color-border;
@@ -462,7 +699,7 @@
 
   &--ghost { background: transparent; border-color: $color-border; color: $color-text-muted; }
   &--ghost:hover { color: $color-text-on-dark; }
-  &--save { background: $color-accent; color: #fff; }
+  &--save { background: $color-accent; color: #f0f0f0; }
   &--save:hover { opacity: .9; }
 }
 
@@ -484,7 +721,7 @@
   width: 22px;
   height: 22px;
   border: 2px solid rgba(var(--color-text-rgb), 0.15);
-  border-top-color: $color-accent;
+  border-top-color: $color-accent-text;
   border-radius: 50%;
   animation: spin 0.8s linear infinite;
 }

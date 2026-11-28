@@ -494,7 +494,10 @@ export class GutscheinComponent implements OnInit {
     const bgColor = d.bgColor ?? '#f4f5f7';
     if (d.bgMode === 'image' && d.bgImage) {
       root.setProperty('--w-color-bg', 'transparent');
-      document.body.style.backgroundImage = `url(${d.bgImage})`;
+      // Anführungszeichen: seit der Umstellung von Base64 auf echte Dateien
+      // steht hier ein Pfad wie /uploads/widget/3/ab12.jpg. Klammern oder
+      // Leerzeichen im Dateinamen würden ein unquotiertes url(...) zerbrechen.
+      document.body.style.backgroundImage = `url("${d.bgImage}")`;
       document.body.style.backgroundSize  = 'cover';
       document.body.style.backgroundPosition = 'center';
     } else {
@@ -503,24 +506,34 @@ export class GutscheinComponent implements OnInit {
     }
 
     // Dark-Mode-Erkennung → Surface, Border, Shadow anpassen
-    const hx = bgColor.replace('#', '');
-    const isDark = hx.length === 6
-      ? (parseInt(hx.slice(0,2),16)*0.299 + parseInt(hx.slice(2,4),16)*0.587 + parseInt(hx.slice(4,6),16)*0.114) / 255 < 0.5
-      : false;
+    const isDark = this.isDarkHex(bgColor);
 
-    if (isDark) {
-      root.setProperty('--w-color-surface',      'rgba(255,255,255,0.08)');
-      root.setProperty('--w-color-surface-soft',  'rgba(255,255,255,0.05)');
-      root.setProperty('--w-color-text-muted',    'rgba(255,255,255,0.55)');
-      root.setProperty('--w-color-border',        'rgba(255,255,255,0.12)');
-      root.setProperty('--w-shadow',              '0 4px 24px rgba(0,0,0,0.4)');
-    } else {
-      root.setProperty('--w-color-surface',      '#ffffff');
-      root.setProperty('--w-color-surface-soft',  '#f8f9fa');
-      root.setProperty('--w-color-text-muted',    'rgba(17,17,17,0.55)');
-      root.setProperty('--w-color-border',        'rgba(17,17,17,0.10)');
-      root.setProperty('--w-shadow',              '0 4px 20px rgba(0,0,0,0.06)');
-    }
+    // Kachelfarbe: gesetzt = fest vorgegeben, sonst wie bisher aus dem
+    // Hintergrund abgeleitet. Sekundärtext und Rahmen richten sich nach der
+    // Kachel — sie stehen darauf, nicht auf dem Hintergrund. Bei Automatik
+    // sind beide ohnehin identisch.
+    const cardColor  = d.cardColor ?? null;
+    const cardIsDark = cardColor ? this.isDarkHex(cardColor) : isDark;
+
+    root.setProperty('--w-color-surface',
+      cardColor ?? (isDark ? 'rgba(255,255,255,0.08)' : '#ffffff'));
+    root.setProperty('--w-color-surface-soft',
+      cardColor ?? (isDark ? 'rgba(255,255,255,0.05)' : '#f8f9fa'));
+    root.setProperty('--w-color-text-muted',
+      cardIsDark ? 'rgba(255,255,255,0.55)' : 'rgba(17,17,17,0.55)');
+    root.setProperty('--w-color-border',
+      cardIsDark ? 'rgba(255,255,255,0.14)' : 'rgba(17,17,17,0.10)');
+    root.setProperty('--w-shadow',
+      isDark ? '0 4px 24px rgba(0,0,0,0.4)' : '0 4px 20px rgba(0,0,0,0.06)');
+  }
+
+  /** true, wenn der #rrggbb-Wert relativ dunkel ist (Luma < 0.5). */
+  private isDarkHex(hex: string): boolean {
+    const h = hex.replace('#', '');
+    if (h.length !== 6) return false;
+    return (parseInt(h.slice(0, 2), 16) * 0.299
+          + parseInt(h.slice(2, 4), 16) * 0.587
+          + parseInt(h.slice(4, 6), 16) * 0.114) / 255 < 0.5;
   }
 
   // ─── Helpers ──────────────────────────────────────────────────────────────

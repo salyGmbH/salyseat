@@ -9,6 +9,7 @@ import {
   CreateStaffDto,
   VerifiedStaff,
 } from '../../../services/staff.service';
+import { TenantSettingsService, ConfigItem } from '../../../services/tenant-settings.service';
 import { StaffIdPromptComponent } from '../../../shared/staff-id-prompt/staff-id-prompt.component';
 
 export type EmployeeRole = 'admin' | 'manager' | 'staff';
@@ -22,6 +23,8 @@ export interface Employee {
   email: string;
   role: EmployeeRole;
   active: boolean;
+  /** Zugewiesene Tag-Keys (z.B. Abteilung: Service, Koch) — Definition kommt aus mitarbeiterTags. */
+  tags: string[];
 }
 
 export interface RoleMeta {
@@ -65,7 +68,8 @@ export const ROLE_META: Record<EmployeeRole, RoleMeta> = {
   styleUrl: './mitarbeiter.component.scss',
 })
 export class MitarbeiterComponent implements OnInit {
-  private readonly staffService = inject(StaffService);
+  private readonly staffService    = inject(StaffService);
+  private readonly tenantSettings  = inject(TenantSettingsService);
 
   readonly roles: RoleMeta[] = [ROLE_META.admin, ROLE_META.manager, ROLE_META.staff];
   readonly roleMeta = ROLE_META;
@@ -74,10 +78,57 @@ export class MitarbeiterComponent implements OnInit {
 
   /** Liste aller Mitarbeiter — Signal, damit die UI sie reaktiv rendert. */
   readonly employees = signal<Employee[]>([
-    { id: '1', staffId: '001', name: 'Max Mustermann', email: 'max@example.com',  role: 'admin',   active: true },
-    { id: '2', staffId: '002', name: 'Lena Vogel',     email: 'lena@example.com', role: 'manager', active: true },
-    { id: '3', staffId: '003', name: 'Anna Schmidt',   email: 'anna@example.com', role: 'staff',   active: true },
+    { id: '1', staffId: '001', name: 'Max Mustermann', email: 'max@example.com',  role: 'admin',   active: true, tags: [] },
+    { id: '2', staffId: '002', name: 'Lena Vogel',     email: 'lena@example.com', role: 'manager', active: true, tags: [] },
+    { id: '3', staffId: '003', name: 'Anna Schmidt',   email: 'anna@example.com', role: 'staff',   active: true, tags: [] },
   ]);
+
+  // ===================== MITARBEITER-TAGS (Abteilungen) =====================
+  /** Vom Admin frei konfigurierbare Tags (z.B. Service, Koch, Bar) — persistiert in den Tenant-Settings. */
+  readonly defaultTags: ConfigItem[] = [
+    { key: 'service', label: 'Service', color: '#2563eb' },
+    { key: 'koch',    label: 'Koch',    color: '#f97316' },
+    { key: 'bar',     label: 'Bar',     color: '#a855f7' },
+  ];
+  readonly mitarbeiterTags = signal<ConfigItem[]>([]);
+
+  tagModalOpen = false;
+  newTag: ConfigItem = { key: '', label: '', color: '#2563eb' };
+
+  openTagModal(): void {
+    this.newTag = { key: '', label: '', color: '#2563eb' };
+    this.tagModalOpen = true;
+  }
+  closeTagModal(): void { this.tagModalOpen = false; }
+
+  addTag(): void {
+    const label = this.newTag.label.trim();
+    if (!label) return;
+    const key = label.toLowerCase().replace(/\s+/g, '_');
+    if (this.mitarbeiterTags().some(t => t.key === key)) return; // schon vorhanden
+    this.mitarbeiterTags.update(list => [...list, { key, label, color: this.newTag.color }]);
+    this.saveTags();
+    this.closeTagModal();
+  }
+
+  removeTag(tag: ConfigItem): void {
+    this.mitarbeiterTags.update(list => list.filter(t => t.key !== tag.key));
+    // Tag auch von allen Mitarbeitern entfernen, die ihn zugewiesen haben.
+    this.employees.update(list => list.map(e =>
+      e.tags.includes(tag.key) ? { ...e, tags: e.tags.filter(k => k !== tag.key) } : e
+    ));
+    this.saveTags();
+  }
+
+  private saveTags(): void {
+    const snapshot = this.tenantSettings.snapshot;
+    this.tenantSettings.save({ ...snapshot, mitarbeiterTags: this.mitarbeiterTags() }).subscribe();
+  }
+
+  /** Löst Tag-Keys zu ihrer Definition (Label/Farbe) auf — für Badges in Liste & Modals. */
+  tagMeta(key: string): ConfigItem | undefined {
+    return this.mitarbeiterTags().find(t => t.key === key);
+  }
 
   /** True, solange wir auf die initiale Liste vom Backend warten. */
   readonly loading = signal<boolean>(false);
@@ -135,16 +186,23 @@ export class MitarbeiterComponent implements OnInit {
   ngOnInit(): void {
     this.loading.set(true);
     this.staffService.list().subscribe({
+      // Eine echte, leere Antwort (Tenant hat noch keine Mitarbeiter) muss die
+      // Demo-Platzhalter ersetzen — sonst zeigt die Seite Fake-Namen an, die es
+      // in der DB gar nicht gibt, und jede Mitarbeiter-ID-Abfrage schlägt für
+      // den Nutzer unerklärlich fehl. Nur bei einem echten Request-Fehler
+      // (Backend nicht erreichbar) bleibt die Demo-Liste als Fallback stehen.
       next: list => {
-        if (list && list.length > 0) {
-          this.employees.set(list.map(m => this.toEmployee(m)));
-        }
+        this.employees.set(list.map(m => this.toEmployee(m)));
         this.loading.set(false);
       },
       error: () => {
         // Backend nicht verfügbar — wir behalten die Demo-Liste.
         this.loading.set(false);
       },
+    });
+
+    this.tenantSettings.load().subscribe(s => {
+      this.mitarbeiterTags.set(s.mitarbeiterTags?.length ? s.mitarbeiterTags : this.defaultTags);
     });
   }
 
@@ -214,7 +272,7 @@ export class MitarbeiterComponent implements OnInit {
 
     if (this.modalMode === 'add') {
       this.staffService.create(
-        { name, email, role: this.formUser.role },
+        { name, email, role: this.formUser.role, tags: this.formUser.tags },
         acting.employeeNumber,
       ).subscribe({
         next: created => {
@@ -230,7 +288,7 @@ export class MitarbeiterComponent implements OnInit {
       const id = this.editingId;
       this.staffService.update(
         id,
-        { name, email, role: this.formUser.role },
+        { name, email, role: this.formUser.role, tags: this.formUser.tags },
         acting.employeeNumber,
       ).subscribe({
         next: updated => {
@@ -242,16 +300,25 @@ export class MitarbeiterComponent implements OnInit {
     }
   }
 
-  // ── Bearbeiten-Modal (nur Name + E-Mail) ──────────────────────────────
+  // ── Bearbeiten-Modal (Name + E-Mail + Tags) ────────────────────────────
+  readonly editTags = signal<string[]>([]);
+
   openEdit(user: Employee): void {
     this.editTarget.set(user);
     this.editName.set(user.name);
     this.editEmail.set(user.email ?? '');
+    this.editTags.set([...user.tags]);
     this.editError.set(null);
     this.editModal.set(true);
   }
 
   closeEdit(): void { this.editModal.set(false); }
+
+  toggleEditTag(key: string): void {
+    this.editTags.update(tags =>
+      tags.includes(key) ? tags.filter(k => k !== key) : [...tags, key]
+    );
+  }
 
   saveEdit(): void {
     const target = this.editTarget();
@@ -262,10 +329,12 @@ export class MitarbeiterComponent implements OnInit {
 
     const newName  = this.editName().trim();
     const newEmail = this.editEmail().trim();
+    const newTags  = this.editTags();
 
     this.staffService.update(target.id, {
       name:  newName,
       email: newEmail || null,
+      tags:  newTags,
     }, acting.employeeNumber).subscribe({
       next: updated => {
         this.replace(this.toEmployee(updated));
@@ -276,7 +345,7 @@ export class MitarbeiterComponent implements OnInit {
         // Backend nicht verfügbar → lokales Update als Fallback,
         // damit der Demo-Modus trotzdem funktioniert.
         if (err?.status === 0 || err?.status === 404) {
-          this.replace({ ...target, name: newName, email: newEmail });
+          this.replace({ ...target, name: newName, email: newEmail, tags: newTags });
           this.editSaving.set(false);
           this.closeEdit();
           return;
@@ -289,6 +358,13 @@ export class MitarbeiterComponent implements OnInit {
 
   setFormRole(role: EmployeeRole): void {
     this.formUser = { ...this.formUser, role };
+  }
+
+  toggleFormTag(key: string): void {
+    const tags = this.formUser.tags.includes(key)
+      ? this.formUser.tags.filter(k => k !== key)
+      : [...this.formUser.tags, key];
+    this.formUser = { ...this.formUser, tags };
   }
 
   // ── Aktiv/Inaktiv ──────────────────────────────────────────────────────
@@ -356,14 +432,15 @@ export class MitarbeiterComponent implements OnInit {
       email:   m.email ?? '',
       role:    m.role,
       active:  m.active,
+      tags:    m.tags ?? [],
     };
   }
 
   private emptyUser(): Employee {
-    return { id: '', staffId: '', name: '', email: '', role: 'staff', active: true };
+    return { id: '', staffId: '', name: '', email: '', role: 'staff', active: true, tags: [] };
   }
 
   private emptyDto(): CreateStaffDto {
-    return { name: '', email: '', role: 'staff' };
+    return { name: '', email: '', role: 'staff', tags: [] };
   }
 }

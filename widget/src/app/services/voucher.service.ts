@@ -13,6 +13,11 @@ export interface GutscheinDesignSettings {
   bgMode:       'color' | 'image';
   bgColor:      string;
   bgImage:      string | null;
+  /**
+   * Hintergrundfarbe der Gutschein-Kachel. Optional, `null`/fehlend =
+   * Automatik: die Kachel leitet sich aus bgColor ab (bisheriges Verhalten).
+   */
+  cardColor?:   string | null;
   colorPrimary: string;
   colorText:    string;
   radius:       string;
@@ -57,10 +62,12 @@ export interface PurchaseVoucherDto {
 }
 
 export interface PurchasedVoucher {
-  code:          string;
-  amount:        number;
-  recipientName: string;
-  expiresAt:     string;  // YYYY-MM-DD
+  code:           string;
+  amount:         number;
+  recipientName:  string;
+  expiresAt:      string;  // YYYY-MM-DD
+  deliveryMethod: 'email' | 'post';
+  postalAddress?: PostalAddress | null;
 }
 
 @Injectable({ providedIn: 'root' })

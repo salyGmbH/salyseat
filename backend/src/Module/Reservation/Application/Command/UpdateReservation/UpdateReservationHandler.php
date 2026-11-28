@@ -7,6 +7,7 @@ namespace App\Module\Reservation\Application\Command\UpdateReservation;
 use App\Module\Reservation\Domain\Entity\Reservation;
 use App\Module\Reservation\Domain\Repository\ReservationRepositoryInterface;
 use App\Module\Venue\Domain\Entity\Venue;
+use App\Shared\Phone\PhoneNumberNormalizer;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Uid\Uuid;
 
@@ -32,12 +33,20 @@ final class UpdateReservationHandler
             $endsAt  = $cmd->startsAt->modify(sprintf('+%d minutes', $minutes));
         }
 
+        // Nur normalisieren, wenn tatsächlich ein neuer Wert übergeben wurde —
+        // null bedeutet "unverändert lassen", '' bedeutet "Telefonnummer
+        // löschen" (siehe Reservation::updateDetails()); beide Sonderfälle
+        // dürfen von der Normalisierung nicht verändert werden.
+        $normalizedGuestPhone = ($cmd->guestPhone !== null && $cmd->guestPhone !== '')
+            ? PhoneNumberNormalizer::normalize($cmd->guestPhone)
+            : $cmd->guestPhone;
+
         $reservation->updateDetails(
             guestName:  $cmd->guestName,
             partySize:  $cmd->partySize,
             startsAt:   $cmd->startsAt,
             endsAt:     $endsAt,
-            guestPhone: $cmd->guestPhone,
+            guestPhone: $normalizedGuestPhone,
             guestNotes: $cmd->guestNotes,
             guestFirstName: $cmd->guestFirstName,
             occasion:       $cmd->occasion,

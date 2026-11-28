@@ -3,7 +3,13 @@
 .settings-container {
   display: flex;
   flex-direction: column;
-  gap: 32px;
+  gap: 24px;
+  max-width: 1400px;
+
+  // <router-outlet> bleibt als leeres Element im DOM stehen und zählt als
+  // Flex-Kind — der gap wurde dadurch doppelt gezogen (Header → Outlet →
+  // geladene Seite). Das war der unerwartet grosse Abstand unter dem Header.
+  router-outlet { display: none; }
 }
 
 // Header wie im Dashboard

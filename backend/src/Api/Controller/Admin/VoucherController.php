@@ -41,7 +41,12 @@ class VoucherController extends AbstractController
         }
 
         return $this->json(array_map(
-            fn(Voucher $v) => $this->serializeVoucher($v),
+            function (Voucher $v) {
+                if ($v->refreshExpiryStatus()) {
+                    $this->repo->save($v);
+                }
+                return $this->serializeVoucher($v);
+            },
             $this->repo->findByTenant($tenant),
         ));
     }
@@ -111,11 +116,22 @@ class VoucherController extends AbstractController
             return $this->json(['error' => 'Gutschein nicht gefunden.'], Response::HTTP_NOT_FOUND);
         }
 
+        if ($voucher->refreshExpiryStatus()) {
+            $this->repo->save($voucher);
+        }
+
         return $this->json($this->serializeVoucher($voucher));
     }
 
+    /**
+     * Löst einen Gutschein ein — komplett oder teilweise. Der Betrag wird per
+     * Request-Body übergeben (`{"amount": 20}`); ohne Angabe wird wie bisher der
+     * volle Restbetrag eingelöst. Solange der Restbetrag nach der Einlösung noch
+     * über 0 liegt, bleibt der Gutschein 'active' und kann später erneut
+     * (teil-)eingelöst werden.
+     */
     #[Route('/{id}/redeem', name: 'admin_vouchers_redeem', methods: ['PUT'])]
-    public function redeem(string $id, #[CurrentUser] User $user): JsonResponse
+    public function redeem(string $id, Request $request, #[CurrentUser] User $user): JsonResponse
     {
         $tenant = $user->getTenant();
         if ($tenant === null) {
@@ -127,11 +143,25 @@ class VoucherController extends AbstractController
             return $this->json(['error' => 'Gutschein nicht gefunden.'], Response::HTTP_NOT_FOUND);
         }
 
+        if ($voucher->refreshExpiryStatus()) {
+            $this->repo->save($voucher);
+        }
+
         if ($voucher->getStatus() !== 'active') {
             return $this->json(['error' => 'Gutschein ist nicht mehr einlösbar.'], Response::HTTP_CONFLICT);
         }
 
-        $voucher->redeem();
+        $data   = json_decode($request->getContent(), true) ?? [];
+        $amount = isset($data['amount']) && $data['amount'] !== ''
+            ? (float) $data['amount']
+            : $voucher->getRemainingAmount();
+
+        try {
+            $voucher->redeemPartial($amount);
+        } catch (\DomainException $e) {
+            return $this->json(['error' => $e->getMessage()], Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+
         $this->repo->save($voucher);
 
         return $this->json($this->serializeVoucher($voucher));
