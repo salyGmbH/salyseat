@@ -22,12 +22,20 @@ class DoctrineVoucherRepository extends ServiceEntityRepository
         parent::__construct($registry, Voucher::class);
     }
 
-    /** @return Voucher[] */
+    /**
+     * @return Voucher[]
+     *
+     * Gutscheine mit Status 'pending_payment' (Stripe-Zahlung im Widget noch
+     * nicht bestätigt, ggf. abgebrochene Kaufversuche) werden hier bewusst
+     * ausgeblendet — sie sind nicht einlösbar und würden die Übersicht nur mit
+     * Karteileichen aus abgebrochenen Checkouts füllen.
+     */
     public function findByTenant(Tenant $tenant): array
     {
         $ids = $this->dbal->fetchFirstColumn(
             'SELECT BIN_TO_UUID(id) FROM vouchers
               WHERE tenant_id = UNHEX(REPLACE(?, \'-\', \'\'))
+                AND status != \'pending_payment\'
               ORDER BY created_at DESC',
             [$tenant->getId()->toRfc4122()],
         );
@@ -63,6 +71,11 @@ class DoctrineVoucherRepository extends ServiceEntityRepository
         if ($found === false) return null;
 
         return $this->em->find(Voucher::class, Uuid::fromString($found));
+    }
+
+    public function findByToken(string $token): ?Voucher
+    {
+        return $this->findOneBy(['token' => $token]);
     }
 
     public function codeExistsAnywhere(string $code): bool

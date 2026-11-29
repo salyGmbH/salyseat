@@ -128,7 +128,13 @@ export class GutscheineComponent implements OnInit {
   saveVoucher(): void {
     if (!this.draft.recipientName.trim() || !this.draft.amount) return;
     this.creating = true;
-    this.svc.create(this.draft as CreateVoucherDto).subscribe(v => {
+
+    const emailTo: ('recipient' | 'admin')[] = [
+      ...(this.emailToRecipient ? ['recipient' as const] : []),
+      ...(this.emailToBuyer     ? ['admin'     as const] : []),
+    ];
+
+    this.svc.create({ ...this.draft, emailTo } as CreateVoucherDto).subscribe(v => {
       this.vouchers.update(list => [v, ...list]);
       this.showCreateModal = false;
       this.creating = false;

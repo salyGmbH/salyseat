@@ -70,6 +70,28 @@ export interface PurchasedVoucher {
   postalAddress?: PostalAddress | null;
 }
 
+/**
+ * Antwort auf /purchase: Ist für den Tenant Stripe konfiguriert, wird der
+ * Gutschein noch NICHT aktiv angelegt (requiresPayment=true) — der Server legt
+ * ihn nur als 'pending_payment' an und gibt einen Token zurück, mit dem
+ * anschließend ein PaymentIntent erzeugt wird. Erst der Stripe-Webhook
+ * aktiviert den Gutschein serverseitig nach bestätigter Zahlung. Ohne Stripe
+ * (Tenant kassiert offline) ist der Gutschein sofort aktiv (requiresPayment=false).
+ */
+export type PurchaseResponse =
+  | ({ requiresPayment: false } & PurchasedVoucher)
+  | { requiresPayment: true; token: string };
+
+export interface VoucherStatusResponse {
+  status:          string; // 'active' | 'pending_payment' | 'expired' | ...
+  code:            string | null; // nur bei status === 'active' gesetzt
+  amount:          number;
+  recipientName:   string;
+  expiresAt:       string;
+  deliveryMethod:  'email' | 'post' | 'post_shipped';
+  postalAddress:   PostalAddress | null;
+}
+
 @Injectable({ providedIn: 'root' })
 export class VoucherService {
   private readonly http = inject(HttpClient);
@@ -89,14 +111,19 @@ export class VoucherService {
     );
   }
 
-  purchase(publicKey: string, dto: PurchaseVoucherDto): Observable<PurchasedVoucher> {
-    return this.http.post<PurchasedVoucher>(`${this.base}/purchase?key=${publicKey}`, dto);
+  purchase(publicKey: string, dto: PurchaseVoucherDto): Observable<PurchaseResponse> {
+    return this.http.post<PurchaseResponse>(`${this.base}/purchase?key=${publicKey}`, dto);
   }
 
-  createPaymentIntent(publicKey: string, amountCents: number): Observable<{ client_secret: string; amount_cents: number; currency: string }> {
+  createPaymentIntent(publicKey: string, voucherToken: string): Observable<{ client_secret: string; amount_cents: number; currency: string }> {
     return this.http.post<{ client_secret: string; amount_cents: number; currency: string }>(
       `${this.base}/payment-intent?key=${publicKey}`,
-      { amount_cents: amountCents },
+      { voucher_token: voucherToken },
     );
+  }
+
+  /** Wird nach Rückkehr vom Stripe-Redirect gepollt, bis der Webhook den Gutschein aktiviert hat. */
+  getStatus(publicKey: string, token: string): Observable<VoucherStatusResponse> {
+    return this.http.get<VoucherStatusResponse>(`${this.base}/status/${token}?key=${publicKey}`);
   }
 }

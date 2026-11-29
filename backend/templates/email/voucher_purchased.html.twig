@@ -1,7 +1,7 @@
 {% include 'email/_layout.html.twig' with {
-    heading_title: 'Ihr Gutschein',
+    heading_title: heading_override ?? 'Ihr Gutschein',
     fixed_lines: [
-        buyer_name ~ ' hat Ihnen einen Gutschein bei ' ~ venue_name ~ ' geschenkt.',
+        intro_override ?? (buyer_name ~ ' hat Ihnen einen Gutschein bei ' ~ venue_name ~ ' geschenkt.'),
     ],
     show_details: false,
     voucher_code:   code,

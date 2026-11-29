@@ -27,6 +27,14 @@ interface PaymentGatewayInterface
         bool   $captureImmediately = true,
     ): array;
 
+    /**
+     * Fragt den aktuellen Status eines PaymentIntent direkt bei Stripe ab (z.B.
+     * 'succeeded', 'requires_payment_method', 'processing'). Für Fälle, in
+     * denen der Zahlungsstatus nicht per Webhook zugestellt wurde und
+     * nachträglich verifiziert werden muss (siehe ReconcileVoucherPaymentCommand).
+     */
+    public function retrievePaymentIntentStatus(string $intentId): string;
+
     /** Zieht einen zuvor autorisierten Betrag ein. */
     public function capturePayment(string $intentId): void;
 

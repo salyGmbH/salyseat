@@ -43,6 +43,8 @@ export interface CreateVoucherDto {
   recipientEmail: string;
   message:        string;
   expiresAt:      string;
+  /** 'recipient' = Mail an Empfänger, 'admin' = Bestätigungskopie an den erstellenden Admin-User. */
+  emailTo:        ('recipient' | 'admin')[];
 }
 
 @Injectable({ providedIn: 'root' })

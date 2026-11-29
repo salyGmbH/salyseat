@@ -7,6 +7,15 @@
     </div>
   }
 
+  <!-- ── Zahlungsbestätigung wird abgewartet (nach Stripe-Redirect) ─────────── -->
+  @if (state() === 'confirming') {
+    <div class="gc-card gc-card--center" role="status" aria-live="polite">
+      <div class="gc-spinner"></div>
+      <h2 class="gc-card__title">Zahlung wird bestätigt…</h2>
+      <p class="gc-card__sub">Einen Moment bitte, dein Gutschein wird gerade aktiviert.</p>
+    </div>
+  }
+
   <!-- ── Error ────────────────────────────────────────────────────────────── -->
   @if (state() === 'error') {
     <div class="gc-card gc-card--center" role="alert">

@@ -11,6 +11,7 @@ use App\Module\Voucher\Domain\Entity\VoucherImage;
 use App\Module\Voucher\Infrastructure\Persistence\DoctrineVoucherConfigRepository;
 use App\Module\Voucher\Infrastructure\Persistence\DoctrineVoucherImageRepository;
 use App\Module\Voucher\Infrastructure\Persistence\DoctrineVoucherRepository;
+use Doctrine\ORM\OptimisticLockException;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -84,19 +85,48 @@ class VoucherController extends AbstractController
 
         $this->repo->save($voucher);
 
+        // emailTo: Teilmenge von ['recipient','admin'] — 'admin' schickt eine
+        // Bestätigungskopie an die E-Mail des aktuell eingeloggten Admin-Users
+        // (im Frontend „Mich (Admin-Bestätigung)" genannt). War bisher eine reine
+        // UI-Checkbox ohne jede Wirkung auf den Versand.
+        $emailTo = is_array($data['emailTo'] ?? null)
+            ? array_values(array_intersect($data['emailTo'], ['recipient', 'admin']))
+            : ['recipient'];
+
         $recipientEmail = $voucher->getRecipientEmail();
-        if ($recipientEmail !== null) {
+        if (in_array('recipient', $emailTo, true) && $recipientEmail !== null) {
             $this->bus->dispatch(new SendVoucherEmail(
-                voucherId:      $voucher->getId()->toRfc4122(),
-                code:           $voucher->getCode(),
-                amount:         $voucher->getAmount(),
-                recipientName:  $voucher->getRecipientName(),
-                recipientEmail: $recipientEmail,
-                buyerName:      $voucher->getBuyerName(),
-                expiresAt:      $voucher->getExpiresAt()->format('d.m.Y'),
-                venueName:      $tenant->getName(),
-                tenantId:       $tenant->getId()->toRfc4122(),
-                message:        $voucher->getMessage(),
+                voucherId:     $voucher->getId()->toRfc4122(),
+                code:          $voucher->getCode(),
+                amount:        $voucher->getAmount(),
+                recipientName: $voucher->getRecipientName(),
+                toEmail:       $recipientEmail,
+                buyerName:     $voucher->getBuyerName(),
+                expiresAt:     $voucher->getExpiresAt()->format('d.m.Y'),
+                venueName:     $tenant->getName(),
+                tenantId:      $tenant->getId()->toRfc4122(),
+                message:       $voucher->getMessage(),
+            ));
+        }
+
+        if (in_array('admin', $emailTo, true)) {
+            $this->bus->dispatch(new SendVoucherEmail(
+                voucherId:     $voucher->getId()->toRfc4122(),
+                code:          $voucher->getCode(),
+                amount:        $voucher->getAmount(),
+                recipientName: $voucher->getRecipientName(),
+                toEmail:       $user->getEmail(),
+                buyerName:     $voucher->getBuyerName(),
+                expiresAt:     $voucher->getExpiresAt()->format('d.m.Y'),
+                venueName:     $tenant->getName(),
+                tenantId:      $tenant->getId()->toRfc4122(),
+                message:       $voucher->getMessage(),
+                headingOverride: 'Gutschein erstellt',
+                introLine: sprintf(
+                    'Gutschein-Bestätigung: Ein Gutschein über %s wurde für %s erstellt.',
+                    number_format($voucher->getAmount(), 2, ',', '.') . ' €',
+                    $voucher->getRecipientName(),
+                ),
             ));
         }
 
@@ -162,7 +192,17 @@ class VoucherController extends AbstractController
             return $this->json(['error' => $e->getMessage()], Response::HTTP_UNPROCESSABLE_ENTITY);
         }
 
-        $this->repo->save($voucher);
+        try {
+            $this->repo->save($voucher);
+        } catch (OptimisticLockException) {
+            // Der Gutschein wurde zwischen dem Laden und dem Speichern bereits von
+            // woanders eingelöst (z.B. zweite Kasse) — ohne dieses Locking würde
+            // der zweite save() den ersten Abzug stillschweigend überschreiben und
+            // in Summe könnte mehr eingelöst werden, als der Gutschein wert war.
+            return $this->json([
+                'error' => 'Der Gutschein wurde zwischenzeitlich bereits eingelöst. Bitte erneut prüfen.',
+            ], Response::HTTP_CONFLICT);
+        }
 
         return $this->json($this->serializeVoucher($voucher));
     }

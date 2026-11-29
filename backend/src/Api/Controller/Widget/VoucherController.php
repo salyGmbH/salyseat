@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace App\Api\Controller\Widget;
 
-use App\Messenger\Message\SendVoucherEmail;
 use App\Module\Payment\Domain\Gateway\PaymentGatewayInterface;
 use App\Module\Tenant\Infrastructure\Persistence\DoctrineTenantRepository;
+use App\Module\Voucher\Application\VoucherEmailNotifier;
 use App\Module\Voucher\Domain\Entity\Voucher;
 use App\Module\Voucher\Infrastructure\Persistence\DoctrineVoucherConfigRepository;
 use App\Module\Voucher\Infrastructure\Persistence\DoctrineVoucherImageRepository;
@@ -16,7 +16,6 @@ use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Routing\Attribute\Route;
 
 #[Route('/vouchers')]
@@ -31,7 +30,7 @@ class VoucherController extends AbstractController
         private readonly DoctrineVoucherConfigRepository $configRepo,
         private readonly PaymentGatewayInterface         $payment,
         private readonly EntityManagerInterface          $em,
-        private readonly MessageBusInterface             $bus,
+        private readonly VoucherEmailNotifier            $notifier,
     ) {}
 
     /**
@@ -87,7 +86,17 @@ class VoucherController extends AbstractController
 
     /**
      * POST /api/v1/widget/vouchers/purchase?key=...
-     * Erstellt einen Gutschein über das Widget — kein Auth nötig.
+     * Legt den Gutschein an — kein Auth nötig.
+     *
+     * WICHTIG (Sicherheits-Fix): Ist für den Tenant Stripe konfiguriert, wird der
+     * Gutschein hier NUR als 'pending_payment' angelegt und ist damit weder
+     * einlösbar noch in der Admin-Übersicht sichtbar. Erst der signaturgeprüfte
+     * Stripe-Webhook (StripeWebhookController::handleSucceeded) schaltet ihn nach
+     * tatsächlich bestätigter Zahlung auf 'active'. Vorher wurde der Gutschein
+     * hier direkt aktiv angelegt — ohne jede Prüfung, ob/wieviel bezahlt wurde,
+     * was das Erzeugen beliebig hoher, sofort einlösbarer Gutscheine ganz ohne
+     * Zahlung erlaubte. Ist kein Stripe konfiguriert (Tenant kassiert offline),
+     * bleibt der Gutschein wie bisher sofort aktiv.
      */
     #[Route('/purchase', name: 'widget_voucher_purchase', methods: ['POST'])]
     public function purchase(Request $request): JsonResponse
@@ -117,11 +126,16 @@ class VoucherController extends AbstractController
             ? $data['deliveryMethod']
             : 'email';
 
+        $emailTo = is_array($data['emailTo'] ?? null)
+            ? array_values(array_intersect($data['emailTo'], ['recipient', 'buyer']))
+            : ['recipient'];
+
         $voucher = new Voucher($tenant, $code, $amount, $buyerName, $recipientName, $expiresAt);
         $voucher->setBuyerEmail($buyerEmail ?: null);
         $voucher->setRecipientEmail(trim((string) ($data['recipientEmail'] ?? '')) ?: null);
         $voucher->setMessage(trim((string) ($data['message'] ?? '')) ?: null);
         $voucher->setDeliveryMethod($deliveryMethod);
+        $voucher->setNotifyEmailTo($emailTo);
 
         if ($deliveryMethod === 'post' && isset($data['postalAddress']) && is_array($data['postalAddress'])) {
             $addr = $data['postalAddress'];
@@ -134,38 +148,44 @@ class VoucherController extends AbstractController
             ]);
         }
 
+        $stripeKey = $tenant->getUiSettings()['stripeSettings']['publishableKey'] ?? null;
+
+        if ($stripeKey === null) {
+            // Kein Stripe verbunden — Tenant kassiert offline, Gutschein ist sofort gültig.
+            $this->em->persist($voucher);
+            $this->em->flush();
+            $this->notifier->notify($voucher, $tenant);
+
+            return $this->json([
+                'requiresPayment' => false,
+                'code'            => $voucher->getCode(),
+                'amount'          => $voucher->getAmount(),
+                'recipientName'   => $voucher->getRecipientName(),
+                'expiresAt'       => $voucher->getExpiresAt()->format('Y-m-d'),
+                'deliveryMethod'  => $voucher->getDeliveryMethod(),
+                'postalAddress'   => $voucher->getPostalAddress(),
+            ], Response::HTTP_CREATED);
+        }
+
+        // Stripe aktiv: Gutschein zunächst nur als 'pending_payment' anlegen.
+        // Aktivierung erfolgt ausschließlich über den Webhook nach bestätigter Zahlung.
+        $token = bin2hex(random_bytes(24));
+        $voucher->markPendingPayment($token);
         $this->em->persist($voucher);
         $this->em->flush();
 
-        $recipientEmail = $voucher->getRecipientEmail();
-        if ($recipientEmail !== null) {
-            $this->bus->dispatch(new SendVoucherEmail(
-                voucherId:      $voucher->getId()->toRfc4122(),
-                code:           $voucher->getCode(),
-                amount:         $voucher->getAmount(),
-                recipientName:  $voucher->getRecipientName(),
-                recipientEmail: $recipientEmail,
-                buyerName:      $voucher->getBuyerName(),
-                expiresAt:      $voucher->getExpiresAt()->format('d.m.Y'),
-                venueName:      $tenant->getName(),
-                tenantId:       $tenant->getId()->toRfc4122(),
-                message:        $voucher->getMessage(),
-            ));
-        }
-
         return $this->json([
-            'code'           => $voucher->getCode(),
-            'amount'         => $voucher->getAmount(),
-            'recipientName'  => $voucher->getRecipientName(),
-            'expiresAt'      => $voucher->getExpiresAt()->format('Y-m-d'),
-            'deliveryMethod' => $voucher->getDeliveryMethod(),
-            'postalAddress'  => $voucher->getPostalAddress(),
+            'requiresPayment' => true,
+            'token'           => $token,
         ], Response::HTTP_CREATED);
     }
 
     /**
      * POST /api/v1/widget/vouchers/payment-intent?key=...
-     * Erstellt einen Stripe PaymentIntent für einen Gutschein-Kauf.
+     * Erstellt einen Stripe PaymentIntent für einen zuvor per /purchase angelegten
+     * (noch nicht bezahlten) Gutschein. Der Betrag wird serverseitig aus dem
+     * Gutschein + ggf. Versandkosten berechnet — nie aus Client-Angaben — damit
+     * niemand einen 1€-PaymentIntent für einen 500€-Gutschein bezahlen kann.
      */
     #[Route('/payment-intent', name: 'widget_voucher_payment_intent', methods: ['POST'])]
     public function paymentIntent(Request $request): JsonResponse
@@ -177,8 +197,28 @@ class VoucherController extends AbstractController
             return $this->json(['error' => 'Restaurant nicht gefunden.'], Response::HTTP_NOT_FOUND);
         }
 
-        $data        = json_decode($request->getContent(), true) ?? [];
-        $amountCents = (int) ($data['amount_cents'] ?? 0);
+        $data  = json_decode($request->getContent(), true) ?? [];
+        $token = trim((string) ($data['voucher_token'] ?? ''));
+
+        if ($token === '') {
+            return $this->json(['error' => 'voucher_token fehlt.'], Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+
+        $voucher = $this->repo->findByToken($token);
+        if ($voucher === null || $voucher->getTenant()->getId()->equals($tenant->getId()) === false) {
+            return $this->json(['error' => 'Gutschein nicht gefunden.'], Response::HTTP_NOT_FOUND);
+        }
+        if ($voucher->getStatus() !== 'pending_payment') {
+            return $this->json(['error' => 'Für diesen Gutschein läuft keine offene Zahlung.'], Response::HTTP_CONFLICT);
+        }
+
+        $amountCents = (int) round($voucher->getAmount() * 100);
+        if ($voucher->getDeliveryMethod() === 'post') {
+            $config = $this->configRepo->findOrCreateByTenant($tenant);
+            if ($config->isPostalEnabled() && $config->getPostalShippingCost() !== null) {
+                $amountCents += (int) round($config->getPostalShippingCost() * 100);
+            }
+        }
 
         if ($amountCents < 50) {
             return $this->json(['error' => 'Betrag zu gering.'], Response::HTTP_UNPROCESSABLE_ENTITY);
@@ -189,7 +229,11 @@ class VoucherController extends AbstractController
                 amountCents: $amountCents,
                 currency:    self::CURRENCY,
                 description: sprintf('Gutschein — %s', $tenant->getName()),
-                metadata:    ['tenant_id' => $tenant->getId()->toRfc4122(), 'type' => 'voucher'],
+                metadata:    [
+                    'tenant_id'     => $tenant->getId()->toRfc4122(),
+                    'type'          => 'voucher',
+                    'voucher_token' => $token,
+                ],
             );
         } catch (\Throwable) {
             return $this->json(
@@ -198,10 +242,49 @@ class VoucherController extends AbstractController
             );
         }
 
+        $voucher->setPaymentIntent($result['intentId']);
+        $this->em->flush();
+
         return $this->json([
             'client_secret' => $result['clientSecret'],
             'amount_cents'  => $amountCents,
             'currency'      => self::CURRENCY,
+        ]);
+    }
+
+    /**
+     * GET /api/v1/widget/vouchers/status/{token}?key=...
+     * Wird vom Widget nach Rückkehr vom Stripe-Redirect abgefragt/gepollt: bei
+     * 'active' um den Erfolgs-Screen zu zeigen, bei 'pending_payment' um nach
+     * einer fehlgeschlagenen Zahlung die Betrags-/Empfängerdaten für einen
+     * erneuten Zahlungsversuch anzuzeigen (siehe StripeWebhookController::
+     * handleFailed — der Gutschein bleibt bei fehlgeschlagenen Versuchen bewusst
+     * bestehen). Der Token ist ein 24-Byte-Zufallswert und nur der eigenen
+     * Session bekannt, daher ist die Rückgabe der eigenen Bestelldaten unkritisch.
+     */
+    #[Route('/status/{token}', name: 'widget_voucher_status', methods: ['GET'])]
+    public function status(string $token, Request $request): JsonResponse
+    {
+        $key    = $request->query->get('key', '');
+        $tenant = $this->tenants->findByPublicKey($key);
+
+        if ($tenant === null) {
+            return $this->json(['error' => 'Restaurant nicht gefunden.'], Response::HTTP_NOT_FOUND);
+        }
+
+        $voucher = $this->repo->findByToken($token);
+        if ($voucher === null || !$voucher->getTenant()->getId()->equals($tenant->getId())) {
+            return $this->json(['error' => 'Gutschein nicht gefunden.'], Response::HTTP_NOT_FOUND);
+        }
+
+        return $this->json([
+            'status'         => $voucher->getStatus(),
+            'code'           => $voucher->getStatus() === 'active' ? $voucher->getCode() : null,
+            'amount'         => $voucher->getAmount(),
+            'recipientName'  => $voucher->getRecipientName(),
+            'expiresAt'      => $voucher->getExpiresAt()->format('Y-m-d'),
+            'deliveryMethod' => $voucher->getDeliveryMethod(),
+            'postalAddress'  => $voucher->getPostalAddress(),
         ]);
     }
 

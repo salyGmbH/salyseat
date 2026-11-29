@@ -53,6 +53,11 @@ final class StripeGateway implements PaymentGatewayInterface
         ];
     }
 
+    public function retrievePaymentIntentStatus(string $intentId): string
+    {
+        return $this->client->paymentIntents->retrieve($intentId)->status;
+    }
+
     public function capturePayment(string $intentId): void
     {
         $this->client->paymentIntents->capture($intentId);

@@ -3,11 +3,11 @@ import { FormsModule } from '@angular/forms';
 import { DecimalPipe } from '@angular/common';
 import { ActivatedRoute } from '@angular/router';
 import { loadStripe, Stripe, StripeElements } from '@stripe/stripe-js';
-import { VoucherService, VoucherDesignImage, PurchasedVoucher, GutscheinDesignSettings, PostalAddress } from '../../services/voucher.service';
+import { VoucherService, VoucherDesignImage, PurchasedVoucher, PurchaseVoucherDto, GutscheinDesignSettings, PostalAddress } from '../../services/voucher.service';
 import { environment } from '../../../environments/environment';
 
 type GcStep = 1 | 2 | 3 | 4;
-type GcState = 'loading' | 'idle' | 'submitting' | 'payment' | 'paying' | 'success' | 'error';
+type GcState = 'loading' | 'idle' | 'submitting' | 'payment' | 'paying' | 'confirming' | 'success' | 'error';
 
 @Component({
   selector: 'wdg-gutschein',
@@ -54,6 +54,15 @@ export class GutscheinComponent implements OnInit {
   // ─── Ergebnis ─────────────────────────────────────────────────────────────
   result: PurchasedVoucher | null = null;
   copiedCode = false;
+
+  /**
+   * Token des per /purchase angelegten (noch nicht bezahlten) Gutscheins.
+   * Überlebt den Stripe-Redirect in sessionStorage — bewusst NUR der Token,
+   * keine Formulardaten mehr: der Gutschein selbst wird nach der Rückkehr
+   * nicht erneut angelegt, sondern nur sein Status abgefragt/gepollt, bis der
+   * serverseitige Stripe-Webhook ihn aktiviert hat.
+   */
+  private voucherToken: string | null = null;
 
   // ─── Formular ─────────────────────────────────────────────────────────────
   readonly presetAmounts = [25, 50, 75, 100, 150, 200];
@@ -140,44 +149,49 @@ export class GutscheinComponent implements OnInit {
       return;
     }
 
-    // Rückkehr von Stripe-Redirect erkennen
+    // Rückkehr von Stripe-Redirect erkennen. Der Gutschein wurde bereits vor
+    // dem Redirect als 'pending_payment' angelegt (siehe confirmPayment()) —
+    // hier wird NICHTS mehr neu erstellt, sondern nur noch beim Server der
+    // tatsächliche, vom Webhook gesetzte Status abgefragt. Das ist der Kern des
+    // Sicherheits-Fixes: vorher wurde hier client-seitig (per sessionStorage,
+    // von jedem in den Devtools manipulierbar) ein Kauf "bestätigt" und sofort
+    // ein aktiver Gutschein erzeugt — unabhängig davon, ob wirklich bezahlt wurde.
     const redirectStatus = this.route.snapshot.queryParamMap.get('redirect_status');
-    if (redirectStatus === 'succeeded') {
-      const saved = sessionStorage.getItem('gc_prefill');
-      if (saved) {
-        try {
-          const d = JSON.parse(saved);
-          sessionStorage.removeItem('gc_prefill');
-          this.amount.set(d.amount);
-          this.recipientName    = d.recipientName;
-          this.recipientEmail   = d.recipientEmail;
-          this.message          = d.message;
-          this.buyerName        = d.buyerName;
-          this.buyerEmail       = d.buyerEmail;
-          this.emailToRecipient = d.emailToRecipient;
-          this.emailToBuyer     = d.emailToBuyer;
-          this.selectedImageId.set(d.selectedImageId ?? null);
-          this.deliveryMethod.set(d.deliveryMethod ?? 'email');
-          this.postalName    = d.postalName    ?? '';
-          this.postalStreet  = d.postalStreet  ?? '';
-          this.postalZip     = d.postalZip     ?? '';
-          this.postalCity    = d.postalCity    ?? '';
-          this.postalCountry = d.postalCountry ?? 'Deutschland';
-          this.state.set('loading');
-          this.doPurchase();
-        } catch {
-          this.state.set('error');
-          this.errorMessage.set('Gutschein konnte nach Zahlung nicht erstellt werden.');
-        }
-      } else {
+    if (redirectStatus) {
+      const token = sessionStorage.getItem('gc_voucher_token');
+      if (!token) {
         this.state.set('error');
         this.errorMessage.set('Sitzung abgelaufen. Bitte erneut versuchen.');
+        return;
       }
-      return;
-    }
-    if (redirectStatus === 'requires_payment_method') {
-      this.state.set('payment');
-      this.paymentError.set('Zahlung fehlgeschlagen. Bitte eine andere Zahlungsmethode wählen.');
+      this.voucherToken = token;
+
+      const extras = sessionStorage.getItem('gc_display_extras');
+      if (extras) {
+        try {
+          const d = JSON.parse(extras);
+          this.message = d.message ?? '';
+          this.selectedImageId.set(d.selectedImageId ?? null);
+        } catch { /* rein kosmetisch — bei Parse-Fehler einfach ignorieren */ }
+      }
+
+      this.svc.loadConfig(this.publicKey).subscribe(cfg => {
+        this.restaurantName.set(cfg.restaurantName);
+        this.stripePublishableKey.set(cfg.stripePublishableKey ?? null);
+        const d = cfg.gutscheinDesign;
+        if (d) this.applyDesign(d);
+      });
+      this.svc.loadImages(this.publicKey).subscribe(imgs => {
+        this.images.set(imgs.filter(i => i.active));
+      });
+
+      if (redirectStatus === 'succeeded') {
+        this.state.set('confirming');
+        this.pollVoucherStatus();
+      } else {
+        this.paymentError.set('Zahlung fehlgeschlagen. Bitte eine andere Zahlungsmethode wählen.');
+        this.retryPaymentAfterRedirect();
+      }
       return;
     }
 
@@ -253,26 +267,24 @@ export class GutscheinComponent implements OnInit {
     if (!this.canSubmit()) return;
 
     this.state.set('submitting');
+    this.doPurchase();
+  }
 
-    if (this.hasStripePayment()) {
-      const amountCents = Math.round(this.totalAmount() * 100);
-      this.svc.createPaymentIntent(this.publicKey, amountCents).subscribe({
-        next: ({ client_secret }) => {
-          this.zone.run(async () => {
-            await this.initStripePayment(client_secret);
-          });
-        },
-        error: err => {
-          this.zone.run(() => {
-            const msg = err?.error?.error ?? 'Zahlung konnte nicht initialisiert werden.';
-            this.errorMessage.set(msg);
-            this.state.set('error');
-          });
-        },
-      });
-    } else {
-      this.doPurchase();
-    }
+  private startStripePayment(token: string): void {
+    this.svc.createPaymentIntent(this.publicKey, token).subscribe({
+      next: ({ client_secret }) => {
+        this.zone.run(async () => {
+          await this.initStripePayment(client_secret);
+        });
+      },
+      error: err => {
+        this.zone.run(() => {
+          const msg = err?.error?.error ?? 'Zahlung konnte nicht initialisiert werden.';
+          this.errorMessage.set(msg);
+          this.state.set('error');
+        });
+      },
+    });
   }
 
   private async initStripePayment(clientSecret: string): Promise<void> {
@@ -298,29 +310,21 @@ export class GutscheinComponent implements OnInit {
   }
 
   async confirmPayment(): Promise<void> {
-    if (!this._stripe || !this._elements) return;
+    if (!this._stripe || !this._elements || !this.voucherToken) return;
 
     this.state.set('paying');
     this.paymentError.set('');
 
-    // Formulardaten vor dem Redirect speichern, damit sie nach der Rückkehr
-    // wiederhergestellt und der Gutschein erstellt werden kann.
-    sessionStorage.setItem('gc_prefill', JSON.stringify({
-      amount:           this.amount(),
-      recipientName:    this.recipientName,
-      recipientEmail:   this.recipientEmail,
-      message:          this.message,
-      buyerName:        this.buyerName,
-      buyerEmail:       this.buyerEmail,
-      emailToRecipient: this.emailToRecipient,
-      emailToBuyer:     this.emailToBuyer,
-      selectedImageId:  this.selectedImageId(),
-      deliveryMethod:   this.deliveryMethod(),
-      postalName:       this.postalName,
-      postalStreet:     this.postalStreet,
-      postalZip:        this.postalZip,
-      postalCity:       this.postalCity,
-      postalCountry:    this.postalCountry,
+    // Nur unkritische Anzeige-Daten für den PDF-Download überstehen einen
+    // möglichen Stripe-Redirect (z.B. 3-D-Secure-Abfrage bei Kartenzahlung,
+    // Klarna, giropay) — Betrag/Empfänger/Status kommen nach der Rückkehr
+    // ausschließlich vom Server (pollVoucherStatus()). Nachricht & Design sind
+    // rein kosmetisch: selbst client-seitig manipuliert hätten sie keinerlei
+    // Einfluss auf Wert oder Einlösbarkeit des Gutscheins.
+    sessionStorage.setItem('gc_voucher_token', this.voucherToken);
+    sessionStorage.setItem('gc_display_extras', JSON.stringify({
+      message:         this.message,
+      selectedImageId: this.selectedImageId(),
     }));
 
     const { error } = await this._stripe.confirmPayment({
@@ -336,11 +340,42 @@ export class GutscheinComponent implements OnInit {
       return;
     }
 
-    sessionStorage.removeItem('gc_prefill');
-    this.zone.run(() => this.doPurchase());
+    // Zahlungsmethoden ohne Redirect (z.B. Kreditkarte) landen direkt hier,
+    // ohne den Umweg über ngOnInit/redirect_status.
+    this.zone.run(() => {
+      this.state.set('confirming');
+      this.pollVoucherStatus();
+    });
   }
 
+  /**
+   * Legt den Gutschein serverseitig an. Ist für den Tenant Stripe konfiguriert,
+   * kommt er als 'pending_payment' zurück (requiresPayment=true) und muss erst
+   * per Stripe bezahlt werden, bevor ihn der Webhook aktiviert — der Erfolgs-
+   * Screen erscheint dann erst nach pollVoucherStatus(). Ohne Stripe ist er
+   * sofort aktiv.
+   */
   private doPurchase(): void {
+    this.svc.purchase(this.publicKey, this.buildPurchaseDto()).subscribe({
+      next: res => {
+        if (!res.requiresPayment) {
+          this.result = res;
+          this.state.set('success');
+          return;
+        }
+        this.voucherToken = res.token;
+        sessionStorage.setItem('gc_voucher_token', res.token);
+        this.startStripePayment(res.token);
+      },
+      error: err => {
+        const msg = err?.error?.message ?? err?.error?.error ?? 'Gutschein konnte nicht erstellt werden.';
+        this.errorMessage.set(msg);
+        this.state.set('error');
+      },
+    });
+  }
+
+  private buildPurchaseDto(): PurchaseVoucherDto {
     const emailTo: ('recipient' | 'buyer')[] = [
       ...(this.emailToRecipient ? ['recipient' as const] : []),
       ...(this.emailToBuyer     ? ['buyer'     as const] : []),
@@ -355,7 +390,7 @@ export class GutscheinComponent implements OnInit {
       country: this.postalCountry.trim() || 'Deutschland',
     } : undefined;
 
-    this.svc.purchase(this.publicKey, {
+    return {
       amount:         this.amount(),
       recipientName:  this.recipientName.trim(),
       recipientEmail: this.recipientEmail.trim() || undefined,
@@ -366,17 +401,69 @@ export class GutscheinComponent implements OnInit {
       emailTo,
       deliveryMethod: this.deliveryMethod(),
       postalAddress,
-    }).subscribe({
-      next: voucher => {
-        this.result = voucher;
-        this.state.set('success');
+    };
+  }
+
+  /**
+   * Fragt den Aktivierungsstatus des Gutscheins ab, bis ihn der (asynchrone)
+   * Stripe-Webhook aktiviert hat. Läuft in aller Regel beim ersten oder
+   * zweiten Versuch durch, da der Webhook fast immer vor der Rückkehr des
+   * Nutzers eintrifft — der Timeout ist nur ein Sicherheitsnetz.
+   */
+  private pollVoucherStatus(attempt = 0): void {
+    if (!this.voucherToken) {
+      this.state.set('error');
+      this.errorMessage.set('Sitzung abgelaufen. Bitte erneut versuchen.');
+      return;
+    }
+
+    this.svc.getStatus(this.publicKey, this.voucherToken).subscribe({
+      next: res => {
+        if (res.status === 'active') {
+          sessionStorage.removeItem('gc_voucher_token');
+          sessionStorage.removeItem('gc_display_extras');
+          this.result = {
+            code:           res.code!,
+            amount:         res.amount,
+            recipientName:  res.recipientName,
+            expiresAt:      res.expiresAt,
+            deliveryMethod: res.deliveryMethod === 'post_shipped' ? 'post' : res.deliveryMethod,
+            postalAddress:  res.postalAddress,
+          };
+          this.state.set('success');
+          return;
+        }
+        if (attempt >= 8) {
+          this.state.set('error');
+          this.errorMessage.set(
+            'Die Zahlung wird noch verarbeitet. Bitte prüfe in Kürze deine E-Mails oder kontaktiere das Restaurant.',
+          );
+          return;
+        }
+        setTimeout(() => this.zone.run(() => this.pollVoucherStatus(attempt + 1)), 1500);
       },
-      error: err => {
-        const msg = err?.error?.message ?? err?.error?.error ?? 'Gutschein konnte nicht erstellt werden.';
-        this.errorMessage.set(msg);
+      error: () => {
         this.state.set('error');
+        this.errorMessage.set('Gutschein konnte nicht gefunden werden.');
       },
     });
+  }
+
+  /**
+   * Nach einem fehlgeschlagenen Redirect-Zahlungsversuch (z.B. giropay,
+   * Klarna): die Formulardaten sind weg (nur der Token überlebt den Redirect),
+   * aber Betrag/Empfänger können über den bereits angelegten Gutschein wieder
+   * geladen werden, damit der Nutzer direkt weiterzahlen kann, statt von vorn
+   * anfangen zu müssen.
+   */
+  private retryPaymentAfterRedirect(): void {
+    if (!this.voucherToken) return;
+    this.svc.getStatus(this.publicKey, this.voucherToken).subscribe(res => {
+      this.amount.set(res.amount);
+      this.recipientName = res.recipientName;
+      this.deliveryMethod.set(res.deliveryMethod === 'post_shipped' ? 'post' : res.deliveryMethod);
+    });
+    this.startStripePayment(this.voucherToken);
   }
 
   // ─── PDF-Download ─────────────────────────────────────────────────────────

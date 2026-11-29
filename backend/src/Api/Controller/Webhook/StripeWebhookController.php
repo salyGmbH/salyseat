@@ -6,6 +6,8 @@ namespace App\Api\Controller\Webhook;
 
 use App\Module\Payment\Domain\Gateway\PaymentGatewayInterface;
 use App\Module\Reservation\Domain\Entity\Reservation;
+use App\Module\Voucher\Application\VoucherEmailNotifier;
+use App\Module\Voucher\Domain\Entity\Voucher;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -28,6 +30,7 @@ class StripeWebhookController extends AbstractController
         private readonly PaymentGatewayInterface $payment,
         private readonly EntityManagerInterface  $em,
         private readonly LoggerInterface         $logger,
+        private readonly VoucherEmailNotifier    $voucherNotifier,
     ) {}
 
     public function __invoke(Request $request): JsonResponse
@@ -84,8 +87,30 @@ class StripeWebhookController extends AbstractController
         return $reservation;
     }
 
+    private function findVoucher(object $intent): ?Voucher
+    {
+        $token = $intent->metadata['voucher_token'] ?? null;
+        if (!$token) return null;
+
+        $voucher = $this->em->getRepository(Voucher::class)->findOneBy(['token' => $token]);
+
+        if ($voucher === null) {
+            $this->logger->warning('Stripe-Webhook: Gutschein zum Token nicht gefunden', [
+                'token'     => $token,
+                'intent_id' => $intent->id ?? null,
+            ]);
+        }
+
+        return $voucher;
+    }
+
     private function handleSucceeded(object $intent): void
     {
+        if (($intent->metadata['type'] ?? null) === 'voucher') {
+            $this->handleVoucherSucceeded($intent);
+            return;
+        }
+
         $reservation = $this->findReservation($intent);
         if (!$reservation) return;
 
@@ -99,6 +124,24 @@ class StripeWebhookController extends AbstractController
         $this->em->flush();
     }
 
+    /**
+     * Aktiviert einen per Widget gekauften Gutschein erst hier, nach
+     * signaturgeprüfter Zahlungsbestätigung durch Stripe — siehe
+     * Voucher::markPendingPayment()/activateAfterPayment() für die Begründung.
+     * activateAfterPayment() ist idempotent (Stripe kann denselben Webhook
+     * mehrfach zustellen), deshalb wird die Mail nur beim ersten Mal verschickt.
+     */
+    private function handleVoucherSucceeded(object $intent): void
+    {
+        $voucher = $this->findVoucher($intent);
+        if (!$voucher) return;
+
+        if ($voucher->activateAfterPayment()) {
+            $this->em->flush();
+            $this->voucherNotifier->notify($voucher, $voucher->getTenant());
+        }
+    }
+
     private function handleAuthorized(object $intent): void
     {
         $reservation = $this->findReservation($intent);
@@ -110,6 +153,20 @@ class StripeWebhookController extends AbstractController
 
     private function handleFailed(object $intent): void
     {
+        if (($intent->metadata['type'] ?? null) === 'voucher') {
+            // Stripe feuert payment_intent.payment_failed pro fehlgeschlagenem
+            // Versuch (falsche Kartendaten etc.), nicht erst wenn der Kunde
+            // endgültig aufgibt — derselbe PaymentIntent kann danach erneut
+            // versucht werden. Der zugehörige Gutschein bleibt daher bewusst
+            // 'pending_payment' stehen, statt ihn hier zu löschen; sonst würde
+            // ein Tippfehler beim ersten Versuch dem Kunden mitten im Retry den
+            // Gutschein unter den Füßen wegziehen. Endgültig abgebrochene
+            // Käufe bleiben als 'pending_payment' liegen (aus der
+            // Admin-Übersicht ausgeblendet) — Aufräumen alter Karteileichen ist
+            // ein separates Aufgabenfeld (z.B. per Cron), kein Sicherheitsthema.
+            return;
+        }
+
         $reservation = $this->findReservation($intent);
         if (!$reservation) return;
 
