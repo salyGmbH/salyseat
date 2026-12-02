@@ -4,6 +4,8 @@ import { FormsModule } from '@angular/forms';
 import { MatIconModule } from '@angular/material/icon';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { TenantSettingsService } from '../../../services/tenant-settings.service';
+import { StaffIdCheckService } from '../../../services/staff-id-check.service';
+import { AuditHistoryComponent } from '../../../shared/audit-history/audit-history.component';
 
 export type PackageCategory = 'menu' | 'event' | 'feier' | 'sonstiges';
 
@@ -41,7 +43,7 @@ export const CATEGORY_META: Record<PackageCategory, CategoryMeta> = {
 @Component({
   selector: 'app-packages',
   standalone: true,
-  imports: [CommonModule, FormsModule, MatIconModule, TranslateModule],
+  imports: [CommonModule, FormsModule, MatIconModule, TranslateModule, AuditHistoryComponent],
   templateUrl: './packages.component.html',
   styleUrl: './packages.component.scss'
 })
@@ -49,6 +51,10 @@ export class PackagesComponent implements OnInit {
 
   private readonly tenantSettings = inject(TenantSettingsService);
   private readonly translate      = inject(TranslateService);
+  private readonly staffIdCheck   = inject(StaffIdCheckService);
+
+  /** Lädt den Verlauf (Audit-Trail) nach dem Speichern neu. */
+  historyReload = 0;
 
   // ===================== CONFIG =====================
   readonly categories   = Object.values(CATEGORY_META);
@@ -163,7 +169,7 @@ export class PackagesComponent implements OnInit {
     } else {
       this.packages = [
         ...this.packages,
-        { ...this.draft, id: String(Date.now()) }
+        { ...this.draft, id: crypto.randomUUID() }
       ];
     }
     this.closeModal();
@@ -184,7 +190,7 @@ export class PackagesComponent implements OnInit {
       ...this.packages,
       {
         ...pkg,
-        id: String(Date.now()),
+        id: crypto.randomUUID(),
         name: pkg.name + this.translate.instant('packages.copy_suffix'),
         includes: [...pkg.includes],
         active: false,
@@ -196,9 +202,18 @@ export class PackagesComponent implements OnInit {
   save(): void {
     this.saving = true;
     this.error  = false;
+    // Mitarbeiter-ID-Abfrage (falls in Einstellungen → Rechte aktiviert).
+    this.staffIdCheck.run('packages_save', performedBy => this.doSave(performedBy?.employeeNumber), () => this.saving = false);
+  }
+
+  private doSave(performedByEmployeeNumber?: number): void {
     const snapshot = this.tenantSettings.snapshot;
-    this.tenantSettings.save({ ...snapshot, packages: this.packages }).subscribe({
+    // performed_by_employee_number ist kein Settings-Wert — das Backend nimmt es
+    // für den Audit-Trail heraus, bevor es die Einstellungen speichert.
+    const settings = { ...snapshot, packages: this.packages, performed_by_employee_number: performedByEmployeeNumber };
+    this.tenantSettings.save(settings).subscribe({
       next: () => {
+        this.historyReload++;
         this.saving = false;
         this.saved  = true;
         setTimeout(() => this.saved = false, 2000);

@@ -6,6 +6,7 @@ namespace App\Module\Reservation\Application\Command\AdminCancelReservation;
 
 use App\Messenger\Message\CancelReservationInPms;
 use App\Messenger\Message\SendCancellationEmail;
+use App\Module\Payment\Application\ReservationPaymentReleaser;
 use App\Module\Reservation\Domain\Entity\Reservation;
 use App\Module\Reservation\Domain\Repository\ReservationRepositoryInterface;
 use Psr\Log\LoggerInterface;
@@ -18,6 +19,7 @@ final class AdminCancelReservationHandler
         private readonly ReservationRepositoryInterface $reservations,
         private readonly MessageBusInterface $bus,
         private readonly LoggerInterface $logger,
+        private readonly ReservationPaymentReleaser $paymentReleaser,
     ) {}
 
     public function __invoke(AdminCancelReservationCommand $cmd): Reservation
@@ -35,9 +37,8 @@ final class AdminCancelReservationHandler
 
         $reservation->cancel();
 
-        if ($cmd->performedByEmployeeNumber !== null && $cmd->performedByName !== null) {
-            $reservation->recordStaffAction($cmd->performedByEmployeeNumber, $cmd->performedByName, 'cancelled');
-        }
+        // Offene Kartenreservierung / unbezahlten Intent bei Stripe freigeben.
+        $this->paymentReleaser->releaseIfHeld($reservation);
 
         $this->logger->info('Reservierung storniert (Admin)', [
             'reservation_id' => $cmd->reservationId,

@@ -40,6 +40,8 @@ interface ApiTimeClockEntry {
   id: string; employee_id: string; employee_name: string;
   clock_in_at: string; clock_out_at: string | null;
   note: string; duration_minutes: number; open: boolean;
+  on_pause: boolean; pause_minutes: number; pause_started_at: string | null;
+  pauses?: { start: string; end: string | null }[];
   violations: WorkingTimeViolation[];
 }
 
@@ -57,6 +59,11 @@ export interface TimeClockEntry {
   note: string;
   durationMinutes: number;
   open: boolean;
+  onPause: boolean;
+  pauseMinutes: number;
+  pauseStartedAt: string | null;
+  /** Einzelne Pausen der Schicht; end = null → läuft noch. */
+  pauses: { start: string; end: string | null }[];
   violations: WorkingTimeViolation[];
 }
 
@@ -123,6 +130,10 @@ export class SchichtplanungService {
       note:            a.note,
       durationMinutes: a.duration_minutes,
       open:            a.open,
+      onPause:         a.on_pause,
+      pauseMinutes:    a.pause_minutes,
+      pauseStartedAt:  a.pause_started_at,
+      pauses:          a.pauses ?? [],
       violations:      a.violations ?? [],
     };
   }
@@ -150,12 +161,16 @@ export class SchichtplanungService {
     });
   }
 
-  upsertShift(shift: Omit<Shift, 'id'> & { id?: string }): Observable<Shift> {
+  // performedBy: Mitarbeiter-ID-Abfrage (Audit-Trail) — nur gesetzt, wenn sie in
+  // Einstellungen → Rechte für die Schichtplanung aktiviert ist.
+
+  upsertShift(shift: Omit<Shift, 'id'> & { id?: string }, performedBy?: number): Observable<Shift> {
     const body = {
       employee_id: shift.employeeId, date: shift.date, type: shift.type,
       start_time:  shift.startTime  || null,
       end_time:    shift.endTime    || null,
       note:        shift.note       || null,
+      performed_by_employee_number: performedBy,
     };
     return new Observable(obs => {
       this.http.post<ApiShift>(`${this.base}/shifts`, body).subscribe({
@@ -165,7 +180,8 @@ export class SchichtplanungService {
     });
   }
 
-  bulkUpsertShifts(shifts: Shift[]): Observable<Shift[]> {
+  /** source steuert nur die Beschriftung im Verlauf ("Vorwoche kopiert" / "Vorlage angewendet"). */
+  bulkUpsertShifts(shifts: Shift[], source?: 'copy_week' | 'template', performedBy?: number): Observable<Shift[]> {
     const body = shifts.map(s => ({
       employee_id: s.employeeId, date: s.date, type: s.type,
       start_time:  s.startTime || null,
@@ -173,20 +189,26 @@ export class SchichtplanungService {
       note:        s.note      || null,
     }));
     return new Observable(obs => {
-      this.http.post<ApiShift[]>(`${this.base}/shifts/bulk`, body).subscribe({
+      // Body ist eine Liste → Audit-Angaben als Query-Parameter.
+      const params: Record<string, string> = {};
+      if (source)      params['source'] = source;
+      if (performedBy) params['performed_by_employee_number'] = String(performedBy);
+      this.http.post<ApiShift[]>(`${this.base}/shifts/bulk`, body, { params }).subscribe({
         next: list => { obs.next(list.map(a => this.toShift(a))); obs.complete(); },
         error: err => obs.error(err),
       });
     });
   }
 
-  deleteShift(id: string): Observable<void> {
-    return this.http.delete<void>(`${this.base}/shifts/${id}`);
+  deleteShift(id: string, performedBy?: number): Observable<void> {
+    const params: Record<string, string> = performedBy ? { performed_by_employee_number: String(performedBy) } : {};
+    return this.http.delete<void>(`${this.base}/shifts/${id}`, { params });
   }
 
-  reassignShift(id: string, employeeId: string): Observable<Shift> {
+  /** context 'swap': Teil einer angenommenen Tauschanfrage — wird dann nicht separat protokolliert. */
+  reassignShift(id: string, employeeId: string, context?: 'swap'): Observable<Shift> {
     return new Observable(obs => {
-      this.http.patch<ApiShift>(`${this.base}/shifts/${id}/employee`, { employee_id: employeeId }).subscribe({
+      this.http.patch<ApiShift>(`${this.base}/shifts/${id}/employee`, { employee_id: employeeId, context }).subscribe({
         next: a => { obs.next(this.toShift(a)); obs.complete(); },
         error: err => obs.error(err),
       });
@@ -307,9 +329,9 @@ export class SchichtplanungService {
     });
   }
 
-  updateSwapStatus(id: string, status: 'pending' | 'accepted' | 'rejected'): Observable<SwapRequest> {
+  updateSwapStatus(id: string, status: 'pending' | 'accepted' | 'rejected', performedBy?: number): Observable<SwapRequest> {
     return new Observable(obs => {
-      this.http.patch<ApiSwap>(`${this.base}/swaps/${id}`, { status }).subscribe({
+      this.http.patch<ApiSwap>(`${this.base}/swaps/${id}`, { status, performed_by_employee_number: performedBy }).subscribe({
         next: a => { obs.next(this.toSwap(a)); obs.complete(); },
         error: err => obs.error(err),
       });
@@ -334,6 +356,24 @@ export class SchichtplanungService {
   checkOut(employeeId: string, note?: string): Observable<TimeClockEntry> {
     return new Observable(obs => {
       this.http.post<ApiTimeClockEntry>(`${this.base}/time-clock/check-out`, { employee_id: employeeId, note: note || null }).subscribe({
+        next: a => { obs.next(this.toTimeClockEntry(a)); obs.complete(); },
+        error: err => obs.error(err),
+      });
+    });
+  }
+
+  pauseStart(employeeId: string): Observable<TimeClockEntry> {
+    return new Observable(obs => {
+      this.http.post<ApiTimeClockEntry>(`${this.base}/time-clock/pause-start`, { employee_id: employeeId }).subscribe({
+        next: a => { obs.next(this.toTimeClockEntry(a)); obs.complete(); },
+        error: err => obs.error(err),
+      });
+    });
+  }
+
+  pauseEnd(employeeId: string): Observable<TimeClockEntry> {
+    return new Observable(obs => {
+      this.http.post<ApiTimeClockEntry>(`${this.base}/time-clock/pause-end`, { employee_id: employeeId }).subscribe({
         next: a => { obs.next(this.toTimeClockEntry(a)); obs.complete(); },
         error: err => obs.error(err),
       });

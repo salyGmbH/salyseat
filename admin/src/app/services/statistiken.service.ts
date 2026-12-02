@@ -85,11 +85,20 @@ export interface StatsGrowthInsight {
   growthPercent: number | null;
 }
 
+/** Essenswünsche — null, wenn das Add-on "Speisekarte" nicht gebucht ist. */
+export interface StatsPreorderInsight {
+  withPreorder: number;
+  total: number;
+  percent: number | null;
+  topDish: { name: string; quantity: number } | null;
+}
+
 export interface StatsInsights {
   waitlist: StatsWaitlistInsight;
   topPackage: StatsTopPackageInsight | null;
   mismatch: StatsMismatchInsight | null;
   growth: StatsGrowthInsight | null;
+  preorders?: StatsPreorderInsight | null;
 }
 
 export interface StatisticsOverview {

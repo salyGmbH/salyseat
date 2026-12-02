@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Api\Controller\Widget;
 
+use App\Module\Tenant\Application\TenantEntitlements;
 use App\Module\Reservation\Application\Command\CancelReservation\CancelReservationCommand;
 use App\Module\Reservation\Application\Command\CancelReservation\CancelReservationHandler;
 use App\Module\Reservation\Application\Command\CreateReservation\CreateReservationCommand;
@@ -15,6 +16,7 @@ use App\Module\Reservation\Domain\Repository\ReservationRepositoryInterface;
 use App\Module\Calendar\Application\IcsFeedGenerator;
 use App\Module\Availability\Infrastructure\Persistence\DoctrineOpeningHoursRepository;
 use App\Module\Availability\Infrastructure\Persistence\DoctrineSpecialClosingRepository;
+use App\Module\Tenant\Domain\Entity\Tenant;
 use App\Module\Tenant\Infrastructure\Persistence\DoctrineTenantRepository;
 use App\Module\Venue\Domain\Entity\Venue;
 use Doctrine\DBAL\Connection;
@@ -42,6 +44,7 @@ class ReservationController extends AbstractController
         private readonly Connection $dbal,
         private readonly ReservationRepositoryInterface $reservationsRepo,
         private readonly IcsFeedGenerator $icsGenerator,
+        private readonly TenantEntitlements $entitlements,
     ) {}
 
     /**
@@ -98,7 +101,10 @@ class ReservationController extends AbstractController
 
         // Packages nur ausliefern wenn der Owner "Package-Buchung" im Widget aktiviert hat,
         // und nur aktive Packages — Entwürfe/deaktivierte bleiben intern.
-        $packageBuchungAktiv = (bool) ($uiSettings['widgetFunctional']['packageBuchung'] ?? false);
+        // Packages sind ein Add-on (im Plan Menü/Maître enthalten): ohne Berechtigung werden
+        // sie dem Widget nicht ausgeliefert, auch wenn die Einstellung noch gesetzt ist.
+        $packageBuchungAktiv = (bool) ($uiSettings['widgetFunctional']['packageBuchung'] ?? false)
+            && $this->entitlements->hasAddon($tenant, 'packages');
 
         // Bereits verkaufte Menge je Package (kumuliert über alle nicht stornierten
         // Reservierungen, unabhängig vom Datum — das Kontingent gilt für die gesamte
@@ -118,6 +124,13 @@ class ReservationController extends AbstractController
             );
             $soldByPackageId = array_column($soldRows, 'qty', 'package_id');
         }
+
+        // Essenswünsche (unverbindliche Vorauswahl aus der digitalen Speisekarte):
+        // nur wenn im Widget aktiviert UND Add-on "speisekarte" gebucht. Ausgeliefert
+        // werden nur die für die Auswahl nötigen Felder — keine Design-/PDF-Daten.
+        $preorderMenu = $this->isPreorderEnabled($uiSettings, $tenant)
+            ? $this->buildPreorderMenu($uiSettings['speisekarteKonfiguration']['sections'] ?? [])
+            : [];
 
         $packages = $packageBuchungAktiv
             ? array_values(array_map(function (array $p) use ($soldByPackageId) {
@@ -159,8 +172,10 @@ class ReservationController extends AbstractController
               WHERE vb.venue_id IN (
                 SELECT id FROM venues WHERE tenant_id = UNHEX(REPLACE(?, \'-\', \'\'))
               )
-                AND date_to >= CURDATE()',
-            [$tenant->getId()->toRfc4122()],
+                AND date_to >= ?',
+            // "Heute" aus PHP (App-Zeitzone) statt CURDATE(): der MySQL-Server läuft
+            // in UTC, zwischen 0 und 2 Uhr Ortszeit wäre CURDATE() noch "gestern".
+            [$tenant->getId()->toRfc4122(), (new \DateTimeImmutable('today'))->format('Y-m-d')],
         );
 
         // Gruppieren nach venue_id
@@ -205,10 +220,16 @@ class ReservationController extends AbstractController
                         ? (int) ($uiSettings['reservationTiming']['cleanupMinutes'] ?? 0)
                         : 0,
                 ],
+                // Nicht gebuchte Add-ons im Widget ausschalten (nur abschalten, nie einschalten).
+                $this->entitlements->hasAddon($tenant, 'speisekarte') ? [] : ['speisekarte' => false, 'essenswuensche' => false],
+                // Ohne Gerichte auf der Karte gibt es nichts auszuwählen.
+                $preorderMenu === [] ? ['essenswuensche' => false] : [],
+                $this->entitlements->hasAddon($tenant, 'packages')    ? [] : ['packageBuchung' => false],
             ),
             'widgetLanguage'       => $uiSettings['widgetLanguage'] ?? 'de',
             'allergene'            => $uiSettings['allergene'] ?? [],
             'packages'             => $packages,
+            'preorderMenu'         => $preorderMenu,
             'stripePublishableKey' => $uiSettings['stripeSettings']['publishableKey'] ?? null,
             // §7 Abs. 3 UWG verlangt, dass der Gast BEIM SAMMELN der E-Mail-Adresse
             // auf sein Widerspruchsrecht hingewiesen wird — das Widget zeigt daher
@@ -245,6 +266,7 @@ class ReservationController extends AbstractController
             'duration_minutes' => new Assert\Optional([new Assert\Type('integer'), new Assert\Positive()]),
             'packages'         => new Assert\Optional([new Assert\Type('array')]),
             'kinder_stuehle'   => new Assert\Optional([new Assert\Type('integer'), new Assert\PositiveOrZero()]),
+            'preorder_items'   => new Assert\Optional([new Assert\Type('array'), new Assert\Count(max: 100)]),
         ]);
 
         $violations = $this->validator->validate($data ?? [], $constraints);
@@ -256,6 +278,11 @@ class ReservationController extends AbstractController
             }
             return $this->json(['errors' => $errors], Response::HTTP_UNPROCESSABLE_ENTITY);
         }
+
+        // Tenant für die Feature-Prüfung der Essenswünsche (Handler prüft Venue/Tenant
+        // ohnehin nochmal — hier nur, ob das Feld überhaupt angenommen wird).
+        $tenantForPreorder = $this->em->getRepository(Venue::class)->find($data['venue_id'])?->getTenant();
+        $tenantSettings    = $tenantForPreorder?->getUiSettings() ?? [];
 
         try {
             $reservation = ($this->createHandler)(new CreateReservationCommand(
@@ -273,6 +300,9 @@ class ReservationController extends AbstractController
                 source:          'online',
                 packages:        $data['packages'] ?? null,
                 kinderStuehle:   isset($data['kinder_stuehle']) ? (int) $data['kinder_stuehle'] : 0,
+                // Nur übernehmen, wenn das Feature aktiv ist — sonst still verwerfen
+                // (veraltetes Widget im Browser-Cache soll die Buchung nicht scheitern lassen).
+                preorderItems:   $this->isPreorderEnabled($tenantSettings, $tenantForPreorder) ? ($data['preorder_items'] ?? null) : null,
             ));
         } catch (\DomainException $e) {
             return $this->json(['error' => $e->getMessage()], Response::HTTP_UNPROCESSABLE_ENTITY);
@@ -280,11 +310,53 @@ class ReservationController extends AbstractController
 
         return $this->json(
             [
-                'reservation' => ReservationDto::fromEntity($reservation)->toArray(),
+                'reservation' => ReservationDto::fromEntity($reservation)->toPublicArray(),
                 'message'     => 'Reservierung erfolgreich erstellt. Sie erhalten eine Bestätigungsmail.',
             ],
             Response::HTTP_CREATED,
         );
+    }
+
+    /** Essenswünsche aktiv: Schalter im Widget an UND Add-on "speisekarte" gebucht. */
+    private function isPreorderEnabled(array $uiSettings, ?Tenant $tenant): bool
+    {
+        return $tenant !== null
+            && (bool) ($uiSettings['widgetFunctional']['essenswuensche'] ?? false)
+            && $this->entitlements->hasAddon($tenant, 'speisekarte');
+    }
+
+    /**
+     * Speisekarte für die Essenswünsche im Widget — nur Rubriken mit Gerichten,
+     * nur die für die Auswahl nötigen Felder.
+     *
+     * @return list<array{id: string, title: string, dishes: list<array>}>
+     */
+    private function buildPreorderMenu(mixed $sections): array
+    {
+        $result = [];
+        foreach (is_array($sections) ? $sections : [] as $section) {
+            if (!is_array($section)) continue;
+            $dishes = [];
+            foreach ($section['gerichte'] ?? [] as $g) {
+                if (!is_array($g) || ($g['id'] ?? '') === '' || trim((string) ($g['name'] ?? '')) === '') continue;
+                $dishes[] = [
+                    'id'          => (string) $g['id'],
+                    'name'        => (string) $g['name'],
+                    'description' => (string) ($g['description'] ?? ''),
+                    'price'       => (string) ($g['price'] ?? ''),
+                    'allergene'   => array_values(array_filter((array) ($g['allergene'] ?? []), 'is_string')),
+                ];
+            }
+            if ($dishes !== []) {
+                $result[] = [
+                    'id'     => (string) ($section['id'] ?? ''),
+                    'title'  => (string) ($section['title'] ?? ''),
+                    'dishes' => $dishes,
+                ];
+            }
+        }
+
+        return $result;
     }
 
     /**
@@ -342,7 +414,7 @@ class ReservationController extends AbstractController
             return $this->json(['error' => 'Reservierung nicht gefunden.'], Response::HTTP_NOT_FOUND);
         }
 
-        return $this->json(ReservationDto::fromEntity($reservation)->toArray());
+        return $this->json(ReservationDto::fromEntity($reservation)->toPublicArray());
     }
 
     /**
@@ -386,7 +458,7 @@ class ReservationController extends AbstractController
             return $this->json(['error' => $e->getMessage()], Response::HTTP_NOT_FOUND);
         }
 
-        return $this->json($dto->toArray());
+        return $this->json($dto->toPublicArray());
     }
 
     /**

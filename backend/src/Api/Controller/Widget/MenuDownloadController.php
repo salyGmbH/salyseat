@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Api\Controller\Widget;
 
+use App\Module\Tenant\Application\TenantEntitlements;
 use App\Module\Tenant\Infrastructure\Persistence\DoctrineTenantRepository;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -18,6 +19,7 @@ class MenuDownloadController extends AbstractController
     public function __construct(
         private readonly DoctrineTenantRepository $tenants,
         private readonly string                   $uploadsDir,
+        private readonly TenantEntitlements       $entitlements,
     ) {}
 
     /**
@@ -38,6 +40,9 @@ class MenuDownloadController extends AbstractController
         if ($tenant === null || !$tenant->isActive()) {
             return $this->json(['error' => 'Restaurant nicht gefunden.'], Response::HTTP_NOT_FOUND);
         }
+
+        // Digitale Speisekarte = Add-on (im Plan Menü/Maître enthalten).
+        $this->entitlements->assertAddon($tenant, 'speisekarte');
 
         $konfig = $tenant->getUiSettings()['speisekarteKonfiguration'] ?? [];
         $path   = trim((string) ($konfig['pdfPath'] ?? ''));

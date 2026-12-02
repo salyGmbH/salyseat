@@ -1,3 +1,32 @@
+// ─────────────────────────────────────────────────────────────────────────
+//  SCHRIFTGRÖSSEN — an --fs-scale angeschlossen
+//
+//  Diese Seite hing als einzige Hauptseite noch an festen px-Werten. Der
+//  Schriftfaktor aus styles.scss (--fs-scale: 1 / 1.10 ab 768px / 1.20 ab
+//  1280px) ging damit an ihr vorbei: Dashboard & Co. wuchsen auf dem Laptop
+//  um ein Fünftel mit, der Schichtplan blieb stehen — und wirkte im direkten
+//  Vergleich deutlich kleiner gesetzt als der Rest der Anwendung.
+//
+//  Alle Schriftgrößen stehen deshalb jetzt als `calc(<wert> * var(--fs-scale))`.
+//  Bei mat-icon hängen zusätzlich `width`/`height` am Faktor: das Symbol wird
+//  über font-size gezeichnet, sein Kasten aber über width/height — ohne beides
+//  ragt das Zeichen aus dem Kasten.
+//
+//  Mitgewachsen sind auch die Maße, die Text einsperren: Spaltenbreiten und
+//  Zeilenhöhen des Wochenrasters, die Mitarbeiterspalte der Tagesansicht, die
+//  runden Träger (Avatare, Symbol-Knöpfe, Zähler) und die Eingabefelder mit
+//  fester Breite. Sonst wächst nur die Schrift und wird in unveränderten
+//  Kästen abgeschnitten.
+//
+//  BEWUSST NICHT skaliert: --hour-w der Tagesansicht. Die Stundenbreite steht
+//  als DAY_HOUR_WIDTH in der Komponente und dient dort zugleich zur Berechnung
+//  von `left`/`width` der Schichtbalken (siehe schichtplanung.component.ts).
+//  Ein Faktor nur auf der CSS-Seite würde Achse und Balken auseinanderlaufen
+//  lassen. Wer die Achse breiter will, ändert die Zahl in der Komponente.
+//
+//  Auf dem Handy ist --fs-scale 1, dort ändert sich durch die Umstellung nichts.
+// ─────────────────────────────────────────────────────────────────────────
+
 // ── Theme-Variablen → CSS Custom Properties (reagieren auf Theme-Wechsel) ──
 $bg:       var(--color-bg);
 $bg-card:  var(--color-surface);
@@ -11,9 +40,24 @@ $success:  var(--color-success);
 $warn:     var(--color-warn);
 
 // ── Layout ────────────────────────────────────────────────────────────────
-.sp {
+// .sp-page ist neu und hält nur zwei Dinge übereinander: die Kopfzeile auf dem
+// Seitenhintergrund und darunter die Karte. Vorher war .sp beides zugleich —
+// Karte *und* Träger der Überschrift, weshalb die Überschrift die Innenabstände
+// der Karte mitbekam und tiefer sass als auf allen anderen Seiten.
+.sp-page {
   display: flex; flex-direction: column;
-  height: 100%; background: $bg-card; overflow: hidden;
+  height: 100%; overflow: hidden;
+}
+
+.sp {
+  // flex: 1 statt height: 100% — die Karte bekommt, was nach der Kopfzeile
+  // übrig ist. min-height: 0 ist bei verschachtelten Flex-Containern Pflicht,
+  // sonst wächst die Karte über ihren Platz hinaus statt innen zu scrollen.
+  flex: 1; min-height: 0;
+  display: flex; flex-direction: column;
+  background: $bg-card; overflow: hidden;
+  border: 1px solid $border;
+  border-radius: 14px;
 }
 
 .sp__body {
@@ -25,40 +69,117 @@ $warn:     var(--color-warn);
 }
 
 // ── Header ────────────────────────────────────────────────────────────────
+// Innenabstand und Trennlinie sind weg: die Kopfzeile steht jetzt ausserhalb
+// der Karte auf dem Seitenhintergrund, den Abstand nach oben und links liefert
+// das Layout (.admin-layout__content), die Abgrenzung nach unten die Kante der
+// Karte. `align-items: center` statt `flex-end`, weil der linke Block seit der
+// Unterzeile zweizeilig ist — an der Unterkante ausgerichtet wären die Knöpfe
+// rechts sonst nach unten gerutscht.
+// Zeilen- und Spaltenabstand getrennt: 12px zwischen Titelblock und Knopfleiste,
+// solange beide nebeneinander stehen — 24px, sobald die Leiste umbricht und
+// unter der Unterzeile landet. Ein gemeinsames `gap: 12px` war dort zu wenig:
+// .page-subtitle hat margin: 0, die Knöpfe klebten also direkt an der Zeile
+// darüber. Der Umbruch tritt seit der --fs-scale-Umstellung früher ein, weil
+// die Leiste auf großen Bildschirmen breiter baut als vorher.
 .sp__header {
-  display: flex; align-items: flex-end; justify-content: space-between;
-  padding: 18px 20px 14px; flex-shrink: 0; gap: 12px;
-  border-bottom: 1px solid $border;
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 0 14px; flex-shrink: 0;
+  column-gap: 12px;
+  row-gap: 24px;
+  flex-wrap: wrap;
 }
-.sp__header-left { display: flex; flex-direction: column; gap: 3px; }
-.sp__title {
+.sp__header-left { display: flex; flex-direction: column; gap: 0; }
+
+// .sp__title ist entfallen — Größe und Gewicht kommen aus .page-title in
+// styles.scss. Eine lokale Kopie würde die Seite wegen Angulars
+// [_ngcontent]-Attribut wieder von der globalen Definition abkoppeln; genau
+// deshalb standen hier 19px, während der Rest der Anwendung auf 24px lief.
+
+// Die Wochen-/Tagesangabe hängt hinter der Unterzeile. Der Trennpunkt steht in
+// CSS und nicht im Template, damit er verschwindet, wenn das Label leer ist.
+.sp__week-label {
+  color: $text;
+  font-weight: 600;
+
+  &::before { content: '·'; margin: 0 6px; font-weight: 400; color: $muted; }
+}
+// Einheitliche Höhe für die gesamte Kopfleiste.
+//
+// Die Leiste mischt zwei Bauarten: einzelne Knöpfe (.sp__btn) und zwei
+// Gruppen mit Rahmen und Innenabstand (.sp__view-switch, .sp__week-nav), die
+// ihre Höhe bisher aus ihrem Inhalt bezogen — 30px Kindhöhe + 3px Polster oben
+// und unten + 1px Rahmen = 38px, während die Einzelknöpfe über
+// `padding: 6px` nur auf rund 33px kamen. Nebeneinander sah das ungleich aus,
+// und mit --fs-scale lief die Differenz weiter auseinander, weil nur die eine
+// Seite mitwuchs.
+//
+// --sp-ctl-h legt die Höhe deshalb einmal fest und alle drei Bauarten hängen
+// daran. Der Wert ist genau die bisherige Höhe der Gruppen, damit sich am
+// gewohnten Bild nichts ändert: die Einzelknöpfe wachsen auf das Maß der
+// Gruppen, nicht umgekehrt. `box-sizing: border-box` ist Pflicht — dieses
+// Projekt setzt es nicht global, der 1px-Rahmen käme sonst obendrauf und die
+// Knöpfe wären wieder 2px höher als die Gruppen.
+.sp__header-actions {
+  --sp-ctl-h: calc(30px * var(--fs-scale) + 8px);
   display: flex; align-items: center; gap: 8px;
-  margin: 0; font-size: 19px; font-weight: 700; color: $text;
-  mat-icon { color: $primary; font-size: 21px; width: 21px; height: 21px; }
 }
-.sp__week-label { font-size: 12px; color: $muted; }
-.sp__header-actions { display: flex; align-items: center; gap: 8px; }
+
+// "Bearbeitet als #02 Lena · Wechseln" (Mitarbeiter-ID für diesen Seitenbesuch)
+.sp__session {
+  box-sizing: border-box;
+  height: var(--sp-ctl-h);
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 0 4px 0 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(var(--color-accent-rgb), 0.45);
+  background: rgba(var(--color-accent-rgb), 0.12);
+  font-size: calc(12px * var(--fs-scale));
+  white-space: nowrap;
+
+  mat-icon { font-size: 16px; width: 16px; height: 16px; color: var(--color-accent); }
+  strong { font-weight: 700; }
+}
+.sp__session-switch {
+  height: calc(var(--sp-ctl-h) - 8px);
+  padding: 0 10px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(var(--color-text-rgb), 0.08);
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+
+  &:hover { background: rgba(var(--color-text-rgb), 0.16); }
+}
 
 // Buttons
 .sp__btn {
+  box-sizing: border-box;
+  height: var(--sp-ctl-h);
   display: inline-flex; align-items: center; gap: 5px;
-  padding: 6px 12px; border-radius: 7px; border: 1px solid $border;
-  font-size: 12px; font-weight: 500; cursor: pointer; transition: all .12s;
+  // Kein senkrechtes Polster mehr: die Höhe steht fest, der Text zentriert
+  // sich über `align-items`. Bliebe `6px` stehen, würde es bei größerem
+  // --fs-scale mit der festen Höhe kollidieren.
+  padding: 0 12px; border-radius: 7px; border: 1px solid $border;
+  font-size: calc(12px * var(--fs-scale)); font-weight: 500; cursor: pointer; transition: all .12s;
   color: $muted; background: transparent;
-  mat-icon { font-size: 15px; width: 15px; height: 15px; }
+  mat-icon { font-size: calc(15px * var(--fs-scale)); width: calc(15px * var(--fs-scale)); height: calc(15px * var(--fs-scale)); }
   &--ghost:hover { background: rgba(var(--color-text-rgb), 0.06); color: $text; border-color: rgba(var(--color-text-rgb), 0.18); }
 }
 
 .sp__week-nav {
+  box-sizing: border-box;
+  height: var(--sp-ctl-h);
   display: flex; align-items: center; gap: 2px;
   background: $bg-el; border: 1px solid $border; border-radius: 8px; padding: 3px;
 }
 .sp__nav-btn {
   display: flex; align-items: center; justify-content: center;
-  min-width: 30px; height: 30px; padding: 0 10px; border-radius: 5px;
+  min-width: calc(30px * var(--fs-scale)); height: calc(30px * var(--fs-scale)); padding: 0 10px; border-radius: 5px;
   border: none; background: transparent; color: $muted;
-  font-size: 12px; font-weight: 600; cursor: pointer; transition: all .1s;
-  mat-icon { font-size: 17px; width: 17px; height: 17px; }
+  font-size: calc(12px * var(--fs-scale)); font-weight: 600; cursor: pointer; transition: all .1s;
+  mat-icon { font-size: calc(17px * var(--fs-scale)); width: calc(17px * var(--fs-scale)); height: calc(17px * var(--fs-scale)); }
   &:hover { background: rgba(var(--color-text-rgb), 0.07); color: $text; }
   &--today { padding: 0 12px; }
   &--today-active { background: rgba(var(--color-primary-rgb), .15); color: $primary; }
@@ -66,42 +187,42 @@ $warn:     var(--color-warn);
 
 // ── Ansicht-Umschalter (Woche / Tag) ─────────────────────────────────────
 .sp__view-switch {
+  box-sizing: border-box;
+  height: var(--sp-ctl-h);
   display: flex; align-items: center; gap: 2px;
   background: $bg-el; border: 1px solid $border; border-radius: 8px; padding: 3px;
 }
 .sp__view-btn {
   display: inline-flex; align-items: center; gap: 5px;
-  height: 30px; padding: 0 12px; border-radius: 5px;
+  height: calc(30px * var(--fs-scale)); padding: 0 12px; border-radius: 5px;
   border: none; background: transparent; color: $muted;
-  font-size: 12px; font-weight: 600; cursor: pointer; transition: all .1s;
-  mat-icon { font-size: 16px; width: 16px; height: 16px; }
+  font-size: calc(12px * var(--fs-scale)); font-weight: 600; cursor: pointer; transition: all .1s;
+  mat-icon { font-size: calc(16px * var(--fs-scale)); width: calc(16px * var(--fs-scale)); height: calc(16px * var(--fs-scale)); }
   &:hover { background: rgba(var(--color-text-rgb), 0.07); color: $text; }
   &.active { background: rgba(var(--color-primary-rgb), .15); color: $primary; }
 }
 
-// ── Legende ───────────────────────────────────────────────────────────────
-.sp__legend {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px;
-  padding: 8px 20px; border-bottom: 1px solid $border; flex-shrink: 0;
+// ── Letzte Aktivität (ersetzt die frühere Legende) ─────────────────────────
+.sp__activity {
+  padding: 10px 20px 0;
+  flex-shrink: 0;
+
+  // Abstand zur Filterzeile/Grid etwas enger als auf den Einstellungsseiten.
+  ::ng-deep .ahp { margin: 0 0 10px; }
 }
-.sp__legend-item { display: flex; align-items: center; gap: 4px; font-size: 11px; color: $muted; }
-.sp__legend-dot  { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
-.sp__legend-time { font-size: 10px; opacity: 0.6; }
-.sp__legend-sep  { width: 1px; height: 14px; background: $border; flex-shrink: 0; }
-.sp__legend-small-icon { font-size: 12px; width: 12px; height: 12px; }
 
 // ── Mitarbeiter-Tag-Filter ────────────────────────────────────────────────
 .sp__tag-filter {
   display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
   padding: 8px 20px; border-bottom: 1px solid $border; flex-shrink: 0;
 }
-.sp__tag-filter-icon { font-size: 15px; width: 15px; height: 15px; color: $muted; }
+.sp__tag-filter-icon { font-size: calc(15px * var(--fs-scale)); width: calc(15px * var(--fs-scale)); height: calc(15px * var(--fs-scale)); color: $muted; }
 .sp__tag-chip {
   --tag-color: #{$primary};
   display: inline-flex; align-items: center;
   padding: 4px 10px; border-radius: 999px;
   border: 1px solid $border; background: transparent;
-  font-size: 11px; font-weight: 600; color: $muted;
+  font-size: calc(11px * var(--fs-scale)); font-weight: 600; color: $muted;
   cursor: pointer; transition: all .12s;
 
   &:hover { border-color: var(--tag-color); }
@@ -115,8 +236,8 @@ $warn:     var(--color-warn);
   display: inline-flex; align-items: center; gap: 3px;
   padding: 4px 10px; border-radius: 999px; border: none;
   background: transparent; color: $muted;
-  font-size: 11px; font-weight: 500; cursor: pointer;
-  mat-icon { font-size: 13px; width: 13px; height: 13px; }
+  font-size: calc(11px * var(--fs-scale)); font-weight: 500; cursor: pointer;
+  mat-icon { font-size: calc(13px * var(--fs-scale)); width: calc(13px * var(--fs-scale)); height: calc(13px * var(--fs-scale)); }
   &:hover { color: $text; }
 }
 
@@ -129,8 +250,8 @@ $warn:     var(--color-warn);
 // Grid: [emp 200px] [7×1fr]
 .sp__grid {
   display: grid;
-  grid-template-columns: 200px repeat(7, minmax(90px, 1fr));
-  min-width: 780px;
+  grid-template-columns: calc(200px * var(--fs-scale)) repeat(7, minmax(calc(90px * var(--fs-scale)), 1fr));
+  min-width: calc(780px * var(--fs-scale));
 }
 
 // ── Spalten-Header ────────────────────────────────────────────────────────
@@ -139,22 +260,25 @@ $warn:     var(--color-warn);
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   gap: 2px; padding: 8px 4px;
   background: $bg-card; border-bottom: 1px solid $border; border-right: 1px solid $border;
-  font-size: 10.5px; color: $muted;
+  font-size: calc(10.5px * var(--fs-scale)); color: $muted;
 
   &--employee {
     align-items: flex-start; padding-left: 20px;
-    font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.07em;
+    font-size: calc(10px * var(--fs-scale)); font-weight: 700; text-transform: uppercase; letter-spacing: 0.07em;
     border-right: 1px solid rgba(var(--color-text-rgb), 0.13);
     position: sticky; left: 0; z-index: 20; background: $bg-card;
   }
-  &--today  { background: rgba(var(--color-primary-rgb), .07); .sp__col-head-wd, .sp__col-head-date { color: $primary; } }
-  &--weekend { background: rgba(var(--color-text-rgb), 0.015); }
+  // Tönungen ÜBER die deckende Kartenfarbe legen statt sie zu ersetzen: der Kopf
+  // ist sticky — mit einem reinen rgba-Hintergrund schienen beim Scrollen die
+  // Zeilen darunter (Mitarbeiter, Verfügbarkeits-Icons) durch.
+  &--today  { background: linear-gradient(rgba(var(--color-primary-rgb), .07), rgba(var(--color-primary-rgb), .07)), $bg-card; .sp__col-head-wd, .sp__col-head-date { color: $primary; } }
+  &--weekend { background: linear-gradient(rgba(var(--color-text-rgb), 0.015), rgba(var(--color-text-rgb), 0.015)), $bg-card; }
   &--past   { color: $muted; }
-  &--warn   { background: rgba(var(--color-warn-rgb), 0.08); }
-  &--sum    { border-right: none; font-size: 10px; font-weight: 700; letter-spacing: 0.05em; }
+  &--warn   { background: linear-gradient(rgba(var(--color-warn-rgb), 0.08), rgba(var(--color-warn-rgb), 0.08)), $bg-card; }
+  &--sum    { border-right: none; font-size: calc(10px * var(--fs-scale)); font-weight: 700; letter-spacing: 0.05em; }
 }
-.sp__col-head-wd   { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.07em; }
-.sp__col-head-date { font-size: 15px; font-weight: 700; color: $text; line-height: 1.1; }
+.sp__col-head-wd   { font-size: calc(10px * var(--fs-scale)); font-weight: 700; text-transform: uppercase; letter-spacing: 0.07em; }
+.sp__col-head-date { font-size: calc(15px * var(--fs-scale)); font-weight: 700; color: $text; line-height: 1.1; }
 .sp__col-head-badges {
   display: flex; flex-wrap: wrap; gap: 3px; justify-content: center; margin-top: 2px;
 }
@@ -162,8 +286,8 @@ $warn:     var(--color-warn);
 // Badges in Header
 .sp__badge {
   display: inline-flex; align-items: center; gap: 2px;
-  padding: 1px 5px; border-radius: 9px; font-size: 9.5px; font-weight: 700;
-  mat-icon { font-size: 10px; width: 10px; height: 10px; }
+  padding: 1px 5px; border-radius: 9px; font-size: calc(9.5px * var(--fs-scale)); font-weight: 700;
+  mat-icon { font-size: calc(10px * var(--fs-scale)); width: calc(10px * var(--fs-scale)); height: calc(10px * var(--fs-scale)); }
 
   &--res  { background: rgba(var(--color-primary-rgb), .15); color: $primary; }
   &--warn { background: rgba(var(--color-warn-rgb), .2); color: $warn; }
@@ -187,25 +311,25 @@ $warn:     var(--color-warn);
   background: $bg-card; position: sticky; left: 0; z-index: 5;
 }
 .sp__emp-avatar {
-  width: 30px; height: 30px; border-radius: 50%;
+  width: calc(30px * var(--fs-scale)); height: calc(30px * var(--fs-scale)); border-radius: 50%;
   background: rgba(var(--color-primary-rgb), .18); color: $primary;
   display: flex; align-items: center; justify-content: center;
-  font-size: 10.5px; font-weight: 700; flex-shrink: 0;
+  font-size: calc(10.5px * var(--fs-scale)); font-weight: 700; flex-shrink: 0;
 }
 .sp__emp-info  { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
-.sp__emp-name  { font-size: 12px; font-weight: 600; color: $text; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sp__emp-role  { font-size: 10px; color: $muted; }
+.sp__emp-name  { font-size: calc(12px * var(--fs-scale)); font-weight: 600; color: $text; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sp__emp-role  { font-size: calc(10px * var(--fs-scale)); color: $muted; }
 .sp__emp-tags  { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 2px; }
 .sp__emp-tag   {
   display: inline-flex; align-items: center;
   padding: 1px 6px; border-radius: 999px;
-  font-size: 9px; font-weight: 700;
+  font-size: calc(9px * var(--fs-scale)); font-weight: 700;
 }
 
 // ── Tag-Zellen ────────────────────────────────────────────────────────────
 .sp__cell {
   border-bottom: 1px solid $border; border-right: 1px solid $border;
-  padding: 5px; cursor: pointer; transition: background .1s; min-height: 64px;
+  padding: 5px; cursor: pointer; transition: background .1s; min-height: calc(64px * var(--fs-scale));
   background: $bg-card;
 
   &:hover { background: rgba(var(--color-text-rgb), 0.025); }
@@ -219,24 +343,24 @@ $warn:     var(--color-warn);
 }
 
 .sp__cell-empty {
-  display: flex; align-items: center; justify-content: center; height: 100%; min-height: 52px;
+  display: flex; align-items: center; justify-content: center; height: 100%; min-height: calc(52px * var(--fs-scale));
   gap: 4px; position: relative;
 }
-.sp__cell-avail-icon { font-size: 28px; width: 28px; height: 28px; opacity: 1; }
-.sp__cell-add-icon   { font-size: 16px; width: 16px; height: 16px; color: rgba(var(--color-text-rgb), 0.1); transition: color .1s; }
+.sp__cell-avail-icon { font-size: calc(28px * var(--fs-scale)); width: calc(28px * var(--fs-scale)); height: calc(28px * var(--fs-scale)); opacity: 1; }
+.sp__cell-add-icon   { font-size: calc(16px * var(--fs-scale)); width: calc(16px * var(--fs-scale)); height: calc(16px * var(--fs-scale)); color: rgba(var(--color-text-rgb), 0.1); transition: color .1s; }
 .sp__cell:hover .sp__cell-add-icon { color: rgba(var(--color-text-rgb), 0.3); }
 
 // ── Schicht-Block ─────────────────────────────────────────────────────────
 .sp__shift {
   display: flex; align-items: flex-start; gap: 5px; padding: 6px 7px; border-radius: 6px;
   background: rgba(0,0,0,0.15); border-left: 3px solid var(--shift-color);
-  height: 100%; box-sizing: border-box; min-height: 52px;
+  height: 100%; box-sizing: border-box; min-height: calc(52px * var(--fs-scale));
 }
-.sp__shift-icon  { font-size: 13px; width: 13px; height: 13px; color: var(--shift-color); flex-shrink: 0; margin-top: 1px; }
+.sp__shift-icon  { font-size: calc(13px * var(--fs-scale)); width: calc(13px * var(--fs-scale)); height: calc(13px * var(--fs-scale)); color: var(--shift-color); flex-shrink: 0; margin-top: 1px; }
 .sp__shift-body  { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
-.sp__shift-label { font-size: 11px; font-weight: 700; color: var(--shift-color); line-height: 1.2; }
-.sp__shift-time  { font-size: 10px; color: $text; opacity: 0.8; font-variant-numeric: tabular-nums; }
-.sp__shift-note  { font-size: 9px; color: $muted; margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 80px; }
+.sp__shift-label { font-size: calc(11px * var(--fs-scale)); font-weight: 700; color: var(--shift-color); line-height: 1.2; }
+.sp__shift-time  { font-size: calc(10px * var(--fs-scale)); color: $text; opacity: 0.8; font-variant-numeric: tabular-nums; }
+.sp__shift-note  { font-size: calc(9px * var(--fs-scale)); color: $muted; margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: calc(80px * var(--fs-scale)); }
 
 // ── Tagesansicht (Kalender-Zeitachse) ────────────────────────────────────
 .sp__day-hint {
@@ -244,8 +368,8 @@ $warn:     var(--color-warn);
   padding: 8px 20px; flex-shrink: 0;
   background: rgba(var(--color-primary-rgb), .06);
   border-bottom: 1px solid $border;
-  font-size: 12px; color: $muted;
-  mat-icon { font-size: 15px; width: 15px; height: 15px; color: $primary; }
+  font-size: calc(12px * var(--fs-scale)); color: $muted;
+  mat-icon { font-size: calc(15px * var(--fs-scale)); width: calc(15px * var(--fs-scale)); height: calc(15px * var(--fs-scale)); color: $primary; }
 }
 
 .sp__day-wrap {
@@ -263,27 +387,27 @@ $warn:     var(--color-warn);
   border-bottom: 1px solid $border;
 }
 .sp__day-head-spacer {
-  flex: 0 0 190px; width: 190px;
+  flex: 0 0 calc(190px * var(--fs-scale)); width: calc(190px * var(--fs-scale));
   position: sticky; left: 0; z-index: 5; background: $bg-card;
   border-right: 1px solid rgba(var(--color-text-rgb), 0.13);
 }
 .sp__day-head-hour {
   flex: 0 0 var(--hour-w); width: var(--hour-w); box-sizing: border-box;
   padding: 8px 0 0 6px;
-  font-size: 10px; color: $muted; font-variant-numeric: tabular-nums;
+  font-size: calc(10px * var(--fs-scale)); color: $muted; font-variant-numeric: tabular-nums;
   border-right: 1px solid rgba(var(--color-text-rgb), 0.05);
 }
 
 .sp__day-row { display: flex; border-bottom: 1px solid $border; }
 .sp__day-row-head {
-  flex: 0 0 190px; width: 190px; box-sizing: border-box;
+  flex: 0 0 calc(190px * var(--fs-scale)); width: calc(190px * var(--fs-scale)); box-sizing: border-box;
   display: flex; align-items: center; gap: 9px; padding: 9px 12px;
   position: sticky; left: 0; z-index: 10; background: $bg-card;
   border-right: 1px solid rgba(var(--color-text-rgb), 0.13);
 }
 .sp__day-row-body {
   position: relative; cursor: pointer;
-  flex: 0 0 auto; width: calc(var(--hour-w) * 24); min-height: 64px;
+  flex: 0 0 auto; width: calc(var(--hour-w) * 24); min-height: calc(64px * var(--fs-scale));
   background-image: repeating-linear-gradient(
     to right,
     rgba(var(--color-text-rgb), 0.06) 0, rgba(var(--color-text-rgb), 0.06) 1px,
@@ -304,7 +428,7 @@ $warn:     var(--color-warn);
   }
 }
 .sp__day-empty {
-  padding: 60px 20px; text-align: center; color: $muted; font-size: 13px;
+  padding: 60px 20px; text-align: center; color: $muted; font-size: calc(13px * var(--fs-scale));
 }
 
 // ── Summen-Zelle ──────────────────────────────────────────────────────────
@@ -315,20 +439,20 @@ $warn:     var(--color-warn);
 }
 .sp__sum-hours {
   display: flex; align-items: center; gap: 3px;
-  font-size: 12px; font-weight: 700; color: $text;
+  font-size: calc(12px * var(--fs-scale)); font-weight: 700; color: $text;
   &--over { color: $danger; }
 }
-.sp__ot-icon  { font-size: 13px; width: 13px; height: 13px; }
-.sp__sum-cost { font-size: 10px; color: $muted; }
+.sp__ot-icon  { font-size: calc(13px * var(--fs-scale)); width: calc(13px * var(--fs-scale)); height: calc(13px * var(--fs-scale)); }
+.sp__sum-cost { font-size: calc(10px * var(--fs-scale)); color: $muted; }
 
 // ── Kosten-Summen-Zeile ───────────────────────────────────────────────────
 .sp__cost-label {
   display: flex; align-items: center; gap: 6px;
   padding: 9px 12px 9px 20px; background: $bg-el;
   border-top: 1px solid rgba(var(--color-text-rgb), 0.12);
-  font-size: 11px; font-weight: 700; color: $muted;
+  font-size: calc(11px * var(--fs-scale)); font-weight: 700; color: $muted;
   position: sticky; left: 0;
-  mat-icon { font-size: 14px; width: 14px; height: 14px; }
+  mat-icon { font-size: calc(14px * var(--fs-scale)); width: calc(14px * var(--fs-scale)); height: calc(14px * var(--fs-scale)); }
 }
 .sp__cost-cell {
   background: $bg-el; border-top: 1px solid rgba(var(--color-text-rgb), 0.12); border-right: 1px solid $border;
@@ -337,13 +461,13 @@ $warn:     var(--color-warn);
 .sp__cost-total {
   display: flex; align-items: center; justify-content: center;
   background: $bg-el; border-top: 1px solid rgba(var(--color-text-rgb), 0.12);
-  font-size: 13px; font-weight: 700; color: $text; padding: 0 8px;
+  font-size: calc(13px * var(--fs-scale)); font-weight: 700; color: $text; padding: 0 8px;
 }
 
 // ── Loading ───────────────────────────────────────────────────────────────
 .sp__loading {
   display: flex; align-items: center; justify-content: center;
-  gap: 10px; flex: 1; font-size: 14px; color: $muted;
+  gap: 10px; flex: 1; font-size: calc(14px * var(--fs-scale)); color: $muted;
 }
 .sp__loading-spin { animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
@@ -364,17 +488,17 @@ $warn:     var(--color-warn);
 .sp__sidebar-tab {
   display: flex; flex-direction: row; align-items: center; gap: 5px;
   padding: 7px 16px; border: none; background: transparent;
-  color: $muted; font-size: 11px; font-weight: 600; cursor: pointer;
+  color: $muted; font-size: calc(11px * var(--fs-scale)); font-weight: 600; cursor: pointer;
   text-transform: uppercase; letter-spacing: 0.05em; transition: all .12s;
   position: relative; white-space: nowrap;
-  mat-icon { font-size: 15px; width: 15px; height: 15px; }
+  mat-icon { font-size: calc(15px * var(--fs-scale)); width: calc(15px * var(--fs-scale)); height: calc(15px * var(--fs-scale)); }
   &:hover { color: $text; background: rgba(var(--color-text-rgb), 0.04); }
   &.active { color: $primary; background: rgba(var(--color-primary-rgb), .08); border-bottom: 2px solid $primary; }
 }
 .sp__tab-badge {
   position: absolute; top: 5px; right: 8px;
-  width: 16px; height: 16px; border-radius: 50%;
-  background: $danger; color: #f0f0f0; font-size: 9px; font-weight: 700;
+  width: calc(16px * var(--fs-scale)); height: calc(16px * var(--fs-scale)); border-radius: 50%;
+  background: $danger; color: #f0f0f0; font-size: calc(9px * var(--fs-scale)); font-weight: 700;
   display: flex; align-items: center; justify-content: center;
 }
 
@@ -405,7 +529,7 @@ $warn:     var(--color-warn);
 .sp__template-list { display: flex; flex-direction: column; gap: 0; }
 
 .sp__section-head {
-  font-size: 10px; font-weight: 700; text-transform: uppercase;
+  font-size: calc(10px * var(--fs-scale)); font-weight: 700; text-transform: uppercase;
   letter-spacing: 0.07em; color: $muted; margin-bottom: 6px;
   &--mt { margin-top: 14px; }
 }
@@ -418,10 +542,10 @@ $warn:     var(--color-warn);
   display: flex; align-items: center; justify-content: space-between; gap: 4px;
   background: rgba(var(--color-text-rgb), 0.03); border: 1px solid $border;
   border-radius: 6px; padding: 5px 8px;
-  label { font-size: 11px; color: $text; }
+  label { font-size: calc(11px * var(--fs-scale)); color: $text; }
 }
 
-.sp__empty { font-size: 12px; color: $muted; font-style: italic; }
+.sp__empty { font-size: calc(12px * var(--fs-scale)); color: $muted; font-style: italic; }
 
 // Shared
 .sp__row-gap    { display: flex; flex-direction: column; gap: 6px; }
@@ -429,16 +553,16 @@ $warn:     var(--color-warn);
 .sp__input {
   width: 100%; box-sizing: border-box; background: rgba(var(--color-text-rgb), 0.05);
   border: 1px solid $border; border-radius: 6px; padding: 7px 9px;
-  color: $text; font-size: 12.5px;
+  color: $text; font-size: calc(12.5px * var(--fs-scale));
   &:focus { outline: none; border-color: rgba(var(--color-primary-rgb), .45); }
   &::placeholder { color: $muted; }
-  &--sm { width: 64px; padding: 5px 7px; font-size: 12px; text-align: center; }
+  &--sm { width: calc(64px * var(--fs-scale)); padding: 5px 7px; font-size: calc(12px * var(--fs-scale)); text-align: center; }
 }
 .sp__sm-btn {
   display: inline-flex; align-items: center; gap: 5px; padding: 6px 12px;
-  border-radius: 6px; border: 1px solid $border; font-size: 12px; font-weight: 600;
+  border-radius: 6px; border: 1px solid $border; font-size: calc(12px * var(--fs-scale)); font-weight: 600;
   cursor: pointer; background: transparent; color: $muted; transition: all .12s;
-  mat-icon { font-size: 14px; width: 14px; height: 14px; }
+  mat-icon { font-size: calc(14px * var(--fs-scale)); width: calc(14px * var(--fs-scale)); height: calc(14px * var(--fs-scale)); }
   &:hover { background: rgba(var(--color-text-rgb), 0.06); color: $text; }
   &--primary { background: rgba(var(--color-primary-rgb), .15); color: $primary; border-color: rgba(var(--color-primary-rgb), .3);
     &:hover { background: rgba(var(--color-primary-rgb), .22); } }
@@ -446,9 +570,9 @@ $warn:     var(--color-warn);
 }
 .sp__icon-btn {
   display: flex; align-items: center; justify-content: center;
-  width: 28px; height: 28px; border-radius: 6px; border: 1px solid $border;
+  width: calc(28px * var(--fs-scale)); height: calc(28px * var(--fs-scale)); border-radius: 6px; border: 1px solid $border;
   background: transparent; color: $muted; cursor: pointer; transition: all .12s;
-  mat-icon { font-size: 15px; width: 15px; height: 15px; }
+  mat-icon { font-size: calc(15px * var(--fs-scale)); width: calc(15px * var(--fs-scale)); height: calc(15px * var(--fs-scale)); }
   &:hover { background: rgba(var(--color-text-rgb), 0.07); color: $text; }
   &--danger  { &:hover { background: rgba(var(--color-danger-rgb), .15);  color: $danger;  border-color: rgba(var(--color-danger-rgb), .3);  } }
   &--success { &:hover { background: rgba(var(--color-success-rgb), .15); color: $success; border-color: rgba(var(--color-success-rgb), .3); } }
@@ -462,10 +586,10 @@ $warn:     var(--color-warn);
 }
 .sp__template-info {
   display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1;
-  font-size: 12px; color: $text;
-  mat-icon { font-size: 14px; width: 14px; height: 14px; color: $primary; flex-shrink: 0; }
+  font-size: calc(12px * var(--fs-scale)); color: $text;
+  mat-icon { font-size: calc(14px * var(--fs-scale)); width: calc(14px * var(--fs-scale)); height: calc(14px * var(--fs-scale)); color: $primary; flex-shrink: 0; }
 }
-.sp__template-count { font-size: 10px; color: $muted; }
+.sp__template-count { font-size: calc(10px * var(--fs-scale)); color: $muted; }
 .sp__template-actions { display: flex; gap: 4px; flex-shrink: 0; }
 
 // Verfügbarkeit-Legende
@@ -478,11 +602,11 @@ $warn:     var(--color-warn);
 .sp__avail-legend-text {
   display: flex; flex-direction: column; gap: 1px;
 }
-.sp__avail-legend-label { font-size: 12px; font-weight: 600; color: $text; }
-.sp__avail-legend-desc  { font-size: 10.5px; color: $muted; line-height: 1.3; }
+.sp__avail-legend-label { font-size: calc(12px * var(--fs-scale)); font-weight: 600; color: $text; }
+.sp__avail-legend-desc  { font-size: calc(10.5px * var(--fs-scale)); color: $muted; line-height: 1.3; }
 
 // Verfügbarkeit-Grid
-.sp__avail-hint { font-size: 10.5px; color: $muted; margin-bottom: 10px; line-height: 1.4; }
+.sp__avail-hint { font-size: calc(10.5px * var(--fs-scale)); color: $muted; margin-bottom: 10px; line-height: 1.4; }
 .sp__avail-grid {
   display: grid;
   grid-template-columns: 110px repeat(7, 26px);
@@ -491,13 +615,13 @@ $warn:     var(--color-warn);
   width: fit-content; // nicht strecken
 }
 .sp__avail-head-emp { }
-.sp__avail-head-day { font-size: 9.5px; font-weight: 700; text-transform: uppercase; color: $muted; text-align: center; width: 26px; }
-.sp__avail-emp      { font-size: 11px; color: $text; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sp__avail-head-day { font-size: calc(9.5px * var(--fs-scale)); font-weight: 700; text-transform: uppercase; color: $muted; text-align: center; width: calc(26px * var(--fs-scale)); }
+.sp__avail-emp      { font-size: calc(11px * var(--fs-scale)); color: $text; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sp__avail-dot {
-  width: 26px; height: 26px; border-radius: 50%; border: 1px solid $border;
+  width: calc(26px * var(--fs-scale)); height: calc(26px * var(--fs-scale)); border-radius: 50%; border: 1px solid $border;
   background: rgba(var(--color-text-rgb), 0.04); cursor: pointer; transition: all .12s;
   display: flex; align-items: center; justify-content: center; flex-shrink: 0;
-  mat-icon { font-size: 14px; width: 14px; height: 14px; line-height: 1; }
+  mat-icon { font-size: calc(14px * var(--fs-scale)); width: calc(14px * var(--fs-scale)); height: calc(14px * var(--fs-scale)); line-height: 1; }
   &:hover { border-color: rgba(var(--color-text-rgb), 0.2); background: rgba(var(--color-text-rgb), 0.08); }
   &--preferred   { background: rgba(var(--color-success-rgb), .2); border-color: $success;
     mat-icon { color: $success; } }
@@ -518,7 +642,7 @@ $warn:     var(--color-warn);
   &:last-child { border-bottom: none; }
 }
 .sp__section-sub {
-  font-size: 10px; font-weight: 700; text-transform: uppercase;
+  font-size: calc(10px * var(--fs-scale)); font-weight: 700; text-transform: uppercase;
   letter-spacing: 0.06em; color: $muted; margin: 8px 0 5px;
   &--mt { margin-top: 14px; }
 }
@@ -530,9 +654,9 @@ $warn:     var(--color-warn);
   background: rgba(var(--color-text-rgb), 0.03); border: 1px solid $border;
 }
 .sp__ushift-dot  { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
-.sp__ushift-icon { font-size: 15px; width: 15px; height: 15px; flex-shrink: 0; }
-.sp__ushift-name { font-size: 12px; font-weight: 600; color: $text; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sp__ushift-time { font-size: 10px; color: $muted; white-space: nowrap; flex-shrink: 0; }
+.sp__ushift-icon { font-size: calc(15px * var(--fs-scale)); width: calc(15px * var(--fs-scale)); height: calc(15px * var(--fs-scale)); flex-shrink: 0; }
+.sp__ushift-name { font-size: calc(12px * var(--fs-scale)); font-weight: 600; color: $text; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sp__ushift-time { font-size: calc(10px * var(--fs-scale)); color: $muted; white-space: nowrap; flex-shrink: 0; }
 
 // ── Eigene Schichten: Formular ────────────────────────────────────────────
 .sp__ushift-form {
@@ -560,9 +684,9 @@ $warn:     var(--color-warn);
 }
 .sp__icon-swatch {
   display: flex; align-items: center; justify-content: center;
-  width: 26px; height: 26px; border-radius: 5px; border: 1px solid $border;
+  width: calc(26px * var(--fs-scale)); height: calc(26px * var(--fs-scale)); border-radius: 5px; border: 1px solid $border;
   background: transparent; cursor: pointer; transition: all .1s; color: $muted;
-  mat-icon { font-size: 15px; width: 15px; height: 15px; }
+  mat-icon { font-size: calc(15px * var(--fs-scale)); width: calc(15px * var(--fs-scale)); height: calc(15px * var(--fs-scale)); }
   &:hover { background: rgba(var(--color-text-rgb), 0.06); }
   &--active { background: rgba(var(--color-primary-rgb), 0.12); border-color: rgba(var(--color-primary-rgb), 0.4); }
 }
@@ -575,22 +699,22 @@ $warn:     var(--color-warn);
 }
 .sp__shift-time-name {
   display: flex; align-items: center; gap: 5px;
-  font-size: 11.5px; font-weight: 600; color: $text;
-  mat-icon { font-size: 15px; width: 15px; height: 15px; }
+  font-size: calc(11.5px * var(--fs-scale)); font-weight: 600; color: $text;
+  mat-icon { font-size: calc(15px * var(--fs-scale)); width: calc(15px * var(--fs-scale)); height: calc(15px * var(--fs-scale)); }
 }
 .sp__shift-time-inputs {
   display: flex; align-items: center; gap: 5px;
 }
-.sp__shift-time-sep { font-size: 12px; color: $muted; }
-.sp__input--time { width: 80px; padding: 4px 6px; font-size: 12px; }
+.sp__shift-time-sep { font-size: calc(12px * var(--fs-scale)); color: $muted; }
+.sp__input--time { width: calc(80px * var(--fs-scale)); padding: 4px 6px; font-size: calc(12px * var(--fs-scale)); }
 
 // Einstellungen
 .sp__setting-row {
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
   padding: 5px 0;
-  label { font-size: 11.5px; color: $text; }
+  label { font-size: calc(11.5px * var(--fs-scale)); color: $text; }
 }
-.sp__wage-hint  { font-size: 10.5px; color: $muted; margin-bottom: 8px; }
+.sp__wage-hint  { font-size: calc(10.5px * var(--fs-scale)); color: $muted; margin-bottom: 8px; }
 
 // ── Personalbedarfs-Detail-Popup: Stundentabelle ─────────────────────────
 .sp-popup .sp__wage-hint { padding: 0 14px; margin: 10px 0; }
@@ -605,24 +729,24 @@ $warn:     var(--color-warn);
   gap: 6px; align-items: center; text-align: center;
 }
 .sp-demand-table__head {
-  font-size: 9.5px; font-weight: 700; text-transform: uppercase;
+  font-size: calc(9.5px * var(--fs-scale)); font-weight: 700; text-transform: uppercase;
   letter-spacing: 0.04em; color: $muted; padding: 4px 0 6px;
   border-bottom: 1px solid $border;
 }
 .sp-demand-table__row {
-  font-size: 12px; color: $text; padding: 5px 0;
+  font-size: calc(12px * var(--fs-scale)); color: $text; padding: 5px 0;
   border-bottom: 1px solid rgba(var(--color-text-rgb), 0.05);
 
   span:last-child { display: inline-flex; align-items: center; justify-content: center; gap: 3px; }
-  mat-icon { font-size: 14px; width: 14px; height: 14px; color: $danger; }
+  mat-icon { font-size: calc(14px * var(--fs-scale)); width: calc(14px * var(--fs-scale)); height: calc(14px * var(--fs-scale)); color: $danger; }
 
   &--deficit { background: rgba(var(--color-danger-rgb), .08); font-weight: 700; }
 }
 .sp-demand-table__empty {
-  padding: 16px 0; text-align: center; font-size: 12px; color: $muted;
+  padding: 16px 0; text-align: center; font-size: calc(12px * var(--fs-scale)); color: $muted;
 }
 .sp__wage-input-wrap { display: flex; align-items: center; gap: 4px; }
-.sp__wage-unit  { font-size: 11px; color: $muted; }
+.sp__wage-unit  { font-size: calc(11px * var(--fs-scale)); color: $muted; }
 
 // Tausch-Anfragen
 .sp__swap-card {
@@ -632,11 +756,11 @@ $warn:     var(--color-warn);
   &--done { opacity: 0.6; }
 }
 .sp__swap-info  { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
-.sp__swap-names { font-size: 11.5px; font-weight: 600; color: $text; }
-.sp__swap-date  { font-size: 10.5px; color: $muted; }
-.sp__swap-note  { font-size: 10px; color: $muted; font-style: italic; }
+.sp__swap-names { font-size: calc(11.5px * var(--fs-scale)); font-weight: 600; color: $text; }
+.sp__swap-date  { font-size: calc(10.5px * var(--fs-scale)); color: $muted; }
+.sp__swap-note  { font-size: calc(10px * var(--fs-scale)); color: $muted; font-style: italic; }
 .sp__swap-btns  { display: flex; gap: 4px; flex-shrink: 0; }
-.sp__swap-status { font-size: 10px; font-weight: 700; color: $muted;
+.sp__swap-status { font-size: calc(10px * var(--fs-scale)); font-weight: 700; color: $muted;
   &--accepted { color: $success; }
 }
 
@@ -661,18 +785,18 @@ $warn:     var(--color-warn);
 }
 .sp-popup__who   { display: flex; align-items: center; gap: 10px; }
 .sp-popup__avatar {
-  width: 34px; height: 34px; border-radius: 50%;
+  width: calc(34px * var(--fs-scale)); height: calc(34px * var(--fs-scale)); border-radius: 50%;
   background: rgba(var(--color-primary-rgb), .18); color: $primary;
   display: flex; align-items: center; justify-content: center;
-  font-size: 11px; font-weight: 700; flex-shrink: 0;
+  font-size: calc(11px * var(--fs-scale)); font-weight: 700; flex-shrink: 0;
 }
-.sp-popup__name { font-size: 13px; font-weight: 700; color: $text; }
-.sp-popup__date { font-size: 11px; color: $muted; }
+.sp-popup__name { font-size: calc(13px * var(--fs-scale)); font-weight: 700; color: $text; }
+.sp-popup__date { font-size: calc(11px * var(--fs-scale)); color: $muted; }
 .sp-popup__close {
   display: flex; align-items: center; justify-content: center;
-  width: 28px; height: 28px; border-radius: 6px; border: none;
+  width: calc(28px * var(--fs-scale)); height: calc(28px * var(--fs-scale)); border-radius: 6px; border: none;
   background: transparent; color: $muted; cursor: pointer;
-  mat-icon { font-size: 17px; width: 17px; height: 17px; }
+  mat-icon { font-size: calc(17px * var(--fs-scale)); width: calc(17px * var(--fs-scale)); height: calc(17px * var(--fs-scale)); }
   &:hover { background: rgba(var(--color-text-rgb), 0.08); color: $text; }
 }
 
@@ -683,9 +807,9 @@ $warn:     var(--color-warn);
 .sp-popup__type-btn {
   display: flex; flex-direction: column; align-items: center; gap: 3px;
   padding: 7px 4px; border-radius: 7px; border: 1px solid transparent;
-  background: rgba(var(--color-text-rgb), 0.04); color: $muted; font-size: 10px;
+  background: rgba(var(--color-text-rgb), 0.04); color: $muted; font-size: calc(10px * var(--fs-scale));
   font-weight: 600; cursor: pointer; transition: all .1s;
-  mat-icon { font-size: 16px; width: 16px; height: 16px; }
+  mat-icon { font-size: calc(16px * var(--fs-scale)); width: calc(16px * var(--fs-scale)); height: calc(16px * var(--fs-scale)); }
   &:hover { background: rgba(var(--color-text-rgb), 0.08); color: $text; }
   &--active { background: rgba(0,0,0,0.2); border-color: var(--btn-color); color: var(--btn-color);
     mat-icon { color: var(--btn-color); } }
@@ -697,19 +821,19 @@ $warn:     var(--color-warn);
 }
 .sp-popup__field {
   flex: 1; display: flex; flex-direction: column; gap: 3px;
-  label { font-size: 10px; color: $muted; font-weight: 600; }
+  label { font-size: calc(10px * var(--fs-scale)); color: $muted; font-weight: 600; }
 }
 .sp-popup__time-input {
   background: rgba(var(--color-text-rgb), 0.06); border: 1px solid $border; border-radius: 6px;
-  padding: 6px 9px; color: $text; font-size: 13px; width: 100%; box-sizing: border-box;
+  padding: 6px 9px; color: $text; font-size: calc(13px * var(--fs-scale)); width: 100%; box-sizing: border-box;
   &:focus { outline: none; border-color: rgba(var(--color-primary-rgb), .45); }
 }
-.sp-popup__sep  { font-size: 17px; color: $muted; margin-top: 16px; }
+.sp-popup__sep  { font-size: calc(17px * var(--fs-scale)); color: $muted; margin-top: 16px; }
 .sp-popup__note-wrap { padding: 8px 14px; border-bottom: 1px solid $border; }
 .sp-popup__note {
   width: 100%; box-sizing: border-box; background: rgba(var(--color-text-rgb), 0.05);
   border: 1px solid $border; border-radius: 6px; padding: 6px 9px;
-  color: $text; font-size: 12.5px;
+  color: $text; font-size: calc(12.5px * var(--fs-scale));
   &::placeholder { color: $muted; }
   &:focus { outline: none; border-color: rgba(var(--color-primary-rgb), .45); }
 }
@@ -718,9 +842,9 @@ $warn:     var(--color-warn);
 }
 .sp-popup__btn {
   display: inline-flex; align-items: center; gap: 5px; padding: 7px 14px;
-  border-radius: 7px; border: none; font-size: 12.5px; font-weight: 600;
+  border-radius: 7px; border: none; font-size: calc(12.5px * var(--fs-scale)); font-weight: 600;
   cursor: pointer; transition: all .12s;
-  mat-icon { font-size: 15px; width: 15px; height: 15px; }
+  mat-icon { font-size: calc(15px * var(--fs-scale)); width: calc(15px * var(--fs-scale)); height: calc(15px * var(--fs-scale)); }
   &--save   { background: $primary; color: #f0f0f0; margin-left: auto;
     &:hover { filter: brightness(1.12); }
     &:disabled { opacity: 0.4; cursor: not-allowed; }
@@ -735,12 +859,12 @@ $warn:     var(--color-warn);
 .sp-popup__swap { padding: 14px; display: flex; flex-direction: column; gap: 12px; }
 .sp-popup__swap-title {
   display: flex; align-items: center; gap: 6px;
-  font-size: 13px; font-weight: 700; color: $text;
+  font-size: calc(13px * var(--fs-scale)); font-weight: 700; color: $text;
   mat-icon { color: $primary; }
 }
 .sp-popup__select {
   width: 100%; background: rgba(var(--color-text-rgb), 0.06); border: 1px solid $border;
-  border-radius: 6px; padding: 7px 9px; color: $text; font-size: 12.5px;
+  border-radius: 6px; padding: 7px 9px; color: $text; font-size: calc(12.5px * var(--fs-scale));
   &:focus { outline: none; border-color: rgba(var(--color-primary-rgb), .45); }
   option { background: $bg-el; }
 }
@@ -750,13 +874,7 @@ $warn:     var(--color-warn);
 // ═════════════════════════════════════════════════════════════════════════
 
 @media (max-width: 640px) {
-  // Auf kleinen Screens: Legende einzeilig scrollen statt umbrechen
-  .sp__legend {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    scrollbar-width: none;
-    &::-webkit-scrollbar { display: none; }
-  }
+  .sp__activity { padding: 8px 12px 0; }
 
   // Header: zwei Zeilen statt eine
   .sp__header {
@@ -778,7 +896,7 @@ $warn:     var(--color-warn);
 // Print
 // ═════════════════════════════════════════════════════════════════════════
 @media print {
-  .sp__header-actions, .sp__legend, .sp__sidebar,
+  .sp__header-actions, .sp__activity, .sp__session, .sp__sidebar,
   .sp-popup, .sp-popup-overlay { display: none !important; }
   .sp { background: #e1e1e1; color: #000; }
   .sp__grid { background: #e1e1e1; }

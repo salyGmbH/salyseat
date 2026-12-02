@@ -4,7 +4,12 @@ declare(strict_types=1);
 
 namespace App\Api\Controller\Admin;
 
+use App\Module\Audit\Application\AuditActorResolver;
+use App\Module\Audit\Application\AuditLogger;
+use App\Module\Audit\Application\StaffIdCheckPolicy;
+use App\Module\Audit\Domain\Entity\AuditLogEntry;
 use App\Module\Staff\Infrastructure\Persistence\DoctrineStaffRepository;
+use App\Module\Tenant\Application\Audit\PackagesAuditDiff;
 use App\Module\Tenant\Infrastructure\Persistence\DoctrineTenantRepository;
 use App\Module\User\Domain\Entity\User;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -17,9 +22,14 @@ use Symfony\Component\Security\Http\Attribute\CurrentUser;
 #[Route('/tenant/settings')]
 class TenantSettingsController extends AbstractController
 {
+    /** Top-Level-Keys in uiSettings, die nur der Server/Superadmin schreiben darf. */
+    private const SERVER_MANAGED_KEYS = ['addons', '_publicKey'];
+
     public function __construct(
         private readonly DoctrineTenantRepository $tenants,
         private readonly DoctrineStaffRepository  $staff,
+        private readonly AuditActorResolver       $actorResolver,
+        private readonly AuditLogger              $auditLogger,
     ) {}
 
     #[Route('', name: 'admin_tenant_settings_get', methods: ['GET'])]
@@ -62,10 +72,37 @@ class TenantSettingsController extends AbstractController
         $existing            = $tenant->getUiSettings() ?? [];
         $incomingPermissions = $data['permissions'] ?? null;
         $existingPermissions = $existing['permissions'] ?? null;
+        // Mitarbeiter-ID-Abfrage-Konfiguration wird genauso geschützt wie die
+        // Berechtigungs-Matrix — sonst könnte jeder eingeloggte Mitarbeiter die
+        // Abfrage einfach abschalten, bevor er storniert.
+        $incomingStaffIdCheck = $data['staffIdCheck'] ?? null;
+        $existingStaffIdCheck = $existing['staffIdCheck'] ?? null;
 
         // actingEmployeeNumber ist nur Autorisierungs-Metadaten, kein Settings-Wert.
         $actingEmployeeNumber = (int) ($data['actingEmployeeNumber'] ?? 0);
         unset($data['actingEmployeeNumber']);
+
+        // Mitarbeiter-ID-Abfrage (Audit-Trail) — ebenfalls kein Settings-Wert.
+        $actor = $this->actorResolver->resolve($user, $tenant, $data);
+        unset($data['performed_by_employee_number']);
+
+        // Packages-Änderungen für den Audit-Trail VOR dem Merge ermitteln.
+        $packagesChanges = array_key_exists('packages', $data)
+            ? PackagesAuditDiff::diff($existing['packages'] ?? null, $data['packages'])
+            : [];
+
+        // Serverseitig verwaltete Keys dürfen NICHT vom Tenant überschrieben werden.
+        // Der Merge unten übernimmt sonst jeden Top-Level-Key des Requests — auch
+        // 'addons' (bezahlte Add-ons, nur per Superadmin buchbar; steuert u. a.
+        // den WhatsApp-Zugang). Ein Tenant konnte sich per direktem API-Call
+        // beliebige Add-ons selbst freischalten. Das Frontend schickt beide Keys
+        // aus dem GET-Snapshot unverändert mit zurück, deshalb werden sie still
+        // verworfen statt mit einem Fehler abgelehnt. '_publicKey' wird nur für
+        // die GET-Antwort eingemischt und gehört nicht in die gespeicherten
+        // Einstellungen.
+        foreach (self::SERVER_MANAGED_KEYS as $key) {
+            unset($data[$key]);
+        }
 
         // Kontodaten leben in einer eigenen Tenant-Spalte, nicht in uiSettings —
         // separat behandeln statt in den generischen Merge laufen zu lassen,
@@ -78,16 +115,21 @@ class TenantSettingsController extends AbstractController
         }
         unset($data['bankDetails']);
 
-        if ($incomingPermissions !== null
-            && json_encode($incomingPermissions) !== json_encode($existingPermissions)
-        ) {
+        $permissionsChanged = $incomingPermissions !== null
+            && json_encode($incomingPermissions) !== json_encode($existingPermissions);
+        $staffIdCheckChanged = $incomingStaffIdCheck !== null
+            && json_encode($incomingStaffIdCheck) !== json_encode($existingStaffIdCheck);
+
+        if ($permissionsChanged || $staffIdCheckChanged) {
             $staff = $actingEmployeeNumber > 0
                 ? $this->staff->findActiveByTenantAndNumber($tenant, $actingEmployeeNumber)
                 : null;
 
             if ($staff === null || $staff->getRole() !== 'admin') {
                 return $this->json(
-                    ['error' => 'Nur Mitarbeiter mit der Rolle Admin dürfen Berechtigungen ändern.'],
+                    ['error' => $permissionsChanged
+                        ? 'Nur Mitarbeiter mit der Rolle Admin dürfen Berechtigungen ändern.'
+                        : 'Nur Mitarbeiter mit der Rolle Admin dürfen die Mitarbeiter-ID-Abfrage ändern.'],
                     Response::HTTP_FORBIDDEN,
                 );
             }
@@ -102,6 +144,12 @@ class TenantSettingsController extends AbstractController
         // wieder gelöscht. Ein Merge macht das unabhängig vom Snapshot-Alter sicher.
         $tenant->setUiSettings([...$existing, ...$data]);
         $this->tenants->save($tenant);
+
+        // Jede Einstellungsseite sendet 'packages' aus dem Snapshot mit — protokolliert
+        // wird daher nur bei echter Änderung, nicht bei jedem Speichern.
+        if ($packagesChanges !== []) {
+            $this->auditLogger->record(StaffIdCheckPolicy::PACKAGES_SAVE, $tenant, AuditLogEntry::ENTITY_PACKAGES, $tenant->getId(), 'updated', $actor, $packagesChanges);
+        }
 
         $response = $tenant->getUiSettings() ?? [];
         $response['bankDetails'] = $tenant->getBankDetails();

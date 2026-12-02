@@ -1,11 +1,19 @@
 <div class="bewertungen">
 
+  <!-- Diese Seite hängt seit dem Umbau der Routen nicht mehr unter der
+       Einstellungs-Hülle, bringt ihren Kopf also selbst mit. Die äussere
+       Klammer ist nötig, weil .page-header mit `space-between` verteilt —
+       ohne sie würde die Unterzeile zwischen Titelzeile und Info-Knopf
+       rutschen. -->
   <div class="page-header">
-    <div class="page-header__left">
-      <h1 class="page-title">{{ 'bewertungen.title' | translate }}</h1>
-      @if (!reviewSvc.loading()) {
-        <span class="total-badge">{{ reviewSvc.reviews().length }} {{ 'bewertungen.total' | translate }}</span>
-      }
+    <div>
+      <div class="page-header__left">
+        <h1 class="page-title"><mat-icon>rate_review</mat-icon> {{ 'bewertungen.title' | translate }}</h1>
+        @if (!reviewSvc.loading()) {
+          <span class="total-badge">{{ reviewSvc.reviews().length }} {{ 'bewertungen.total' | translate }}</span>
+        }
+      </div>
+      <p class="page-subtitle">{{ 'bewertungen.subtitle' | translate }}</p>
     </div>
     <button class="info-button" [class.active]="infoOpen" (click)="infoOpen = !infoOpen">
       <mat-icon class="icon-info">info</mat-icon>

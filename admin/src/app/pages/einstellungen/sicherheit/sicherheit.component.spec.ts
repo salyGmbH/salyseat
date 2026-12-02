@@ -1,4 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideHttpClient } from '@angular/common/http';
+import { provideRouter } from '@angular/router';
+import { TranslateModule } from '@ngx-translate/core';
 
 import { SicherheitComponent } from './sicherheit.component';
 
@@ -8,7 +11,8 @@ describe('SicherheitComponent', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [SicherheitComponent]
+      imports: [SicherheitComponent, TranslateModule.forRoot()],
+      providers: [provideHttpClient(), provideRouter([])],
     })
     .compileComponents();
 

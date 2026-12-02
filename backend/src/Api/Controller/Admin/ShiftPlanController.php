@@ -4,7 +4,19 @@ declare(strict_types=1);
 
 namespace App\Api\Controller\Admin;
 
+use App\Api\Security\Attribute\RequiresAddon;
 use App\Messenger\Message\SendShiftPlanPdf;
+use App\Module\Audit\Application\AuditActorResolver;
+use App\Module\Audit\Application\AuditLogger;
+use App\Module\Audit\Application\StaffIdCheckPolicy;
+use App\Module\Audit\Domain\Entity\AuditLogEntry;
+use App\Module\Shift\Application\Audit\ShiftAuditFormatter;
+use App\Module\Shift\Application\Query\PrepareDatevExport\PrepareDatevExportHandler;
+use App\Module\Shift\Application\Query\PrepareDatevExport\PrepareDatevExportQuery;
+use App\Module\Shift\Domain\Datev\DatevExportSettings;
+use App\Module\Shift\Domain\Datev\PayrollLine;
+use App\Module\Shift\Infrastructure\Datev\DatevLodasFileWriter;
+use Symfony\Component\HttpFoundation\HeaderUtils;
 use App\Module\Shift\Domain\Entity\ShiftAvailability;
 use App\Module\Shift\Domain\Entity\ShiftEntry;
 use App\Module\Shift\Domain\Entity\ShiftSettings;
@@ -18,7 +30,9 @@ use App\Module\Shift\Domain\Entity\ShiftWage;
 use App\Module\Staff\Domain\Entity\Staff;
 use App\Module\Tenant\Domain\Entity\Tenant;
 use App\Module\User\Domain\Entity\User;
+use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
+use Psr\Log\LoggerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -29,13 +43,59 @@ use Symfony\Component\Security\Http\Attribute\CurrentUser;
 use Symfony\Component\Uid\Uuid;
 
 #[Route('/shift-plan')]
+// Abo-Grenze serverseitig: Schichtplan & Zeiterfassung (Add-on "schichtplan"). Ohne Berechtigung 403 (EntitlementSubscriber).
+#[RequiresAddon('schichtplan')]
 class ShiftPlanController extends AbstractController
 {
     public function __construct(
         private readonly EntityManagerInterface $em,
         private readonly MessageBusInterface    $bus,
         private readonly WorkingTimeComplianceChecker $complianceChecker,
+        private readonly Connection $dbal,
+        private readonly LoggerInterface $logger,
+        private readonly PrepareDatevExportHandler $prepareDatevExport,
+        private readonly DatevLodasFileWriter $datevWriter,
+        private readonly AuditActorResolver $actorResolver,
+        private readonly AuditLogger $auditLogger,
     ) {}
+
+    // ═══════════════════════════════════════════════════════════════════════
+    // AUDIT-TRAIL (Mitarbeiter-ID-Abfrage "Schichten bearbeiten" / "Tauschanfragen")
+    // ═══════════════════════════════════════════════════════════════════════
+
+    /**
+     * Ein Verlauf pro Tenant (entity_id = Tenant-ID), wie Packages/Öffnungszeiten —
+     * die Schichtplanung zeigt ihn als "Letzte Aktivität". Ob überhaupt
+     * protokolliert wird, entscheidet der AuditLogger anhand der Einstellung.
+     * Mitarbeiter-Nummer aus Body oder Query (Bulk-Body ist eine Liste).
+     */
+    /**
+     * @param \DateTimeImmutable      $day   Schicht-Tag (Bezugsdatum für den Wochen-Filter)
+     * @param \DateTimeImmutable|null $dayTo bei Sammelaktionen das Ende des Zeitraums
+     */
+    private function auditShift(
+        Tenant $tenant, User $user, Request $request, string $check, string $action, array $changes,
+        \DateTimeImmutable $day, ?\DateTimeImmutable $dayTo = null,
+    ): void {
+        $this->auditLogger->record(
+            $check,
+            $tenant,
+            AuditLogEntry::ENTITY_SHIFT_PLAN,
+            $tenant->getId(),
+            $action,
+            $this->actorResolver->resolveFromRequest($user, $tenant, $request),
+            $changes,
+            $day,
+            $dayTo ?? $day,
+        );
+    }
+
+    private function shiftFormatter(Tenant $tenant): ShiftAuditFormatter
+    {
+        $settings = $this->em->getRepository(ShiftSettings::class)->findOneBy(['tenant' => $tenant]);
+
+        return new ShiftAuditFormatter($this->staffNameMap($tenant), $settings?->getUserShifts());
+    }
 
     // ═══════════════════════════════════════════════════════════════════════
     // SHIFTS
@@ -106,6 +166,9 @@ class ShiftPlanController extends AbstractController
             'date'       => $date,
         ]);
 
+        $fmt    = $this->shiftFormatter($tenant);
+        $before = $shift !== null ? $fmt->describe($shift) : null;
+
         if ($shift !== null) {
             $shift->update($type, $startTime, $endTime, $note);
         } else {
@@ -114,6 +177,16 @@ class ShiftPlanController extends AbstractController
         }
 
         $this->em->flush();
+
+        // Popup "Speichern" ohne Änderung → kein Eintrag.
+        $after = $fmt->describe($shift);
+        if ($before !== $after) {
+            $this->auditShift($tenant, $user, $request, StaffIdCheckPolicy::SHIFT_EDIT,
+                $before === null ? 'shift_created' : 'shift_updated',
+                ['shift' => ['from' => $before, 'to' => $after]],
+                $shift->getDate(),
+            );
+        }
 
         return $this->json($this->serializeShift($shift), Response::HTTP_OK);
     }
@@ -161,12 +234,34 @@ class ShiftPlanController extends AbstractController
 
         $this->em->flush();
 
+        // Ein Sammel-Eintrag statt N einzelne ("Woche kopieren" / "Vorlage anwenden").
+        if ($result !== []) {
+            $dates = array_map(static fn (ShiftEntry $s) => $s->getDate()->format('Y-m-d'), $result);
+            sort($dates);
+            $from = \DateTimeImmutable::createFromFormat('!Y-m-d', $dates[0]);
+            $to   = \DateTimeImmutable::createFromFormat('!Y-m-d', end($dates));
+            $source = $request->query->getString('source');
+            $this->auditShift($tenant, $user, $request, StaffIdCheckPolicy::SHIFT_EDIT,
+                match ($source) {
+                    'template'  => 'shifts_template_applied',
+                    'copy_week' => 'shifts_week_copied',
+                    default     => 'shifts_bulk',
+                },
+                [
+                    'count'  => ['from' => null, 'to' => count($result)],
+                    'period' => ['from' => null, 'to' => $from->format('d.m.') . ' – ' . $to->format('d.m.Y')],
+                ],
+                $from,
+                $to,
+            );
+        }
+
         return $this->json(array_map($this->serializeShift(...), $result));
     }
 
     /** DELETE /api/v1/admin/shift-plan/shifts/{id} */
     #[Route('/shifts/{id}', name: 'admin_shifts_delete', methods: ['DELETE'])]
-    public function deleteShift(string $id, #[CurrentUser] User $user): JsonResponse
+    public function deleteShift(string $id, Request $request, #[CurrentUser] User $user): JsonResponse
     {
         $tenant = $this->requireTenant($user);
         if ($tenant === null) return $this->noTenant();
@@ -176,8 +271,15 @@ class ShiftPlanController extends AbstractController
             return $this->json(['error' => 'Schicht nicht gefunden.'], Response::HTTP_NOT_FOUND);
         }
 
+        $description = $this->shiftFormatter($tenant)->describe($shift);
+        $shiftDate   = $shift->getDate();
         $this->em->remove($shift);
         $this->em->flush();
+
+        $this->auditShift($tenant, $user, $request, StaffIdCheckPolicy::SHIFT_EDIT, 'shift_deleted',
+            ['shift' => ['from' => $description, 'to' => null]],
+            $shiftDate,
+        );
 
         return $this->json(['ok' => true]);
     }
@@ -200,8 +302,20 @@ class ShiftPlanController extends AbstractController
             return $this->json(['error' => 'employee_id erforderlich.'], Response::HTTP_UNPROCESSABLE_ENTITY);
         }
 
+        $fmt    = $this->shiftFormatter($tenant);
+        $before = $fmt->describe($shift);
         $shift->setEmployeeId($employeeId);
         $this->em->flush();
+
+        // Beim Annehmen einer Tauschanfrage ruft das Frontend dies für beide
+        // Schichten auf (context=swap) — dort protokolliert schon die Anfrage
+        // selbst ("Tausch angenommen"), sonst stünde der Tausch dreifach im Verlauf.
+        if (($data['context'] ?? null) !== 'swap' && $before !== $fmt->describe($shift)) {
+            $this->auditShift($tenant, $user, $request, StaffIdCheckPolicy::SHIFT_EDIT, 'shift_reassigned',
+                ['shift' => ['from' => $before, 'to' => $fmt->describe($shift)]],
+                $shift->getDate(),
+            );
+        }
 
         return $this->json($this->serializeShift($shift));
     }
@@ -372,6 +486,9 @@ class ShiftPlanController extends AbstractController
         if (isset($data['guests_per_staff_per_hour'])) {
             $s->setGuestsPerStaffPerHour((int) $data['guests_per_staff_per_hour']);
         }
+        if (isset($data['break_gap_threshold_minutes'])) {
+            $s->setBreakGapThresholdMinutes((int) $data['break_gap_threshold_minutes']);
+        }
 
         $this->em->flush();
         return $this->json($this->serializeSettings($s));
@@ -448,21 +565,44 @@ class ShiftPlanController extends AbstractController
             return $this->json(['error' => 'Mitarbeiter ist nicht aktiv.'], Response::HTTP_UNPROCESSABLE_ENTITY);
         }
 
-        $open = $this->em->getRepository(TimeClockEntry::class)->findOneBy([
-            'tenant' => $tenant, 'employeeId' => $employeeId, 'clockOutAt' => null,
-        ]);
-        if ($open !== null) {
-            return $this->json(['error' => 'Bereits eingecheckt.'], Response::HTTP_CONFLICT);
+        // Named Lock NUR für diesen einen Mitarbeiter (Hash aus Tenant+Mitarbeiter-ID) —
+        // andere Mitarbeiter sind davon nicht betroffen und können parallel ein-/auschecken.
+        // Verhindert lediglich, dass zwei parallele Requests für DENSELBEN Mitarbeiter
+        // (z. B. Doppelklick bei langsamer Verbindung, oder zwei Geräte) sich zwischen
+        // "offenen Eintrag prüfen" und "neuen Eintrag anlegen" überholen.
+        // MySQL GET_LOCK() erlaubt max. 64 Zeichen — zwei volle UUIDs passen nicht rein,
+        // daher gehasht.
+        $lockName     = 'time_clock:' . substr(sha1($tenant->getId()->toRfc4122() . ':' . $employeeId), 0, 16);
+        $lockAcquired = (int) $this->dbal->fetchOne('SELECT GET_LOCK(?, ?)', [$lockName, 5]);
+        if ($lockAcquired !== 1) {
+            $this->logger->error('Konnte Zeiterfassungs-Lock nicht erhalten (Timeout)', [
+                'tenant_id'   => $tenant->getId()->toRfc4122(),
+                'employee_id' => $employeeId,
+                'action'      => 'check_in',
+            ]);
+            return $this->json(['error' => 'Die Zeiterfassung ist gerade stark ausgelastet. Bitte versuche es in einem Moment erneut.'], Response::HTTP_SERVICE_UNAVAILABLE);
         }
 
-        $entry = new TimeClockEntry($tenant, $employeeId, new \DateTimeImmutable());
-        $this->em->persist($entry);
-        $this->em->flush();
+        try {
+            $open = $this->em->getRepository(TimeClockEntry::class)->findOneBy([
+                'tenant' => $tenant, 'employeeId' => $employeeId, 'clockOutAt' => null,
+            ]);
+            if ($open !== null) {
+                return $this->json(['error' => 'Bereits eingecheckt.'], Response::HTTP_CONFLICT);
+            }
+
+            $entry = new TimeClockEntry($tenant, $employeeId, new \DateTimeImmutable());
+            $this->em->persist($entry);
+            $this->em->flush();
+        } finally {
+            $this->dbal->executeStatement('SELECT RELEASE_LOCK(?)', [$lockName]);
+        }
 
         $violations = $this->complianceChecker->check(
             0,
             $entry->getClockInAt(),
             $this->previousClockOutAt($tenant, $employeeId, $entry->getClockInAt()),
+            $this->findOrCreateSettings($tenant)->getBreakGapThresholdMinutes(),
         );
 
         return $this->json($this->serializeTimeClockEntry($entry, $staff->getName(), $violations), Response::HTTP_CREATED);
@@ -484,20 +624,117 @@ class ShiftPlanController extends AbstractController
             return $this->json(['error' => 'Mitarbeiter nicht gefunden.'], Response::HTTP_NOT_FOUND);
         }
 
-        $open = $this->em->getRepository(TimeClockEntry::class)->findOneBy([
-            'tenant' => $tenant, 'employeeId' => $employeeId, 'clockOutAt' => null,
-        ]);
-        if ($open === null) {
-            return $this->json(['error' => 'Nicht eingecheckt.'], Response::HTTP_CONFLICT);
+        // Gleicher Lock-Namensraum wie in checkIn() — nur für diesen einen Mitarbeiter,
+        // andere Mitarbeiter checken unabhängig davon parallel ein/aus (s. Kommentar dort).
+        $lockName     = 'time_clock:' . substr(sha1($tenant->getId()->toRfc4122() . ':' . $employeeId), 0, 16);
+        $lockAcquired = (int) $this->dbal->fetchOne('SELECT GET_LOCK(?, ?)', [$lockName, 5]);
+        if ($lockAcquired !== 1) {
+            $this->logger->error('Konnte Zeiterfassungs-Lock nicht erhalten (Timeout)', [
+                'tenant_id'   => $tenant->getId()->toRfc4122(),
+                'employee_id' => $employeeId,
+                'action'      => 'check_out',
+            ]);
+            return $this->json(['error' => 'Die Zeiterfassung ist gerade stark ausgelastet. Bitte versuche es in einem Moment erneut.'], Response::HTTP_SERVICE_UNAVAILABLE);
         }
 
-        $open->clockOut(new \DateTimeImmutable(), $note !== '' ? $note : null);
-        $this->em->flush();
+        try {
+            $open = $this->em->getRepository(TimeClockEntry::class)->findOneBy([
+                'tenant' => $tenant, 'employeeId' => $employeeId, 'clockOutAt' => null,
+            ]);
+            if ($open === null) {
+                return $this->json(['error' => 'Nicht eingecheckt.'], Response::HTTP_CONFLICT);
+            }
+
+            try {
+                $open->clockOut(new \DateTimeImmutable(), $note !== '' ? $note : null);
+            } catch (\DomainException $e) {
+                // z. B. noch in laufender Pause — s. TimeClockEntry::clockOut().
+                return $this->json(['error' => $e->getMessage()], Response::HTTP_CONFLICT);
+            }
+            $this->em->flush();
+        } finally {
+            $this->dbal->executeStatement('SELECT RELEASE_LOCK(?)', [$lockName]);
+        }
 
         $violations = $this->complianceChecker->check(
             $this->durationMinutes($open),
             $open->getClockInAt(),
             $this->previousClockOutAt($tenant, $employeeId, $open->getClockInAt()),
+            $this->findOrCreateSettings($tenant)->getBreakGapThresholdMinutes(),
+            $open->pauseMinutes(),
+        );
+
+        return $this->json($this->serializeTimeClockEntry($open, $staff->getName(), $violations));
+    }
+
+    /** POST /api/v1/admin/shift-plan/time-clock/pause-start — { employee_id } */
+    #[Route('/time-clock/pause-start', name: 'admin_time_clock_pause_start', methods: ['POST'])]
+    public function pauseStart(Request $request, #[CurrentUser] User $user): JsonResponse
+    {
+        return $this->togglePause($request, $user, start: true);
+    }
+
+    /** POST /api/v1/admin/shift-plan/time-clock/pause-end — { employee_id } */
+    #[Route('/time-clock/pause-end', name: 'admin_time_clock_pause_end', methods: ['POST'])]
+    public function pauseEnd(Request $request, #[CurrentUser] User $user): JsonResponse
+    {
+        return $this->togglePause($request, $user, start: false);
+    }
+
+    /**
+     * Gemeinsame Logik für Pause-Start/-Ende — beide ändern denselben offenen
+     * TimeClockEntry, brauchen also denselben Lock-Schutz wie checkIn/checkOut.
+     */
+    private function togglePause(Request $request, User $user, bool $start): JsonResponse
+    {
+        $tenant = $this->requireTenant($user);
+        if ($tenant === null) return $this->noTenant();
+
+        $data       = json_decode($request->getContent(), true) ?? [];
+        $employeeId = trim((string) ($data['employee_id'] ?? ''));
+
+        $staff = $this->resolveStaff($employeeId, $tenant);
+        if ($staff === null) {
+            return $this->json(['error' => 'Mitarbeiter nicht gefunden.'], Response::HTTP_NOT_FOUND);
+        }
+
+        // Gleicher Lock-Namensraum wie checkIn()/checkOut() — nur für diesen einen
+        // Mitarbeiter, andere Mitarbeiter sind unabhängig davon.
+        $lockName     = 'time_clock:' . substr(sha1($tenant->getId()->toRfc4122() . ':' . $employeeId), 0, 16);
+        $lockAcquired = (int) $this->dbal->fetchOne('SELECT GET_LOCK(?, ?)', [$lockName, 5]);
+        if ($lockAcquired !== 1) {
+            $this->logger->error('Konnte Zeiterfassungs-Lock nicht erhalten (Timeout)', [
+                'tenant_id'   => $tenant->getId()->toRfc4122(),
+                'employee_id' => $employeeId,
+                'action'      => $start ? 'pause_start' : 'pause_end',
+            ]);
+            return $this->json(['error' => 'Die Zeiterfassung ist gerade stark ausgelastet. Bitte versuche es in einem Moment erneut.'], Response::HTTP_SERVICE_UNAVAILABLE);
+        }
+
+        try {
+            $open = $this->em->getRepository(TimeClockEntry::class)->findOneBy([
+                'tenant' => $tenant, 'employeeId' => $employeeId, 'clockOutAt' => null,
+            ]);
+            if ($open === null) {
+                return $this->json(['error' => 'Nicht eingecheckt.'], Response::HTTP_CONFLICT);
+            }
+
+            try {
+                $start ? $open->startPause(new \DateTimeImmutable()) : $open->endPause(new \DateTimeImmutable());
+            } catch (\DomainException $e) {
+                return $this->json(['error' => $e->getMessage()], Response::HTTP_CONFLICT);
+            }
+            $this->em->flush();
+        } finally {
+            $this->dbal->executeStatement('SELECT RELEASE_LOCK(?)', [$lockName]);
+        }
+
+        $violations = $this->complianceChecker->check(
+            $this->durationMinutes($open),
+            $open->getClockInAt(),
+            $this->previousClockOutAt($tenant, $employeeId, $open->getClockInAt()),
+            $this->findOrCreateSettings($tenant)->getBreakGapThresholdMinutes(),
+            $open->pauseMinutes(),
         );
 
         return $this->json($this->serializeTimeClockEntry($open, $staff->getName(), $violations));
@@ -530,7 +767,8 @@ class ShiftPlanController extends AbstractController
 
         $entries = $this->em->getRepository(TimeClockEntry::class)->findBy($criteria, ['clockInAt' => 'ASC']);
 
-        $names = $this->staffNameMap($tenant);
+        $names          = $this->staffNameMap($tenant);
+        $breakThreshold = $this->findOrCreateSettings($tenant)->getBreakGapThresholdMinutes();
 
         return $this->json(array_map(
             fn(TimeClockEntry $e) => $this->serializeTimeClockEntry(
@@ -540,6 +778,8 @@ class ShiftPlanController extends AbstractController
                     $this->durationMinutes($e),
                     $e->getClockInAt(),
                     $this->previousClockOutAt($tenant, $e->getEmployeeId(), $e->getClockInAt()),
+                    $breakThreshold,
+                    $e->pauseMinutes(),
                 ),
             ),
             $entries,
@@ -587,6 +827,7 @@ class ShiftPlanController extends AbstractController
 
         $entries = $qb->getQuery()->getResult();
         $names   = $this->staffNameMap($tenant);
+        $breakThreshold = $this->findOrCreateSettings($tenant)->getBreakGapThresholdMinutes();
 
         $summary = []; // employee_id => ['minutes' => int, 'count' => int]
         foreach ($entries as $e) {
@@ -606,6 +847,8 @@ class ShiftPlanController extends AbstractController
                         $this->durationMinutes($e),
                         $e->getClockInAt(),
                         $this->previousClockOutAt($tenant, $e->getEmployeeId(), $e->getClockInAt()),
+                        $breakThreshold,
+                        $e->pauseMinutes(),
                     ),
                 ),
                 $entries,
@@ -620,6 +863,183 @@ class ShiftPlanController extends AbstractController
                 array_keys($summary),
                 array_values($summary),
             ),
+        ]);
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════
+    // DATEV-EXPORT (Zeiterfassung → DATEV LODAS)
+    // ═══════════════════════════════════════════════════════════════════════
+    // Lesen/Exportieren: wer alle Zeiterfassungs-Werte sehen darf (dieselben
+    // Daten wie im Report). Stammdaten ÄNDERN: nur Admin — eine falsch
+    // zugeordnete Personalnummer bucht Stunden auf den falschen Mitarbeiter.
+
+    /** GET /api/v1/admin/shift-plan/time-clock/datev/settings?employeeNumber=… */
+    #[Route('/time-clock/datev/settings', name: 'admin_time_clock_datev_settings_get', methods: ['GET'])]
+    public function datevSettings(Request $request, #[CurrentUser] User $user): JsonResponse
+    {
+        $tenant = $this->requireTenant($user);
+        if ($tenant === null) return $this->noTenant();
+
+        $viewer = $this->findViewerByNumber($tenant, (int) $request->query->get('employeeNumber', 0));
+        if ($viewer === null || !$this->canSeeAllTimeClock($tenant, $viewer)) {
+            return $this->json(['error' => 'Keine Berechtigung für den DATEV-Export.'], Response::HTTP_FORBIDDEN);
+        }
+
+        $settings = $this->em->getRepository(ShiftSettings::class)->findOneBy(['tenant' => $tenant])?->getDatevExportSettings()
+            ?? DatevExportSettings::fromArray(null);
+
+        return $this->json($this->serializeDatevSettings($tenant, $settings, $viewer));
+    }
+
+    /** PUT /api/v1/admin/shift-plan/time-clock/datev/settings?employeeNumber=… */
+    #[Route('/time-clock/datev/settings', name: 'admin_time_clock_datev_settings_put', methods: ['PUT'])]
+    public function saveDatevSettings(Request $request, #[CurrentUser] User $user): JsonResponse
+    {
+        $tenant = $this->requireTenant($user);
+        if ($tenant === null) return $this->noTenant();
+
+        $viewer = $this->findViewerByNumber($tenant, (int) $request->query->get('employeeNumber', 0));
+        if ($viewer === null || $viewer->getRole() !== 'admin') {
+            return $this->json(['error' => 'Nur Admins dürfen die DATEV-Stammdaten ändern.'], Response::HTTP_FORBIDDEN);
+        }
+
+        $data      = json_decode($request->getContent(), true);
+        $data      = is_array($data) ? $data : [];
+        $numbers   = is_array($data['personnel_numbers'] ?? null) ? $data['personnel_numbers'] : [];
+        $lohnarten = is_array($data['lohnarten'] ?? null) ? $data['lohnarten'] : [];
+        $excluded  = is_array($data['excluded'] ?? null) ? $data['excluded'] : [];
+
+        // Nur Mitarbeiter DIESES Tenants zulassen — fremde oder erfundene IDs
+        // dürfen nicht in die Konfiguration gelangen.
+        $staffIds = array_fill_keys(array_keys($this->staffNameMap($tenant)), true);
+        foreach ([$numbers, $lohnarten] as $map) {
+            foreach ($map as $employeeId => $value) {
+                if (!isset($staffIds[(string) $employeeId])) {
+                    return $this->json(['error' => 'Unbekannter Mitarbeiter in den DATEV-Stammdaten.'], Response::HTTP_UNPROCESSABLE_ENTITY);
+                }
+                if (!is_scalar($value) && $value !== null) {
+                    return $this->json(['error' => 'Ungültige Personalnummer oder Lohnart.'], Response::HTTP_UNPROCESSABLE_ENTITY);
+                }
+            }
+        }
+        foreach ($excluded as $employeeId) {
+            if (!is_string($employeeId) || !isset($staffIds[$employeeId])) {
+                return $this->json(['error' => 'Unbekannter Mitarbeiter in den DATEV-Stammdaten.'], Response::HTTP_UNPROCESSABLE_ENTITY);
+            }
+        }
+
+        try {
+            $settings = DatevExportSettings::create(
+                is_scalar($data['berater_nr'] ?? null) ? (string) $data['berater_nr'] : null,
+                is_scalar($data['mandanten_nr'] ?? null) ? (string) $data['mandanten_nr'] : null,
+                is_scalar($data['lohnart_stunden'] ?? null) ? (string) $data['lohnart_stunden'] : null,
+                $numbers,
+                $lohnarten,
+                array_values(array_unique($excluded)),
+            );
+        } catch (\DomainException $e) {
+            return $this->json(['error' => $e->getMessage()], Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+
+        $this->findOrCreateSettings($tenant)->setDatevExportSettings($settings);
+        $this->em->flush();
+
+        $this->logger->info('DATEV-Stammdaten der Zeiterfassung geändert', [
+            'tenant_id'  => $tenant->getId()->toRfc4122(),
+            'changed_by' => $viewer->getId()->toRfc4122(),
+        ]);
+
+        return $this->json($this->serializeDatevSettings($tenant, $settings, $viewer));
+    }
+
+    /** GET /api/v1/admin/shift-plan/time-clock/datev/preview?month=YYYY-MM&employeeNumber=… */
+    #[Route('/time-clock/datev/preview', name: 'admin_time_clock_datev_preview', methods: ['GET'])]
+    public function datevPreview(Request $request, #[CurrentUser] User $user): JsonResponse
+    {
+        $tenant = $this->requireTenant($user);
+        if ($tenant === null) return $this->noTenant();
+
+        $viewer = $this->findViewerByNumber($tenant, (int) $request->query->get('employeeNumber', 0));
+        if ($viewer === null || !$this->canSeeAllTimeClock($tenant, $viewer)) {
+            return $this->json(['error' => 'Keine Berechtigung für den DATEV-Export.'], Response::HTTP_FORBIDDEN);
+        }
+
+        try {
+            $export = ($this->prepareDatevExport)(new PrepareDatevExportQuery(
+                $tenant->getId()->toRfc4122(),
+                $request->query->getString('month'),
+            ))['export'];
+        } catch (\DomainException $e) {
+            return $this->json(['error' => $e->getMessage()], Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+
+        return $this->json([
+            'month'             => $export->period->toString(),
+            'exportable'        => $export->isExportable(),
+            'blockers'          => $export->blockers,
+            'warnings'          => $export->warnings,
+            'total_net_minutes' => $export->totalNetMinutes(),
+            'lines'             => array_map(static fn (PayrollLine $l): array => [
+                'employee_id'      => $l->employeeId,
+                'employee_name'    => $l->employeeName,
+                'personnel_number' => $l->personnelNumber,
+                'entry_count'      => $l->entryCount,
+                'gross_minutes'    => $l->grossMinutes,
+                'pause_minutes'    => $l->pauseMinutes,
+                'net_minutes'      => $l->netMinutes,
+                'net_hours'        => $l->netHours(),
+                'lohnart'          => $l->lohnart,
+                'excluded'         => $l->excluded,
+            ], $export->lines),
+        ]);
+    }
+
+    /** GET /api/v1/admin/shift-plan/time-clock/datev/export?month=YYYY-MM&employeeNumber=… — LODAS-Datei */
+    #[Route('/time-clock/datev/export', name: 'admin_time_clock_datev_export', methods: ['GET'])]
+    public function datevExport(Request $request, #[CurrentUser] User $user): Response
+    {
+        $tenant = $this->requireTenant($user);
+        if ($tenant === null) return $this->noTenant();
+
+        $viewer = $this->findViewerByNumber($tenant, (int) $request->query->get('employeeNumber', 0));
+        if ($viewer === null || !$this->canSeeAllTimeClock($tenant, $viewer)) {
+            return $this->json(['error' => 'Keine Berechtigung für den DATEV-Export.'], Response::HTTP_FORBIDDEN);
+        }
+
+        try {
+            ['export' => $export, 'settings' => $settings] = ($this->prepareDatevExport)(new PrepareDatevExportQuery(
+                $tenant->getId()->toRfc4122(),
+                $request->query->getString('month'),
+            ));
+
+            if (!$export->isExportable()) {
+                $this->logger->warning('DATEV-Export blockiert', [
+                    'tenant_id' => $tenant->getId()->toRfc4122(),
+                    'month'     => $export->period->toString(),
+                    'blockers'  => $export->blockers,
+                ]);
+                return $this->json(['error' => implode(' ', $export->blockers), 'blockers' => $export->blockers], Response::HTTP_UNPROCESSABLE_ENTITY);
+            }
+
+            $content  = $this->datevWriter->write($export, $settings);
+            $fileName = $this->datevWriter->fileName($export, $settings);
+        } catch (\DomainException $e) {
+            return $this->json(['error' => $e->getMessage()], Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+
+        // Audit-Trail: wer hat wann welchen Monat an die Lohnabrechnung gegeben.
+        $this->logger->info('DATEV-Export der Zeiterfassung erstellt', [
+            'tenant_id'         => $tenant->getId()->toRfc4122(),
+            'month'             => $export->period->toString(),
+            'exported_by'       => $viewer->getId()->toRfc4122(),
+            'lines'             => count($export->exportedLines()),
+            'total_net_minutes' => $export->totalNetMinutes(),
+        ]);
+
+        return new Response($content, Response::HTTP_OK, [
+            'Content-Type'        => 'text/plain; charset=windows-1252',
+            'Content-Disposition' => HeaderUtils::makeDisposition(HeaderUtils::DISPOSITION_ATTACHMENT, $fileName),
+            'Cache-Control'       => 'no-store',
         ]);
     }
 
@@ -684,11 +1104,26 @@ class ShiftPlanController extends AbstractController
 
         $data   = json_decode($request->getContent(), true) ?? [];
         $status = trim((string) ($data['status'] ?? ''));
+        $statusBefore = $swap->getStatus();
         if (in_array($status, ['pending', 'accepted', 'rejected'], true)) {
             $swap->setStatus($status);
         }
 
         $this->em->flush();
+
+        if ($statusBefore !== $swap->getStatus() && in_array($swap->getStatus(), ['accepted', 'rejected'], true)) {
+            $fmt = $this->shiftFormatter($tenant);
+            $this->auditShift($tenant, $user, $request, StaffIdCheckPolicy::SHIFT_SWAP,
+                $swap->getStatus() === 'accepted' ? 'swap_accepted' : 'swap_rejected',
+                ['swap' => ['from' => null, 'to' => sprintf('%s → %s · %s',
+                    $fmt->employee($swap->getFromEmployeeId()),
+                    $fmt->employee($swap->getToEmployeeId()),
+                    $swap->getDate()->format('d.m.Y'),
+                )]],
+                $swap->getDate(),
+            );
+        }
+
         return $this->json($this->serializeSwap($swap));
     }
 
@@ -897,6 +1332,37 @@ class ShiftPlanController extends AbstractController
             'shift_times'               => $s->getShiftTimes(),
             'user_shifts'               => $s->getUserShifts(),
             'guests_per_staff_per_hour' => $s->getGuestsPerStaffPerHour(),
+            'break_gap_threshold_minutes' => $s->getBreakGapThresholdMinutes(),
+        ];
+    }
+
+    /**
+     * Stammdaten + Mitarbeiterliste (inkl. inaktiver) für die Personalnummern-
+     * Zuordnung im DATEV-Dialog. `can_edit` spiegelt die serverseitige Regel aus
+     * saveDatevSettings() — der Client blendet damit nur die Bedienelemente aus.
+     */
+    private function serializeDatevSettings(Tenant $tenant, DatevExportSettings $settings, Staff $viewer): array
+    {
+        $employees = [];
+        foreach ($this->em->getRepository(Staff::class)->findBy(['tenant' => $tenant], ['employeeNumber' => 'ASC']) as $s) {
+            $id          = $s->getId()->toRfc4122();
+            $employees[] = [
+                'id'               => $id,
+                'name'             => $s->getName(),
+                'employee_number'  => $s->getEmployeeNumber(),
+                'active'           => $s->isActive(),
+                'personnel_number' => $settings->personnelNumberFor($id),
+                'lohnart'          => $settings->customLohnartFor($id),
+                'excluded'         => $settings->isExcluded($id),
+            ];
+        }
+
+        return [
+            'berater_nr'      => $settings->getBeraterNr(),
+            'mandanten_nr'    => $settings->getMandantenNr(),
+            'lohnart_stunden' => $settings->getLohnartStunden(),
+            'employees'       => $employees,
+            'can_edit'        => $viewer->getRole() === 'admin',
         ];
     }
 
@@ -921,6 +1387,14 @@ class ShiftPlanController extends AbstractController
             'note'           => $e->getNote() ?? '',
             'duration_minutes' => $this->durationMinutes($e),
             'open'           => $e->isOpen(),
+            'on_pause'       => $e->isOnPause(),
+            'pause_minutes'  => $e->pauseMinutes(),
+            'pause_started_at' => $e->currentPauseStartedAt()?->format(\DateTimeInterface::ATOM),
+            // Einzelne Pausen (Start/Ende, ATOM; end = null → läuft noch) für Auswertung/PDF.
+            'pauses'         => array_map(
+                static fn (array $p): array => ['start' => $p['start'], 'end' => $p['end']],
+                $e->getPauses(),
+            ),
             'violations'     => $violations,
         ];
     }

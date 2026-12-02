@@ -12,18 +12,5 @@
   router-outlet { display: none; }
 }
 
-// Header wie im Dashboard
-.page-header {
-  .page-title {
-    margin: 0 0 6px;
-    font-size: 24px;
-    font-weight: 600;
-    color: $color-text-on-dark;
-  }
-
-  .page-subtitle {
-    margin: 0;
-    font-size: 14px;
-    color: $color-text-muted;
-  }
-}
+// Header wie im Dashboard — steht jetzt wirklich dort, nämlich global in
+// styles.scss. Die Kopie hier war 24px/600 gegen 24px/700 im Dashboard.

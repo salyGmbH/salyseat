@@ -1,12 +1,39 @@
-<div class="sp">
+<!-- Die Kopfzeile steht bewusst ausserhalb von .sp: .sp ist eine Karte mit
+     eigener Fläche und eigenen Innenabständen (18px oben, 20px links). Solange
+     die Überschrift darin lag, sass sie um genau diese Abstände tiefer und
+     weiter rechts als auf jeder anderen Seite. Draussen steht sie direkt auf
+     dem Seitenhintergrund und damit an derselben Stelle wie überall sonst. -->
+<div class="sp-page">
 
   <!-- ══════ Header ══════ -->
-  <div class="sp__header">
+  <!-- Titel und Unterzeile benutzen jetzt .page-title / .page-subtitle aus
+       styles.scss, damit die Überschrift hier genauso groß ist und an derselben
+       Stelle sitzt wie auf Dashboard, Raum oder Statistiken. Das Symbol davor
+       ist dasselbe wie im linken Menü — wer von dort kommt, sieht oben auf der
+       Seite dasselbe Zeichen wieder. Es sitzt im h1 selbst; .page-title ist
+       deshalb ein Flex-Container, sonst stünde das Zeichen schief auf der
+       Grundlinie.
+       Die Wochen-/Tagesangabe steht in derselben Zeile wie die Unterzeile statt
+       in einer eigenen darunter — sonst wäre die Kopfzeile dreizeilig, und der
+       Seite bleibt bei height: 100% jede Zeile weniger Platz fürs Raster. -->
+  <div class="sp__header page-header">
     <div class="sp__header-left">
-      <h1 class="sp__title"><mat-icon>calendar_month</mat-icon> {{ 'shift.title' | translate }}</h1>
-      <div class="sp__week-label">{{ viewMode() === 'week' ? weekLabel() : selectedDayLabel() }}</div>
+      <h1 class="page-title"><mat-icon>calendar_month</mat-icon> {{ 'shift.title' | translate }}</h1>
+      <p class="page-subtitle">
+        {{ 'shift.subtitle' | translate }}
+        <span class="sp__week-label">{{ viewMode() === 'week' ? weekLabel() : selectedDayLabel() }}</span>
+      </p>
     </div>
     <div class="sp__header-actions">
+      <!-- Mitarbeiter-ID gilt für diesen Seitenbesuch (StaffIdSession) — sichtbar,
+           damit am geteilten Gerät niemand unter fremdem Namen plant. -->
+      @if (staffSession.staff(); as who) {
+        <div class="sp__session" title="Alle Änderungen auf dieser Seite werden unter diesem Mitarbeiter protokolliert">
+          <mat-icon>badge</mat-icon>
+          <span class="sp__session-text">Bearbeitet als <strong>#{{ who.employeeNumber < 10 ? '0' + who.employeeNumber : who.employeeNumber }} {{ who.name }}</strong></span>
+          <button type="button" class="sp__session-switch" (click)="staffSession.clear()">Wechseln</button>
+        </div>
+      }
       <div class="sp__view-switch">
         <button type="button" class="sp__view-btn" [class.active]="viewMode() === 'week'" (click)="setViewMode('week')">
           <mat-icon>view_week</mat-icon> {{ 'shift.view_week' | translate }}
@@ -46,6 +73,9 @@
       }
     </div>
   </div>
+
+  <!-- Ab hier die Karte: Sidebar, Legende und Raster. -->
+  <div class="sp">
 
   <!-- ══════ Sidebar (über Legende + Grid) ══════ -->
   @if (sidebarOpen()) {
@@ -305,7 +335,11 @@
                 </div>
 
                 <div class="sp__shift-time-inputs">
-                  <span class="sp__shift-time-sep" style="font-size:11px;margin-right:2px">Von</span>
+                  <!-- Schriftgröße über --fs-scale wie der Rest der Seite; ein
+                       fester px-Wert im Inline-Style wäre der einzige Text hier,
+                       der bei größerer Skalierung stehen bleibt. -->
+                  <span class="sp__shift-time-sep"
+                        style="font-size:calc(11px * var(--fs-scale));margin-right:2px">Von</span>
                   <input type="time" class="sp__input sp__input--sm sp__input--time"
                          [(ngModel)]="newShift.start">
                   <span class="sp__shift-time-sep">–</span>
@@ -377,22 +411,16 @@
     </aside>
   }
 
-  <!-- ══════ Legende ══════ -->
-  <div class="sp__legend">
-    @for (def of shiftDefs(); track def.key) {
-      <div class="sp__legend-item">
-        <span class="sp__legend-dot" [style.background]="def.color"></span>
-        <span>{{ def.label | translate }}</span>
-        @if (def.defaultStart) { <span class="sp__legend-time">{{ def.defaultStart }}–{{ def.defaultEnd }}</span> }
-      </div>
-    }
-    <span class="sp__legend-sep"></span>
-    @for (av of availTypes; track av.key) {
-      <div class="sp__legend-item">
-        <mat-icon class="sp__legend-small-icon" [style.color]="av.color">{{ av.icon }}</mat-icon>
-        <span>{{ av.label | translate }}</span>
-      </div>
-    }
+  <!-- ══════ Aktivität dieser Woche / dieses Tages (Audit-Trail) — ersetzt die frühere Legende ══════
+       Schicht-Typen stehen mit Name + Zeit in jeder Zelle, die Verfügbarkeits-
+       Icons erklären sich per Tooltip — die Legende war doppelte Info. -->
+  <div class="sp__activity">
+    @let range = activityRange();
+    <app-audit-history entityType="shift_plan" variant="panel"
+                       [heading]="range.heading"
+                       [subjectFrom]="range.from" [subjectTo]="range.to"
+                       [emptyHint]="'Keine protokollierten Änderungen an Schichten in ' + range.scope + '. Gespeichert wird nur bei aktiver Mitarbeiter-ID-Abfrage (Einstellungen → Rechte).'"
+                       [reloadKey]="historyReload()" />
   </div>
 
   <!-- ══════ Mitarbeiter-Tag-Filter ══════ -->
@@ -515,7 +543,8 @@
                   } @else {
                     <div class="sp__cell-empty">
                       @if (avail) {
-                        <mat-icon class="sp__cell-avail-icon" [style.color]="availColor(avail)">{{ availIcon(avail) }}</mat-icon>
+                        <mat-icon class="sp__cell-avail-icon" [style.color]="availColor(avail)"
+                                  [title]="availLabel(avail) | translate">{{ availIcon(avail) }}</mat-icon>
                       }
                       <mat-icon class="sp__cell-add-icon">add</mat-icon>
                     </div>
@@ -608,6 +637,8 @@
     </div>
 
   </div>
+
+  </div><!-- /.sp -->
 
 </div>
 

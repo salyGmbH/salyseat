@@ -28,6 +28,20 @@ body.dark-theme {
 //  rgba(var(--color-x-rgb), alpha) funktioniert.
 // ─────────────────────────────────────────────────────────────────────────
 :root {
+  // ── Schriftgrößen-Faktor ─────────────────────────────────────────────────
+  // Alle px-Schriftgrößen stehen in den umgestellten Komponenten als
+  // `calc(<wert> * var(--fs-scale))`. Ein Wert hier skaliert damit die gesamte
+  // Oberfläche, ohne dass irgendwo eine Größe einzeln nachgezogen wird.
+  //
+  // Warum ein Faktor und nicht `rem`: `rem` ließe nur die Schrift wachsen.
+  // Material-Icons zeichnen ihr Zeichen zwar über `font-size`, ihre Box aber
+  // über `width`/`height` — sie wären aus dem Kasten gelaufen. Der Faktor
+  // greift an beiden Stellen, weil er in beiden Deklarationen steht.
+  //
+  // Handy bleibt bei 1: dort ist der Platz das knappe Gut, nicht die
+  // Lesbarkeit. Größere Schrift heißt auf 390px Breite vor allem mehr Umbrüche.
+  --fs-scale: 1;
+
   // Brand — Hellmodus: sattes Dunkelblau für ausreichend Kontrast auf hellen
   // Flächen. Dim- und Dark-Theme überschreiben das weiter unten mit #2979ff.
   --color-primary:           #004ac6;
@@ -102,10 +116,19 @@ body.dark-theme {
 }
 
 // ─────────────────────────────────────────────────────────────────────────
-//  THEME — GEDIMMT (body.dim-theme)
-//  Warmer Mittelweg — weder grell hell noch voll dunkel.
-//  Inspiriert von Abendlicht: gedämpftes Blaugrau mit warmem Beige-Ton,
-//  off-white Text. Passt zur Abendstimmung eines Restaurants.
+//  THEME — HALBDUNKEL (body.dim-theme)
+//  Mittelweg — weder grell hell noch voll dunkel. Gedämpftes Blaugrau mit
+//  warmem Beige-Ton und off-white Text.
+//
+//  In der Oberfläche heißt dieser Modus "Halbdunkel" (i18n-Schlüssel
+//  allgemein.dim). Die CSS-Klasse bleibt `dim-theme`: sie steht in über
+//  hundert Selektoren quer durch die Komponenten-Stylesheets, und ein
+//  Name im Markup ist kein Text, den jemand liest.
+//
+//  Anders als das Dark-Theme ist dieser Modus für den Tagbetrieb gedacht —
+//  Tablets im Gastraum, auf die Sonne fällt. Kontraste zwischen den Ebenen
+//  sind deshalb bewusst größer als im Dark-Theme (siehe Surfaces, Borders
+//  und den abgeschwächten Text weiter unten).
 // ─────────────────────────────────────────────────────────────────────────
 body.dim-theme {
   // Semantics — IDENTISCH zum Dark-Mode (knallige Farben bleiben)
@@ -115,13 +138,22 @@ body.dim-theme {
   --color-primary-dark:      #1565c0;
   --color-primary-dark-rgb:  21, 101, 192;
 
-  // Surfaces — wie Dark-Mode, nur ~18% heller
+  // Surfaces — heller als im Dark-Mode, und mit größerem Abstand zwischen den
+  // Ebenen. Das Dark-Theme ist für den Abendservice gedacht; der gedimmte Modus
+  // ist der für Tageslicht. Genau dann bricht ein kleiner Helligkeitsunterschied
+  // als Erstes weg: fällt Sonne auf das Tablet im Gastraum, verschwand die Karte
+  // (#222840) gegen den Seitenhintergrund (#181d28) und der Plan sah aus wie
+  // eine einzige dunkle Fläche.
+  //
+  // Die drei Ebenen bg < surface < surface-soft müssen dabei in dieser
+  // Reihenfolge bleiben: Karten heben sich vom Seitenhintergrund ab, und
+  // eingebettete Blöcke (Chips, Slots, Unterkarten) heben sich von der Karte ab.
   --color-bg:                #181d28;      // dark: #0f1117
   --color-bg-rgb:            24, 29, 40;
-  --color-surface:           #222840;      // dark: #1a1f2e
-  --color-surface-rgb:       34, 40, 64;
-  --color-surface-soft:      #2a3050;      // dark: #222840
-  --color-surface-soft-rgb:  42, 48, 80;
+  --color-surface:           #232f4e;      // dark: #1a1f2e
+  --color-surface-rgb:       35, 47, 78;
+  --color-surface-soft:      #2c3a60;      // dark: #222840
+  --color-surface-soft-rgb:  44, 58, 96;
 
   // Navigation
   --color-dark:              #14171f;      // dark: #111111
@@ -129,16 +161,23 @@ body.dim-theme {
   --color-dark-soft:         #1d2438;      // dark: #1e2535
   --color-dark-soft-rgb:     29, 36, 56;
 
-  // Text — reines Weiß wie Dark-Mode, Muted etwas heller als Dark
+  // Text — reines Weiß wie Dark-Mode. Der abgeschwächte Text (Unterzeilen,
+  // Hinweise, Spaltenköpfe, Zeitangaben) liegt bewusst nah am Volltext: bei
+  // Tageslicht auf dem Bildschirm ist er sonst die erste Ebene, die unlesbar
+  // wird — und dort steht oft das, was im Service zählt (Uhrzeit, Gästezahl).
+  // Der kleine Restabstand genügt, um Haupt- von Nebentext zu unterscheiden.
   --color-text:              #f0f0f0;
   --color-text-rgb:          240, 240, 240;
-  --color-text-muted:        rgba(245, 245, 245, 0.84);
-  --color-text-muted-rgb:    245, 245, 245;
+  --color-text-muted:        rgba(250, 250, 250, 0.93);
+  --color-text-muted-rgb:    250, 250, 250;
   --color-text-on-dark:      #f0f0f0;
   --color-text-on-dark-rgb:  240, 240, 240;
 
-  // Borders
-  --color-border:            rgba(225, 225, 225, 0.13);
+  // Borders — kräftiger als im Dark-Theme (0.13). Die Kante ist das, was eine
+  // Karte bei Sonnenlicht noch als Karte lesbar macht, wenn die Fläche selbst
+  // durch die Spiegelung fast verschwindet. 0.20 ist bei Dunkelheit noch
+  // unauffällig und bei Tageslicht klar sichtbar.
+  --color-border:            rgba(225, 225, 225, 0.20);
   --color-border-rgb:        225, 225, 225;
 
   // Akzent-Flächen — im Dunkeln bleiben transparente Layer richtig
@@ -152,6 +191,23 @@ body.dim-theme {
   --btn-primary-bg-hover:    var(--color-accent-dark);
   --btn-primary-fg:          var(--color-dark);
 }
+
+// ─────────────────────────────────────────────────────────────────────────
+//  SCHRIFTGRÖSSEN — Stufen nach Bildschirmbreite
+//
+//  Die Haltestellen sind bewusst an Geräteklassen gesetzt und nicht an runde
+//  Zahlen: 768px ist das Hochformat eines iPads, 1280px der Punkt, ab dem ein
+//  Laptop-Display sicher voll ausgereizt wird. Dazwischen liegt das Querformat
+//  eines Tablets, das mit dem mittleren Wert richtig bedient ist.
+//
+//  Die Werte bleiben absichtlich moderat. Ein Wirtschaftsprogramm ist dicht
+//  besetzt; jeder Prozentpunkt Schrift kostet Zeilen in Tabellen und Listen,
+//  und irgendwann sieht der Chef de Rang weniger Reservierungen statt besser
+//  lesbarer. Eine Zahl hier ändert alles auf einmal, falls du nachjustieren
+//  willst.
+// ─────────────────────────────────────────────────────────────────────────
+@media (min-width: 768px)  { :root { --fs-scale: 1.10; } }
+@media (min-width: 1280px) { :root { --fs-scale: 1.20; } }
 
 // ─────────────────────────────────────────────────────────────────────────
 //  DIM-THEME — globale Neon-Dämpfung für hart kodierte Farben
@@ -174,6 +230,34 @@ body.dim-theme {
 // ─────────────────────────────────────────────────────────────────────────
 body:not(.dim-theme):not(.dark-theme) mat-icon.icon-info {
   color: var(--color-accent) !important;
+}
+
+// ─────────────────────────────────────────────────────────────────────────
+//  SEITENKOPF-SYMBOLE — im Hellmodus Primärblau statt Schwarz
+//
+//  Betrifft das Symbol vor der Überschrift auf allen Hauptseiten
+//  (.page-title, z.B. "Restaurantplan", "Statistiken", "Hotelgäste") und auf
+//  allen Einstellungs-Unterseiten (.page-hero__title).
+//
+//  Beide liefen über --color-accent-text, das im Hellmodus #000 ist — die
+//  Symbole waren dadurch identisch schwarz wie der Titeltext daneben und
+//  gingen darin unter. Primärblau (#004ac6) ist die Markenfarbe der Anwendung,
+//  trägt auf Weiß rund 11:1 Kontrast und hebt das Symbol vom Text ab, ohne
+//  eine zusätzliche Farbe einzuführen. Im Dim-/Dark-Theme bleibt es beim
+//  Akzent-Gelb — dort ist --color-accent-text ohnehin nicht schwarz.
+//
+//  Nur direkte Kinder (>): Zähler-Abzeichen oder Buttons, die manche Seiten
+//  zusätzlich in die Überschrift hängen, behalten ihre eigene Farbe.
+//
+//  !important wie bei der Regel darüber: Angular hängt Komponenten-Styles zur
+//  Laufzeit hinter dieses Stylesheet, ihre Selektoren tragen zusätzlich das
+//  [_ngcontent-*]-Attribut und würden sonst gewinnen.
+// ─────────────────────────────────────────────────────────────────────────
+body:not(.dim-theme):not(.dark-theme) {
+  .page-title > mat-icon,
+  .page-hero__title > mat-icon {
+    color: var(--color-primary) !important;
+  }
 }
 
 // ─────────────────────────────────────────────────────────────────────────
@@ -302,16 +386,38 @@ body.dim-theme {
 
 body.dim-theme {
   // Grüne Status-Elemente (Aktiv-Badges, Eingecheckt-Pills, etc.)
+  // Diese Elemente sind durchgehend farbig — ein Filter auf dem ganzen
+  // Element ist hier unproblematisch.
   .badge--active,
   .status-pill--seated,
   .module-status.active,
   .module-card.active .module-icon,
   .module-card.active .module-status,
-  .hero-card--active,
-  .source-card--walkin,
-  .rcr.accent--active,
   .insight-chip--success {
     filter: saturate(0.68) brightness(0.92);
+  }
+
+  // ── Karten & Listenzeilen mit farbigem Akzent ──────────────────────────
+  // WICHTIG: Diese Elemente dürfen NICHT als Ganzes gefiltert werden.
+  // brightness(0.92) trifft sonst auch ihren neutralen Kachel-Hintergrund
+  // ($color-surface) und die Kachel steht sichtbar dunkler zwischen ihren
+  // Nachbarn — genau das fiel auf dem Dashboard bei "Freie Plätze" auf,
+  // sobald diese Kachel den Aktiv-Zustand bekommt. Gedimmt wird darum nur
+  // das, was tatsächlich farbig ist: Icon-Fläche, Akzentstreifen, Kennzahl.
+  .hero-card--active {
+    .hero-card__icon,
+    .hero-card__value { filter: saturate(0.68) brightness(0.92); }
+  }
+
+  .source-card--walkin {
+    .source-card__icon { filter: saturate(0.68) brightness(0.92); }
+  }
+
+  .rcr.accent--active {
+    .rcr__accent,
+    .rcr__avatar,
+    .rcr__name,
+    .rcr__status-dot { filter: saturate(0.68) brightness(0.92); }
   }
 
   // Rote Danger-Elemente
@@ -324,9 +430,14 @@ body.dim-theme {
 
   // Orange Warn-Elemente
   .badge--warn,
-  .status-pill--warn,
-  .hero-card--warn {
+  .status-pill--warn {
     filter: saturate(0.70) brightness(0.95);
+  }
+
+  // Warn-Kachel: gleiche Begründung wie oben — nur die farbigen Teile.
+  .hero-card--warn {
+    .hero-card__icon,
+    .hero-card__sub--warn { filter: saturate(0.70) brightness(0.95); }
   }
 }
 
@@ -412,6 +523,99 @@ body.dim-theme {
   .reliability-bar__fill {
     filter: saturate(0.68) brightness(0.92);
   }
+}
+
+// ─────────────────────────────────────────────────────────────────────────
+//  SEITENKOPF — eine Definition für alle Seiten
+//
+//  Vorher stand .page-title in acht Komponenten-Stylesheets einzeln: 24px/700
+//  auf dem Dashboard, 24px/600 auf Statistiken, Raum, Restaurantplan und
+//  Einstellungen, 22px/600 in der Reservierungsliste, 20px/700 auf
+//  Zeiterfassung und Bewertungen. Beim Blättern durch die Navigation sprang
+//  die Überschrift dadurch in Größe und Gewicht — und seit der Umstellung auf
+//  --fs-scale kam dazu, dass nur das Dashboard mitwuchs und der Rest auf
+//  festen Pixeln stehen blieb.
+//
+//  Die Regel steht global und nicht in einer Komponente: Angulars Emulated
+//  Encapsulation hängt an Komponenten-Regeln ein [_ngcontent]-Attribut, das
+//  ihnen höhere Spezifität gibt. Solange die lokalen Definitionen existieren,
+//  gewinnen sie hier immer. Sie sind deshalb alle acht entfernt — eine Seite,
+//  die ihren Kopf wirklich anders braucht, kann ihn weiterhin lokal
+//  überschreiben, aber sie muss es dann bewusst tun.
+// ─────────────────────────────────────────────────────────────────────────
+.page-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+//  Das Symbol vor dem Titel steht ebenfalls hier und nicht in den Komponenten.
+//  Vorher hatten es nur Gutscheine, Hotelgäste und Schichtplanung, und die
+//  Einstellungs-Unterseiten trugen stattdessen ein Icon in einem 42px-Kasten
+//  mit eingefärbter Fläche. Damit gab es drei Varianten nebeneinander: ohne
+//  Symbol, Symbol frei, Symbol im Kasten. Einheitlich ist jetzt die freie
+//  Variante — der Kasten zieht Aufmerksamkeit auf das Symbol, obwohl der Titel
+//  die Information trägt, und er baut links vom Text eine zweite Spalte auf,
+//  die bei zweizeiligen Köpfen die Ausrichtung verschiebt.
+//
+//  Die Größe hängt an --fs-scale wie der Text daneben: mat-icon bemisst das
+//  Zeichen über `font-size`, seinen Kasten aber über `width`/`height` — beide
+//  müssen mitwachsen, sonst ragt das Zeichen aus seinem Kasten heraus.
+.page-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 4px;
+  font-size: calc(24px * var(--fs-scale));
+  font-weight: 700;
+  color: $color-text-on-dark;
+  letter-spacing: -0.3px;
+
+  mat-icon {
+    flex-shrink: 0;
+    color: $color-accent-text;
+    font-size: calc(28px * var(--fs-scale));
+    width: calc(28px * var(--fs-scale));
+    height: calc(28px * var(--fs-scale));
+  }
+}
+
+.page-subtitle {
+  margin: 0;
+  font-size: calc(13px * var(--fs-scale));
+  color: $color-text-muted;
+}
+
+// Die Abschnitts-Überschrift der Einstellungs-Unterseiten. Sie ist bewusst
+// kleiner als .page-title: über ihr steht auf diesen Seiten weiterhin die
+// Seitenüberschrift "Einstellungen". Aufbau und Symbol folgen demselben Muster,
+// damit es sich beim Wechsel zwischen Haupt- und Unterseite nicht wie zwei
+// verschiedene Anwendungen anfühlt.
+.page-hero__title {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0;
+  font-size: calc(17px * var(--fs-scale));
+  font-weight: 600;
+  color: $color-text-on-dark;
+
+  mat-icon {
+    flex-shrink: 0;
+    color: $color-accent-text;
+    font-size: calc(21px * var(--fs-scale));
+    width: calc(21px * var(--fs-scale));
+    height: calc(21px * var(--fs-scale));
+  }
+}
+
+.page-hero__sub {
+  margin: 4px 0 0;
+  font-size: calc(13px * var(--fs-scale));
+  line-height: 1.5;
+  color: $color-text-muted;
+  max-width: 600px;
 }
 
 // ─────────────────────────────────────────────────────────────────────────

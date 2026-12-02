@@ -41,13 +41,15 @@ export interface FloorReservation {
   packages?:             FloorReservationPackage[];
   /** Anzahl gebuchter Kinderstühle (0/undefined = keine). */
   kinderStuehle?:        number;
+  /** Unverbindliche Essenswünsche aus dem Widget (Snapshot zum Buchungszeitpunkt). */
+  preorderItems?:        { dishName: string; quantity: number }[];
   createdAt: number;
   updatedAt: number;
   /**
-   * Zeitpunkt des tatsächlichen Check-outs (Wechsel auf Status "cleanup").
-   * Getrennt von updatedAt, da updatedAt bei jedem Patch/Reload überschrieben
-   * wird und damit die Cleanup-Pufferzeit sonst bei jedem Backend-Sync
-   * verlängert würde.
+   * Zeitpunkt des tatsächlichen Check-outs (Wechsel auf Status "cleanup"),
+   * im Backend gespeichert (reservations.checked_out_at). Getrennt von
+   * updatedAt, da updatedAt im Frontend bei jedem Patch/Reload auf "jetzt"
+   * gesetzt wird und die Clean-up-Uhr sonst bei jedem Reload neu startete.
    */
   checkedOutAt?: number;
 }

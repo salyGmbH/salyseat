@@ -9,12 +9,66 @@
   max-width: 1400px;
 }
 
-// ── Page-Hero Override (Add-Button) ───────────────────────────────────────────
-.page-hero {
+// ── Seitenkopf ────────────────────────────────────────────────────────────────
+// Steht vollständig in styles.scss — Titel, Unterzeile und das Symbol davor.
+// Diese Seite braucht hier nichts Eigenes mehr.
+
+// ── Info-Button & Info-Box ────────────────────────────────────────────────────
+// Gleiche Optik wie auf den übrigen Einstellungsseiten (Kreditkarte, Widget,
+// Öffnungszeiten), damit der Hinweis überall an derselben Stelle sitzt.
+.info-button {
+  background: none;
+  border: none;
+  cursor: pointer;
+  display: flex;
   align-items: center;
+  justify-content: center;
+  color: $color-accent-text !important;
+  padding: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  margin-left: auto;
+  transition: background .2s, transform .2s;
+
+  mat-icon {
+    font-size: calc(20px * var(--fs-scale));
+    color: $color-accent-text !important;
+  }
+
+  &:hover { background: var(--accent-soft-bg-hover); transform: scale(1.05); }
+  &.active { background: var(--accent-soft-bg); }
+}
+
+.info-box {
+  background: rgba(var(--color-primary-rgb), 0.08);
+  border: 1px solid rgba(var(--color-primary-rgb), 0.2);
+  color: $color-text-muted;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: calc(12px * var(--fs-scale));
+  line-height: 1.5;
+  overflow: hidden;
+  max-height: 0;
+  opacity: 0;
+  // Ohne den Rahmen-Reset bliebe im zugeklappten Zustand eine 2px-Linie stehen.
+  padding-top: 0;
   padding-bottom: 0;
-  margin-bottom: 0;
-  border-bottom: none;
+  border-width: 0;
+  transform: translateY(-6px);
+  transition: all 0.25s ease;
+  margin-top: 0;
+
+  &.open {
+    // Großzügig bemessen: der Text ist länger als auf den anderen Seiten und
+    // darf auf schmalen Fenstern umbrechen, ohne abgeschnitten zu werden.
+    max-height: 320px;
+    opacity: 1;
+    transform: translateY(0);
+    padding-top: 10px;
+    padding-bottom: 10px;
+    border-width: 1px;
+    margin-top: 12px;
+  }
 }
 
 .btn--add {
@@ -26,7 +80,7 @@
   border: 1px solid rgba(var(--color-primary-rgb), 0.55);
   background: rgba(var(--color-primary-rgb), 0.10);
   color: $color-primary;
-  font-size: 13px;
+  font-size: calc(13px * var(--fs-scale));
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
@@ -35,7 +89,7 @@
   box-shadow: 0 0 10px rgba(var(--color-primary-rgb), 0.15),
               inset 0 0 0 1px rgba(var(--color-primary-rgb), 0.08);
 
-  mat-icon { font-size: 18px; width: 18px; height: 18px; }
+  mat-icon { font-size: calc(18px * var(--fs-scale)); width: calc(18px * var(--fs-scale)); height: calc(18px * var(--fs-scale)); }
   &:hover { background: rgba(var(--color-primary-rgb), 0.18); }
 }
 
@@ -76,7 +130,7 @@
 }
 
 .cal-label {
-  font-size: 14px;
+  font-size: calc(14px * var(--fs-scale));
   font-weight: 600;
   color: $color-text-on-dark;
 }
@@ -93,7 +147,7 @@
   transition: color .15s, background .15s;
 
   &:hover { color: $color-primary; background: rgba(var(--color-primary-rgb), 0.1); }
-  mat-icon { font-size: 20px; width: 20px; height: 20px; }
+  mat-icon { font-size: calc(20px * var(--fs-scale)); width: calc(20px * var(--fs-scale)); height: calc(20px * var(--fs-scale)); }
 }
 
 .cal-grid {
@@ -103,7 +157,7 @@
 }
 
 .cal-wd {
-  font-size: 11px;
+  font-size: calc(11px * var(--fs-scale));
   font-weight: 600;
   color: $color-text-muted;
   text-align: center;
@@ -121,7 +175,7 @@
   background: none;
   border: 1.5px solid transparent;
   border-radius: 8px;
-  font-size: 13px;
+  font-size: calc(13px * var(--fs-scale));
   color: $color-text;
   cursor: pointer;
   transition: all .12s;
@@ -132,6 +186,31 @@
   }
 
   &--empty { pointer-events: none; }
+
+  // Vergangener Tag, an dem noch etwas offen ist. Bewusst leise gehalten
+  // (8 % Rot, Rahmen in 30 %) statt als kräftiges Signal: in einem Monat mit
+  // mehreren Rückständen stünden sonst zehn laute Kacheln nebeneinander und
+  // der Kalender wäre nicht mehr lesbar.
+  //
+  // Steht vor `--selected`, damit dessen `!important` weiterhin gewinnt — die
+  // aktuelle Auswahl muss erkennbar bleiben, auch wenn sie überfällig ist.
+  &--overdue {
+    background: rgba(var(--color-danger-rgb), 0.08);
+    border-color: rgba(var(--color-danger-rgb), 0.30);
+    color: $color-danger;
+    font-weight: 600;
+
+    // Dieselbe Selektorlänge wie der allgemeine Hover oben — sonst gewinnt
+    // der trotz späterer Position, weil er mit zwei :not() spezifischer ist
+    // und der überfällige Tag beim Überfahren blau aufleuchten würde.
+    &:hover:not(:disabled):not(.cal-day--empty) {
+      background: rgba(var(--color-danger-rgb), 0.14);
+      border-color: rgba(var(--color-danger-rgb), 0.45);
+    }
+
+    // Der Punkt ist sonst blau und ginge auf der roten Fläche unter.
+    .cal-dot { background: $color-danger; }
+  }
 
   &--today {
     color: $color-accent-text;
@@ -155,168 +234,17 @@
   background: $color-primary;
 }
 
-// ── Tages-Liste ───────────────────────────────────────────────────────────────
-.nz-day-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 8px;
-}
-
-.nz-day-title {
-  font-size: 14px;
-  font-weight: 600;
-  color: $color-text-on-dark;
-}
-
-.nz-hint {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: $color-text-muted;
-  font-size: 13px;
-
-  mat-icon { font-size: 18px; width: 18px; height: 18px; opacity: .6; }
-}
-
-// ── Notiz-Item ────────────────────────────────────────────────────────────────
-.nz-item {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 12px;
-  border-radius: 10px;
-  // Wie .nz-card: rundum umrandet, links der kräftige Akzentstreifen.
-  border: 1px solid rgba(var(--color-border-rgb), 0.35);
-  border-left-width: 3px;
-  border-left-color: $color-border;
-  background: rgba(0,0,0, 0.15);
-  cursor: pointer;
-  transition: background .15s, border-color .15s;
-  margin-bottom: 12px;
-
-  &:last-child { margin-bottom: 0; }
-
-  &:hover { background: rgba(0,0,0, 0.25); }
-
-  // "Standard" = offene Notiz ohne eigene Einstufung → Rot. Grau bleibt
-  // ausschließlich dem erledigten Zustand vorbehalten (.nz-item--done), sonst
-  // wären offen und erledigt bei Standard-Notizen nicht unterscheidbar.
-  &--default {
-    border-color: rgba(var(--color-danger-rgb), 0.35);
-    border-left-color: $color-danger;
-  }
-  &--info {
-    border-color: rgba(var(--color-primary-rgb), 0.35);
-    border-left-color: $color-primary;
-  }
-  &--success {
-    border-color: rgba(var(--color-success-rgb), 0.35);
-    border-left-color: $color-success;
-  }
-  &--warn {
-    border-color: rgba(var(--color-warn-rgb), 0.35);
-    border-left-color: $color-warn;
-  }
-
-  &__time {
-    min-width: 38px;
-    font-size: 12px;
-    font-weight: 600;
-    color: $color-text-muted;
-    display: flex;
-    align-items: center;
-    padding-top: 1px;
-
-    mat-icon { font-size: 15px; width: 15px; height: 15px; }
-  }
-
-  &__body {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    min-width: 0;
-  }
-
-  &__title {
-    font-size: 13px;
-    font-weight: 600;
-    color: $color-text-on-dark;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  &__text {
-    font-size: 12px;
-    color: $color-text-muted;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  &__actions {
-    display: flex;
-    gap: 2px;
-  }
-
-  // Alle-Notizen-Variante
-  &--full {
-    align-items: center;
-
-    .nz-item__side {
-      margin-left: auto;
-      flex-shrink: 0;
-      display: flex;
-      flex-direction: column;
-      align-items: flex-end;
-      gap: 4px;
-    }
-
-    .nz-status-badge {
-      flex-shrink: 0;
-      min-width: 64px;
-      text-align: center;
-    }
-
-    .nz-item__actions {
-      flex-shrink: 0;
-      margin-left: 6px;
-    }
-  }
-
-  &__meta {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    min-width: 80px;
-  }
-
-  &__date {
-    font-size: 12px;
-    font-weight: 600;
-    color: $color-text-on-dark;
-    white-space: nowrap;
-  }
-
-  &__time-tag {
-    font-size: 11px;
-    color: $color-primary;
-    font-weight: 500;
-    white-space: nowrap;
-
-    &--day { color: $color-text-muted; }
-  }
-}
+// Hinweis: Die frühere Tagesliste (.nz-day-*, .nz-item*) ist entfallen — ihre
+// Aufgabe übernimmt der Zeitraum-Filter der Übersicht. Die zugehörigen Regeln
+// wurden mit entfernt, damit hier kein totes CSS liegen bleibt.
 
 // ── Status-Badge (Offen / Erledigt) ──────────────────────────────────────────
 .nz-status-badge {
   flex-shrink: 0;
-  margin-left: auto; // in Tagesansicht: nach rechts schieben; in --full überschrieben
+  margin-left: auto; // schiebt den Badge in der Kartenfußzeile nach rechts
   padding: 2px 8px;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: calc(11px * var(--fs-scale));
   font-weight: 700;
   border: 1px solid rgba(255,77,77,.5);
   background: rgba(255,77,77,.12);
@@ -336,26 +264,16 @@
   }
 }
 
-// Erledigte Items: leicht ausgegraut — und die farbige Umrandung wird neutral
-// grau, damit erledigt/offen auch ohne Durchstreichung auf einen Blick trennt.
-.nz-item--done {
-  opacity: 0.6;
-  border-color: rgba(var(--color-border-rgb), 0.35);
-  border-left-color: rgba(var(--color-text-rgb), 0.35);
-
-  .nz-item__title { text-decoration: line-through; }
-}
-
 // ── Leerzustand ───────────────────────────────────────────────────────────────
 .nz-empty {
   display: flex;
   align-items: center;
   gap: 8px;
   color: $color-text-muted;
-  font-size: 13px;
+  font-size: calc(13px * var(--fs-scale));
   padding: 8px 0;
 
-  mat-icon { font-size: 18px; width: 18px; height: 18px; opacity: .5; }
+  mat-icon { font-size: calc(18px * var(--fs-scale)); width: calc(18px * var(--fs-scale)); height: calc(18px * var(--fs-scale)); opacity: .5; }
 
   &--lg {
     flex-direction: column;
@@ -363,9 +281,9 @@
     padding: 32px 16px;
 
     mat-icon {
-      font-size: 40px;
-      width: 40px;
-      height: 40px;
+      font-size: calc(40px * var(--fs-scale));
+      width: calc(40px * var(--fs-scale));
+      height: calc(40px * var(--fs-scale));
       opacity: .3;
     }
   }
@@ -386,12 +304,12 @@
   border-radius: 8px;
   background: rgba(0,0,0, 0.15);
   color: $color-text;
-  font-size: 13px;
+  font-size: calc(13px * var(--fs-scale));
   cursor: pointer;
   text-align: left;
   transition: border-color .15s;
 
-  mat-icon { font-size: 16px; width: 16px; height: 16px; color: $color-text-muted; }
+  mat-icon { font-size: calc(16px * var(--fs-scale)); width: calc(16px * var(--fs-scale)); height: calc(16px * var(--fs-scale)); color: $color-text-muted; }
 
   &__chevron {
     margin-left: auto;
@@ -402,9 +320,12 @@
 }
 
 .nz-datepicker-panel {
-  position: absolute;
-  top: calc(100% + 6px);
-  left: 0;
+  // `fixed` statt `absolute`: seit das Bearbeiten-Formular in der Karte
+  // aufklappt, sitzt das Panel innerhalb von `.nz-all__list` — dessen
+  // `overflow-y: auto` schneidet absolut positionierte Kinder ab, unabhängig
+  // vom z-index. `fixed` verlässt den Scroll-Container; top/left liefert
+  // `openDatePicker()` aus der Trigger-Position.
+  position: fixed;
   z-index: 200;
   width: 260px;
   background: $color-surface;
@@ -428,7 +349,7 @@
 }
 
 .dp-label {
-  font-size: 13px;
+  font-size: calc(13px * var(--fs-scale));
   font-weight: 600;
   color: $color-text-on-dark;
 }
@@ -445,7 +366,7 @@
   transition: color .15s, background .15s;
 
   &:hover { color: $color-primary; background: rgba(var(--color-primary-rgb), 0.1); }
-  mat-icon { font-size: 18px; width: 18px; height: 18px; }
+  mat-icon { font-size: calc(18px * var(--fs-scale)); width: calc(18px * var(--fs-scale)); height: calc(18px * var(--fs-scale)); }
 }
 
 .dp-grid {
@@ -455,7 +376,7 @@
 }
 
 .dp-wd {
-  font-size: 10px;
+  font-size: calc(10px * var(--fs-scale));
   font-weight: 600;
   color: $color-text-muted;
   text-align: center;
@@ -471,7 +392,7 @@
   background: none;
   border: 1.5px solid transparent;
   border-radius: 6px;
-  font-size: 12px;
+  font-size: calc(12px * var(--fs-scale));
   color: $color-text;
   cursor: pointer;
   transition: all .1s;
@@ -504,20 +425,286 @@
   margin-bottom: 12px;
 }
 
+
+// Alle blauen Aktiv-Zustände dieser Seite verwenden ab hier dieselbe Tonlage
+// wie .btn-primary.btn--add und .btn-save: 10 % Fläche mit einem Rahmen in
+// 55 %. Vorher lagen sie auf 15 % Fläche ganz ohne Rahmen — das ergab
+// flächige Blöcke, die im Formular deutlich lauter wirkten als der
+// "Neue Notiz"-Button daneben, obwohl beide dieselbe Wichtigkeit haben.
+//
+// Der Rahmen liegt überall dort als inset-Schatten an, wo die Elemente bündig
+// nebeneinander sitzen (Segment-Toggles): eine echte `border` würde sie beim
+// Umschalten um einen Pixel verschieben.
+$nz-active-bg:   rgba(var(--color-primary-rgb), 0.10);
+$nz-active-ring: rgba(var(--color-primary-rgb), 0.55);
+
 .nz-count {
-  font-size: 11px;
+  font-size: calc(11px * var(--fs-scale));
   font-weight: 700;
-  background: rgba(var(--color-primary-rgb), 0.15);
+  background: $nz-active-bg;
+  box-shadow: inset 0 0 0 1px $nz-active-ring;
   color: $color-primary;
   padding: 2px 8px;
   border-radius: 999px;
 }
 
+// ── Status- und Kategorie-Chips ──────────────────────────────────────────────
+// Eigene Zeile unter dem Zeitraum-Toggle. Bewusst als Pillen statt als zweites
+// Segment: die Chips sind mehrfach wählbar, ein Segment-Toggle signalisiert
+// dagegen "genau einer davon".
+//
+// Jeder Chip trägt im aktiven Zustand seine eigene Kategoriefarbe — dieselbe,
+// die die Notiz später auf der Karte zeigt. Die Farbe ist hier der halbe
+// Informationsgehalt: wer "Warnung" sucht, erkennt den Chip schneller am
+// Orange als am Wort.
+.nz-chips {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+
+  // Bewusst im vollen Primärblau statt im gedämpften Grau: der Knopf taucht
+  // nur auf, wenn wirklich ein Filter aktiv ist, und ist dann der Ausweg aus
+  // einer womöglich leeren Liste. Er darf auffallen — anders als die Chips,
+  // die dauerhaft stehen und sich deshalb zurücknehmen.
+  &__clear {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 5px 10px;
+    border: none;
+    background: none;
+    color: $color-primary;
+    font-family: inherit;
+    font-size: calc(12px * var(--fs-scale));
+    font-weight: 600;
+    cursor: pointer;
+    border-radius: 999px;
+    transition: color .15s, background .15s;
+
+    mat-icon {
+      font-size: calc(14px * var(--fs-scale));
+      width: calc(14px * var(--fs-scale));
+      height: calc(14px * var(--fs-scale));
+      color: $color-primary;
+    }
+
+    &:hover { background: rgba(var(--color-primary-rgb), 0.10); }
+  }
+}
+
+.nz-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid $color-border;
+  background: $color-surface-soft;
+  color: $color-text-muted;
+  font-family: inherit;
+  font-size: calc(12px * var(--fs-scale));
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all .15s;
+
+  mat-icon { font-size: calc(14px * var(--fs-scale)); width: calc(14px * var(--fs-scale)); height: calc(14px * var(--fs-scale)); }
+
+  &:hover:not(.is-active) { color: $color-text; border-color: rgba(var(--color-text-rgb), 0.25); }
+
+  // Gemeinsame Tonlage für alle aktiven Chips — dieselbe wie bei .btn--add und
+  // dem Zeitraum-Filter: 10 % Fläche, Rahmen in 55 %. Die Farbe kommt aus den
+  // Regeln darunter, hier steht nur, was für alle gilt.
+  &.is-active { font-weight: 600; }
+
+  // Der Punkt trägt seine Kategoriefarbe auch im Ruhezustand. Vorher waren alle
+  // vier Punkte gleich grau und die Farbe erschien erst nach dem Klick — also
+  // genau dann nicht, wenn man sie zum Auswählen gebraucht hätte. Bei 80 %
+  // bleibt der aktive Chip trotzdem der auffälligere, weil dort zusätzlich
+  // Fläche, Rahmen und Schriftschnitt mitziehen.
+  &--open    mat-icon { color: rgba(var(--color-danger-rgb), 0.80); }
+  &--done    mat-icon { color: rgba(var(--color-success-rgb, 82,196,26), 0.80); }
+  &--default mat-icon { color: rgba(var(--color-danger-rgb), 0.80); }
+  &--info    mat-icon { color: rgba(var(--color-primary-rgb), 0.80); }
+  &--success mat-icon { color: rgba(var(--color-success-rgb, 82,196,26), 0.80); }
+  &--warn    mat-icon { color: rgba(var(--color-warn-rgb, 250,173,20), 0.80); }
+
+  // Aktiv erbt das Icon die volle Chip-Farbe. Zwei Klassen schlagen die eine
+  // Modifier-Klasse oben, die Regel gewinnt also unabhängig von der Reihenfolge.
+  &.is-active mat-icon { color: inherit; }
+
+  // Die beiden Status-Chips. "Offen" in Rot wie der Badge auf der Karte,
+  // "Erledigt" in Grün — beide Paare müssen dieselbe Sprache sprechen, sonst
+  // sucht man den grünen Chip für den roten Badge.
+  &--open.is-active {
+    border-color: rgba(var(--color-danger-rgb), 0.55);
+    background: rgba(var(--color-danger-rgb), 0.10);
+    color: $color-danger;
+  }
+
+  &--done.is-active {
+    border-color: rgba(var(--color-success-rgb, 82,196,26), 0.55);
+    background: rgba(var(--color-success-rgb, 82,196,26), 0.10);
+    color: $color-success;
+  }
+
+  // Die vier Kategorien, farbgleich mit .nz-color-btn im Formular und
+  // .nz-badge auf der Karte. "Standard" ist rot — so gibt es die Notiz auch
+  // aus, siehe den Kommentar an .nz-color-btn--default.
+  &--default.is-active {
+    border-color: rgba(var(--color-danger-rgb), 0.55);
+    background: rgba(var(--color-danger-rgb), 0.10);
+    color: $color-danger;
+  }
+
+  &--info.is-active {
+    border-color: rgba(var(--color-primary-rgb), 0.55);
+    background: rgba(var(--color-primary-rgb), 0.10);
+    color: $color-primary;
+  }
+
+  &--success.is-active {
+    border-color: rgba(var(--color-success-rgb, 82,196,26), 0.55);
+    background: rgba(var(--color-success-rgb, 82,196,26), 0.10);
+    color: $color-success;
+  }
+
+  &--warn.is-active {
+    border-color: rgba(var(--color-warn-rgb, 250,173,20), 0.55);
+    background: rgba(var(--color-warn-rgb, 250,173,20), 0.10);
+    color: $color-warn;
+  }
+}
+
+// ── Zeitraum-/Status-Filter über "Alle Notizen" ──────────────────────────────
+.nz-filter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+
+  // Innenabstand statt `overflow: hidden`: der aktive Knopf trägt einen Rand,
+  // und der lag vorher bündig an der Außenkante — die äußere Hälfte wurde vom
+  // Container weggeschnitten, an den runden Ecken sogar ganz. Mit 3px Luft
+  // ringsum liegt der Rand vollständig im sichtbaren Bereich.
+  &__seg {
+    display: flex;
+    flex: 1;
+    min-width: 240px;
+    gap: 2px;
+    padding: 3px;
+    border: 1px solid $color-border;
+    border-radius: 10px;
+    // Fläche über Theme-Variable statt rgba(0,0,0,…) wie beim älteren
+    // .nz-time-seg — sonst steht im Hellmodus ein dunkler Balken da.
+    background: $color-surface-soft;
+  }
+
+  &__opt {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    padding: 7px 8px;
+    font-size: calc(12px * var(--fs-scale));
+    font-weight: 500;
+    font-family: inherit;
+    color: $color-text-muted;
+    background: transparent;
+    border: none;
+    // 10px Außenradius minus 3px Innenabstand — so laufen innere und äußere
+    // Rundung parallel statt die eine in der anderen zu ecken.
+    border-radius: 7px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background .15s, color .15s;
+
+    mat-icon { font-size: calc(15px * var(--fs-scale)); width: calc(15px * var(--fs-scale)); height: calc(15px * var(--fs-scale)); }
+
+    &:hover:not(.is-active) {
+      background: rgba(var(--color-text-rgb), 0.06);
+      color: $color-text;
+    }
+
+    &.is-active {
+      background: $nz-active-bg;
+      box-shadow: inset 0 0 0 1px $nz-active-ring;
+      color: $color-primary;
+      font-weight: 600;
+    }
+  }
+
+  // Hinweis: `&__done` ("Erledigte ausblenden") ist entfallen — die Chip-Zeile
+  // darunter deckt beide Richtungen ab, der Knopf konnte nur eine.
+}
+
+// ── Tages-Chip (aktiver Kalendertag) ─────────────────────────────────────────
+// In der Akzentfarbe, weil der gewählte Tag im Kalender dieselbe Farbe trägt —
+// so ist auf einen Blick klar, dass beide zusammengehören.
+.nz-daychip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 6px 5px 10px;
+  margin-bottom: 12px;
+  border: 1px solid var(--accent-soft-border);
+  background: var(--accent-soft-bg);
+  color: $color-accent-text;
+  border-radius: 999px;
+  font-size: calc(12px * var(--fs-scale));
+  font-weight: 600;
+
+  > mat-icon { font-size: calc(15px * var(--fs-scale)); width: calc(15px * var(--fs-scale)); height: calc(15px * var(--fs-scale)); }
+
+  &__clear {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: none;
+    background: none;
+    color: inherit;
+    cursor: pointer;
+    border-radius: 50%;
+    transition: background .15s;
+
+    mat-icon { font-size: calc(16px * var(--fs-scale)); width: calc(16px * var(--fs-scale)); height: calc(16px * var(--fs-scale)); }
+
+    &:hover { background: var(--accent-soft-bg-hover); }
+  }
+}
+
 .nz-all__list {
-  max-height: 520px;
+  // Vorher 520px für die schmale linke Spalte. Hier ist die Liste die
+  // Hauptansicht — sie darf mitwachsen, deckelt aber bei der Fensterhöhe,
+  // damit Filter und Kopfzeile beim Scrollen nicht verschwinden.
+  max-height: calc(100vh - 300px);
+  min-height: 200px;
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: $color-primary transparent;
+}
+
+// ── Fehlerbanner ──────────────────────────────────────────────────────────────
+// Bewusst identisch zur Reservierungsliste: ein Fehler soll auf jeder Seite
+// gleich aussehen, sonst muss man ihn jedes Mal neu als Fehler erkennen.
+.error-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: rgba(239, 68, 68, 0.1);
+  border: 1px solid rgba(239, 68, 68, 0.25);
+  color: #ef4444;
+  font-size: calc(13px * var(--fs-scale));
+
+  mat-icon { font-size: calc(18px * var(--fs-scale)); width: calc(18px * var(--fs-scale)); height: calc(18px * var(--fs-scale)); }
 }
 
 // ── Loading ───────────────────────────────────────────────────────────────────
@@ -527,7 +714,7 @@
   gap: 10px;
   padding: 24px;
   color: $color-text-muted;
-  font-size: 14px;
+  font-size: calc(14px * var(--fs-scale));
 }
 
 .spinner {
@@ -542,49 +729,76 @@
 
 @keyframes spin { to { transform: rotate(360deg); } }
 
-// Tagesliste: subtiler gelber Border wenn heute angezeigt
-.nz-day-list--today {
-  border-color: var(--accent-soft-border);
-}
-
 // ── Formular ──────────────────────────────────────────────────────────────────
+// Der Abstand zwischen zwei Feldern muss deutlich größer sein als der zwischen
+// Beschriftung und ihrem Eingabefeld (20px zu 8px) — sonst liest sich "TITEL"
+// wie eine Fußnote zum Datumsfeld darüber statt wie die Überschrift zum Feld
+// darunter. Nähe ist hier die einzige Zuordnung, die es gibt.
 .nz-form {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 20px;
 
   &__title {
     display: flex;
     align-items: center;
     gap: 8px;
-    font-size: 15px;
+    font-size: calc(15px * var(--fs-scale));
     font-weight: 600;
     color: $color-text-on-dark;
     margin: 0 0 4px;
 
-    mat-icon { font-size: 20px; width: 20px; height: 20px; color: $color-primary; }
+    mat-icon { font-size: calc(20px * var(--fs-scale)); width: calc(20px * var(--fs-scale)); height: calc(20px * var(--fs-scale)); color: $color-primary; }
   }
 
   &__actions {
     display: flex;
     justify-content: flex-end;
     gap: 10px;
-    padding-top: 4px;
+    padding-top: 14px;
     border-top: 1px solid $color-border;
+  }
+}
+
+// Zwei Felder nebeneinander (Datum | Uhrzeit). Der Zeit-Toggle braucht mehr
+// Breite als das Datum, deshalb 1 : 1.4 statt halbe-halbe. Unter 520px wird
+// wieder gestapelt — darunter würden die beiden Toggle-Knöpfe umbrechen.
+.nz-row {
+  display: grid;
+  grid-template-columns: 1fr 1.4fr;
+  gap: 20px;
+  align-items: start;
+
+  @media (max-width: 520px) {
+    grid-template-columns: 1fr;
   }
 }
 
 .nz-field {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 8px;
+  // Ohne das sprengt ein langer Wert die Grid-Spalte, statt sie zu füllen.
+  min-width: 0;
 
   &__label {
-    font-size: 11px;
+    font-size: calc(11px * var(--fs-scale));
     font-weight: 600;
     color: $color-text-muted;
     text-transform: uppercase;
-    letter-spacing: 0.4px;
+    // Versalien stehen ohne Unter- und Oberlängen dichter beieinander als
+    // gemischter Satz — etwas mehr Laufweite und Zeilenhöhe nimmt ihnen das
+    // Gedrängte, ohne die Beschriftung größer zu machen.
+    letter-spacing: 0.6px;
+    line-height: 1.4;
+  }
+
+  // Begründung, warum der Speichern-Knopf gerade gesperrt ist. Dieselbe
+  // Rotstufe wie im Fehlerbanner, aber ohne Rahmen — es ist ein Hinweis am
+  // Feld, keine Meldung über der Liste.
+  &__hint {
+    font-size: calc(11px * var(--fs-scale));
+    color: #ef4444;
   }
 
   &__input {
@@ -593,7 +807,7 @@
     border-radius: 8px;
     background: rgba(0,0,0, 0.15);
     color: $color-text;
-    font-size: 13px;
+    font-size: calc(13px * var(--fs-scale));
     width: 100%;
     box-sizing: border-box;
     transition: border-color .15s;
@@ -615,6 +829,10 @@
       color-scheme: dark;
       letter-spacing: 0.5px;
       font-variant-numeric: tabular-nums;
+      // Zeiger statt Textcursor: ein Klick auf die Fläche öffnet seit
+      // openTimePicker() die Auswahl, das Feld verhält sich also eher wie ein
+      // Knopf. Getippt werden kann trotzdem weiterhin.
+      cursor: pointer;
     }
 
     &--ta {
@@ -626,12 +844,18 @@
 }
 
 // ── Zeit-Segmented-Toggle ─────────────────────────────────────────────────────
+// Innenabstand statt `overflow: hidden` — siehe .nz-filter__seg: der Rand des
+// aktiven Knopfs wurde sonst an der Außenkante abgeschnitten.
 .nz-time-seg {
   display: flex;
+  gap: 2px;
+  padding: 3px;
   border-radius: 10px;
-  overflow: hidden;
   border: 1px solid $color-border;
-  background: rgba(0,0,0, 0.2);
+  // Dieselbe Fläche wie der Zeitraum-Filter oben statt rgba(0,0,0,.2): beide
+  // sind derselbe Bedienknopf-Typ und sahen unterschiedlich aus, weil der eine
+  // ab- und der andere aufhellte.
+  background: $color-surface-soft;
 
   &__opt {
     flex: 1;
@@ -640,20 +864,20 @@
     justify-content: center;
     gap: 6px;
     padding: 9px 14px;
-    font-size: 13px;
+    font-size: calc(13px * var(--fs-scale));
     font-weight: 500;
     color: $color-text-muted;
     background: transparent;
     border: none;
+    border-radius: 7px;
     cursor: pointer;
     transition: all .15s;
 
-    mat-icon { font-size: 15px; width: 15px; height: 15px; }
-
-    & + & { border-left: 1px solid $color-border; }
+    mat-icon { font-size: calc(15px * var(--fs-scale)); width: calc(15px * var(--fs-scale)); height: calc(15px * var(--fs-scale)); }
 
     &.is-active {
-      background: rgba(var(--color-primary-rgb), 0.15);
+      background: $nz-active-bg;
+      box-shadow: inset 0 0 0 1px $nz-active-ring;
       color: $color-primary;
       font-weight: 600;
     }
@@ -680,7 +904,7 @@
   border: 1.5px solid $color-border;
   background: transparent;
   color: $color-text;
-  font-size: 12px;
+  font-size: calc(12px * var(--fs-scale));
   font-weight: 500;
   cursor: pointer;
   transition: all .15s;
@@ -709,14 +933,14 @@
   cursor: pointer;
   transition: all .15s;
 
-  mat-icon { font-size: 16px; width: 16px; height: 16px; }
+  mat-icon { font-size: calc(16px * var(--fs-scale)); width: calc(16px * var(--fs-scale)); height: calc(16px * var(--fs-scale)); }
 
   &:hover { border-color: $color-primary; color: $color-primary; }
 
   &--sm {
     width: 26px;
     height: 26px;
-    mat-icon { font-size: 14px; width: 14px; height: 14px; }
+    mat-icon { font-size: calc(14px * var(--fs-scale)); width: calc(14px * var(--fs-scale)); height: calc(14px * var(--fs-scale)); }
   }
 
   &--danger:hover { border-color: $color-danger; color: $color-danger; }
@@ -728,7 +952,7 @@
   border-radius: 8px;
   background: transparent;
   color: $color-text-muted;
-  font-size: 13px;
+  font-size: calc(13px * var(--fs-scale));
   cursor: pointer;
   transition: all .15s;
 
@@ -756,33 +980,33 @@
     display: flex;
     align-items: center;
     gap: 6px;
-    font-size: 13px;
+    font-size: calc(13px * var(--fs-scale));
     color: $color-text-muted;
 
-    mat-icon { font-size: 15px; width: 15px; height: 15px; }
+    mat-icon { font-size: calc(15px * var(--fs-scale)); width: calc(15px * var(--fs-scale)); height: calc(15px * var(--fs-scale)); }
   }
 
   &__time {
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    font-size: 12px;
+    font-size: calc(12px * var(--fs-scale));
     color: $color-primary;
     font-weight: 500;
     margin-left: 6px;
 
-    mat-icon { font-size: 14px; width: 14px; height: 14px; }
+    mat-icon { font-size: calc(14px * var(--fs-scale)); width: calc(14px * var(--fs-scale)); height: calc(14px * var(--fs-scale)); }
   }
 
   &__title {
-    font-size: 17px;
+    font-size: calc(17px * var(--fs-scale));
     font-weight: 700;
     color: $color-text-on-dark;
     margin: 0;
   }
 
   &__text {
-    font-size: 14px;
+    font-size: calc(14px * var(--fs-scale));
     color: $color-text;
     line-height: 1.6;
     white-space: pre-wrap;
@@ -796,7 +1020,7 @@
   height: 22px;
   padding: 0 10px;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: calc(11px * var(--fs-scale));
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.3px;
@@ -815,13 +1039,13 @@
   flex-shrink: 0;
   padding: 2px 7px;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: calc(11px * var(--fs-scale));
   font-weight: 500;
   color: $color-text-muted;
   background: rgba(var(--color-text-rgb), 0.07);
   white-space: nowrap;
 
-  mat-icon { font-size: 12px; width: 12px; height: 12px; }
+  mat-icon { font-size: calc(12px * var(--fs-scale)); width: calc(12px * var(--fs-scale)); height: calc(12px * var(--fs-scale)); }
 }
 
 .nz-view__creator {
@@ -829,10 +1053,10 @@
   align-items: center;
   gap: 6px;
   margin-top: 12px;
-  font-size: 12px;
+  font-size: calc(12px * var(--fs-scale));
   color: $color-text-muted;
 
-  mat-icon { font-size: 15px; width: 15px; height: 15px; }
+  mat-icon { font-size: calc(15px * var(--fs-scale)); width: calc(15px * var(--fs-scale)); height: calc(15px * var(--fs-scale)); }
 }
 
 // ── Alle-Notizen Karten-Layout ─────────────────────────────────────────────
@@ -848,15 +1072,23 @@
   border: 1px solid rgba(var(--color-border-rgb), 0.35);
   border-left-width: 3px;
   border-left-color: $color-border;
-  background: rgba(0,0,0, 0.15);
+  // Aufhellend statt abdunkelnd. Vorher stand hier rgba(0,0,0,.15) — die Karte
+  // war damit dunkler als die Fläche, auf der sie liegt, und las sich im
+  // Dunkelmodus wie ein Loch statt wie ein aufliegendes Objekt. Erhöhung wird
+  // im Dunkeln über Helligkeit dargestellt, nicht über Abdunklung.
+  // `--color-text-rgb` ist in Dim wie Dark 240,240,240; im Hellmodus setzt der
+  // Block ganz unten die Fläche ohnehin auf Weiß.
+  background: rgba(var(--color-text-rgb), 0.04);
   cursor: pointer;
   transition: background .15s, border-color .15s;
   margin-bottom: 8px;
 
   &:last-child { margin-bottom: 0; }
-  &:hover { background: rgba(0,0,0, 0.25); }
+  &:hover { background: rgba(var(--color-text-rgb), 0.08); }
 
-  // "Standard" = offene Notiz ohne eigene Einstufung → Rot (siehe .nz-item).
+  // "Standard" = offene Notiz ohne eigene Einstufung → Rot. Grau bleibt
+  // ausschließlich dem erledigten Zustand vorbehalten (.nz-card--done), sonst
+  // wären offen und erledigt bei Standard-Notizen nicht unterscheidbar.
   &--default {
     border-color: rgba(var(--color-danger-rgb), 0.35);
     border-left-color: $color-danger;
@@ -889,14 +1121,14 @@
   }
 
   &__date {
-    font-size: 11px;
+    font-size: calc(11px * var(--fs-scale));
     font-weight: 700;
     color: $color-text-on-dark;
     white-space: nowrap;
   }
 
   &__time {
-    font-size: 11px;
+    font-size: calc(11px * var(--fs-scale));
     color: $color-primary;
     font-weight: 500;
     white-space: nowrap;
@@ -911,13 +1143,35 @@
   }
 
   &__title {
-    font-size: 13px;
+    font-size: calc(13px * var(--fs-scale));
     font-weight: 600;
     color: $color-text-on-dark;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
+
+  // Notiztext. Nach drei Zeilen abgeschnitten: der Inhalt soll in der Liste
+  // lesbar sein, eine lange Notiz darf die Übersicht aber nicht sprengen —
+  // vollständig steht sie in der Detailansicht.
+  &__text {
+    // Etwas mehr Luft als die 4px Karten-Lücke: der Text ist kleiner und
+    // heller als der Titel und klebte sonst direkt darunter.
+    margin-top: 3px;
+    font-size: calc(12px * var(--fs-scale));
+    line-height: 1.45;
+    color: $color-text-muted;
+    white-space: pre-line;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  // Durchgestrichener Titel bei erledigten Notizen — vorher nur in der
+  // Tagesliste, jetzt hier, wo die Notizen stehen.
+  &--done &__title { text-decoration: line-through; }
 
   &__bottom {
     display: flex;
@@ -929,6 +1183,26 @@
       margin-left: auto;
     }
   }
+
+  // Aufklappendes Bearbeiten-Formular in der Karte.
+  &__edit {
+    display: grid;
+    grid-template-rows: 1fr;
+    animation: nz-edit-open .28s cubic-bezier(.4, 0, .2, 1);
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid $color-border;
+    cursor: default;   // die Karte selbst ist klickbar, das Formular nicht
+
+    // Nur während der Animation clippen — sonst schneidet die Regel später das
+    // absolut positionierte .nz-datepicker-panel ab.
+    &.is-opening > * { min-height: 0; overflow: hidden; }
+  }
+}
+
+@keyframes nz-edit-open {
+  from { grid-template-rows: 0fr; opacity: 0; }
+  to   { grid-template-rows: 1fr; opacity: 1; }
 }
 
 // ── Löschen-Bestätigungs-Modal (statt Browser-confirm) ─────────────────────
@@ -971,23 +1245,23 @@
     margin-bottom: 4px;
 
     mat-icon {
-      font-size: 26px;
-      width: 26px;
-      height: 26px;
+      font-size: calc(26px * var(--fs-scale));
+      width: calc(26px * var(--fs-scale));
+      height: calc(26px * var(--fs-scale));
       color: #f87171;
     }
   }
 
   &__title {
     margin: 0;
-    font-size: 17px;
+    font-size: calc(17px * var(--fs-scale));
     font-weight: 700;
     color: $color-text-on-dark;
   }
 
   &__text {
     margin: 0;
-    font-size: 13px;
+    font-size: calc(13px * var(--fs-scale));
     color: $color-text-muted;
     line-height: 1.5;
   }
@@ -1006,7 +1280,7 @@
     border-radius: 10px;
     background: none;
     color: $color-text-muted;
-    font-size: 13px;
+    font-size: calc(13px * var(--fs-scale));
     font-weight: 600;
     cursor: pointer;
     transition: all 0.15s;
@@ -1028,12 +1302,12 @@
     border-radius: 10px;
     background: #ef4444;
     color: #f0f0f0;
-    font-size: 13px;
+    font-size: calc(13px * var(--fs-scale));
     font-weight: 700;
     cursor: pointer;
     transition: filter 0.15s;
 
-    mat-icon { font-size: 15px; width: 15px; height: 15px; margin-left: -2px; }
+    mat-icon { font-size: calc(15px * var(--fs-scale)); width: calc(15px * var(--fs-scale)); height: calc(15px * var(--fs-scale)); margin-left: -2px; }
 
     &:hover { filter: brightness(1.1); }
   }
@@ -1059,10 +1333,122 @@
 //  erledigt) bleibt unangetastet und trägt die Bedeutung allein.
 // ─────────────────────────────────────────────────────────────────────────────
 :host-context(body:not(.dim-theme):not(.dark-theme)) {
-  .nz-item,
   .nz-card {
     background: $color-surface;
 
     &:hover { background: $color-surface-soft; }
+  }
+
+  // ── "Neue Notiz": Flächen umgekehrt ────────────────────────────────────────
+  // Im Dunkelmodus sind die Eingabefelder dunkler als die Karte, sie setzen
+  // sich also nach unten ab. Im Hellmodus funktioniert das nicht: die Karte ist
+  // schon weiß, dunkler wäre nur noch Grau — genau das wirkte wie "gesperrt".
+  // Deshalb hier andersherum: das Formular bekommt die graue Fläche, die Felder
+  // sind weiß und heben sich nach oben ab.
+  //
+  // Nur der eigenständige Block oben, erkennbar an `.settings-block`. Das
+  // Bearbeiten-Formular in der Karte trägt dieselbe Klasse (es braucht die
+  // Feldabstände), steht aber schon auf einer weißen Karte — dort wäre das
+  // Grau ein Kasten im Kasten.
+  .settings-block.nz-form {
+    // Exakt das Grau, das die Felder bisher hatten (15 % Schwarz auf Weiß) —
+    // bewusst als fester Wert, weil `rgba(0,0,0,.15)` hier auf dem dunkleren
+    // Seitenhintergrund läge und dadurch schmutziger ausfiele.
+    background: #d9d9d9;
+  }
+
+  // Alle Bedienflächen des Formulars: weiß statt abgedunkelt.
+  .nz-field__input,
+  .nz-datepicker-trigger,
+  .nz-time-seg {
+    background: $color-surface;
+  }
+
+  // Das native Zeitfeld zeichnet sein Icon nach `color-scheme`. Auf weißem
+  // Grund muss das hell sein, sonst verschwindet die Uhr im Feld.
+  .nz-field__input--time-inline {
+    color-scheme: light;
+  }
+
+  // Hover im Segment-Toggle war auf Dunkel gerechnet (helles Aufhellen) und
+  // blieb auf Weiß unsichtbar.
+  .nz-time-seg__opt:hover:not(.is-active) {
+    background: rgba(var(--color-text-rgb), 0.05);
+  }
+
+  // Feldbeschriftungen (DATUM, UHR, TITEL, NOTIZ, FARBE / KATEGORIE). Sie
+  // standen auf 60 % Schwarz — das war auf der weißen Karte gedacht, auf der
+  // grauen Fläche ist der Kontrast dafür zu gering.
+  .nz-field__label {
+    color: $color-text-on-dark;
+  }
+
+  // Farb-Chips sind transparent, damit die aktive Einfärbung durchkommt. Auf
+  // der grauen Fläche verschwinden die nicht gewählten dadurch fast — also
+  // weiß, wie die Felder. `:not(.active)` ist nötig, weil diese Regel sonst
+  // die farbige Fläche des gewählten Chips überschreiben würde.
+  .nz-color-btn:not(.active) {
+    background: $color-surface;
+  }
+
+  // Der Speichern-Button liegt mit 10 % Blau auf Transparenz. Über dem grauen
+  // Formular mischt sich das Grau durch und er wirkt stumpf statt blau.
+  // Deshalb hier eine weiße Grundfläche unter die Blaufläche legen — der
+  // Blauwert bleibt dieselbe Variable, nur der Untergrund ist definiert.
+  // "Schließen" ist transparent — auf dem grauen Formular fehlt ihm damit die
+  // Fläche, die der Speichern-Button daneben hat.
+  .btn-ghost {
+    background: $color-surface;
+  }
+
+  .btn-save:not(.saved) {
+    background: linear-gradient(rgba(var(--color-primary-rgb), 0.10),
+                                rgba(var(--color-primary-rgb), 0.10)),
+                $color-surface;
+
+    &:hover:not(:disabled) {
+      background: linear-gradient(rgba(var(--color-primary-rgb), 0.16),
+                                  rgba(var(--color-primary-rgb), 0.16)),
+                  $color-surface;
+    }
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  DUNKELMODUS — Umrisse
+//
+//  $color-border ist im Dark-Theme rgba(225,225,225,0.08), im Dim-Theme 0.13.
+//  Am Monitor im abgedunkelten Büro reicht das. Auf einem Tablet am Pass, schräg
+//  im Blickwinkel und mit Tageslicht im Raum, sind 8 % Weiß das Erste, was in
+//  der Spiegelung verschwindet — und dann hält nichts mehr die Bedienflächen
+//  zusammen, weil die Flächen selbst nur 1,05 : 1 auseinanderliegen.
+//
+//  Bewusst hier und nicht an der globalen Variable: die wirkt auf alle 33
+//  Komponenten, und was die Notizenseite braucht, ist nicht automatisch für den
+//  Tischplan richtig.
+// ─────────────────────────────────────────────────────────────────────────────
+:host-context(body.dark-theme),
+:host-context(body.dim-theme) {
+  .nz-filter__seg,
+  .nz-time-seg,
+  .nz-datepicker-trigger {
+    border-color: rgba(var(--color-border-rgb), 0.20);
+  }
+
+  // `:not(:focus)` ist Pflicht: dieser Selektor ist spezifischer als
+  // `.nz-field__input:focus` weiter oben und hätte den blauen Fokusrahmen sonst
+  // überschrieben — Tastaturbedienung ohne sichtbaren Fokus.
+  .nz-field__input:not(:focus) {
+    border-color: rgba(var(--color-border-rgb), 0.20);
+  }
+
+  // Dasselbe Muster: die aktiven Chips tragen ihren Rahmen in der
+  // Kategoriefarbe, den darf diese Regel nicht plattmachen.
+  .nz-chip:not(.is-active) {
+    border-color: rgba(var(--color-border-rgb), 0.20);
+  }
+
+  .nz-form__actions {
+    border-top-color: rgba(var(--color-border-rgb), 0.18);
   }
 }

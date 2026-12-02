@@ -84,6 +84,7 @@ export class WidgetEinstellungenComponent implements OnInit {
     speisekarteType: 'url' as 'url' | 'pdf',
     speisekarteUrl: '',
     speisekartePdfName: '',
+    essenswuensche: false,
 
     // 3. Package-Buchung
     packageBuchung: false,

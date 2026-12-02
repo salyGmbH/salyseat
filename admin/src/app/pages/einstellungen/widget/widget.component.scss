@@ -741,10 +741,43 @@
       opacity: 0.6;
     }
 
+    // Spiegelt widget/src/app/pages/start/start.component.scss: Box folgt dem
+    // Bildformat, Bild wird komplett gezeigt, Extremformate bekommen einen
+    // unscharfen Rand statt Anschnitt.
     &.has-image {
+      position: relative;
+      overflow: hidden;
+      isolation: isolate;
+      container-type: inline-size;
+      aspect-ratio: auto;
+      justify-content: flex-start;
       background-color: var(--preview-soft);
+      background-repeat: no-repeat;
+      background-clip: padding-box;
       mat-icon { display: none; }
+
+      &::before {
+        content: '';
+        position: absolute;
+        inset: -24px;
+        background: inherit;
+        background-color: transparent;
+        background-size: cover;
+        background-position: center;
+        filter: blur(28px) saturate(1.1) brightness(0.72);
+        pointer-events: none;
+        z-index: -1;
+      }
     }
+  }
+
+  &__hero-img {
+    display: block;
+    width: 100%;
+    height: auto;
+    min-height: 42cqw;
+    max-height: 83cqw;
+    object-fit: contain;
   }
 
   &__hero-hint {
@@ -1202,10 +1235,11 @@
     }
   }
 
-  // Header-Ausrichtung respektieren (Standard ist zentriert)
-  .preview--align-left   & { align-items: flex-start; text-align: left;   }
-  .preview--align-right  & { align-items: flex-end;   text-align: right;  }
-  .preview--align-center & { align-items: center;     text-align: center; }
+  // Bewusst KEINE Header-Ausrichtung (`.preview--align-*`) im Karten-Stil:
+  // Das echte Widget wertet headingAlignment im Karten-Layout nicht aus und
+  // zentriert alles. Die frühere Regel setzte `align-items: flex-start/end`
+  // auf die ganze Karte und schob Hero, Personen-Stepper und Kacheln aus der
+  // Mitte, obwohl der Gast sie zentriert sieht.
 }
 
 // ─────────────────────────────────────────────────────────────────────────
@@ -4107,12 +4141,27 @@
     border-radius: 10px;
     overflow: hidden;
     border: 1px solid $color-border;
+    isolation: isolate;
+    background-size: cover;
+    background-position: center;
+
+    // Vorschau zeigt das Bild komplett (contain); freie Ränder füllt eine
+    // unscharfe Kopie via [style.background-image] am Container.
+    &::before {
+      content: '';
+      position: absolute;
+      inset: -24px;
+      background: inherit;
+      filter: blur(18px) brightness(0.85);
+      z-index: -1;
+      pointer-events: none;
+    }
 
     img {
       display: block;
       width: 100%;
       height: 120px;
-      object-fit: cover;
+      object-fit: contain;
     }
   }
 
@@ -4294,12 +4343,27 @@
     border-radius: 12px;
     overflow: hidden;
     border: 1px solid $color-border;
-    background: $color-surface-soft;
+    background-color: $color-surface-soft;
+    background-size: cover;
+    background-position: center;
+    isolation: isolate;
+
+    // Nichts abschneiden: Bild komplett zeigen (contain), Ränder mit
+    // unscharfer Kopie füllen (Bild kommt per [style.background-image]).
+    &::before {
+      content: '';
+      position: absolute;
+      inset: -24px;
+      background: inherit;
+      filter: blur(18px) brightness(0.85);
+      z-index: -1;
+      pointer-events: none;
+    }
 
     img {
       width: 100%;
       height: 100%;
-      object-fit: cover;
+      object-fit: contain;
       display: block;
     }
   }

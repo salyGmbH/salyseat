@@ -1,20 +1,18 @@
 @use '../../../../styles/variables' as *;
+// Bringt .settings-block (die Kartenfläche) und .page-hero (Seitenkopf mit
+// Trennlinie) mit. Diese Seite band bisher nur die Variablen ein und stand
+// deshalb ohne Karte auf dem Seitenhintergrund.
+@use '../_placeholder' as *;
 
 .wa {
   max-width: 1400px;
 }
 
-.wa__header {
-  display: flex; align-items: flex-start; gap: 16px; margin-bottom: 32px;
-}
-.wa__header-icon {
-  width: 48px; height: 48px; border-radius: 12px;
-  background: rgba(var(--color-accent-rgb), .12); color: $color-accent-text;
-  display: flex; align-items: center; justify-content: center; flex-shrink: 0;
-  mat-icon { font-size: 26px; width: 26px; height: 26px; }
-}
-.wa__title    { font-size: 20px; font-weight: 700; color: $color-text-on-dark; margin: 0 0 4px; }
-.wa__subtitle { font-size: 13px; color: $color-text-muted; margin: 0; }
+// .wa__header ist entfallen — der Seitenkopf läuft jetzt über .page-hero, wie
+// auf den übrigen Einstellungs-Unterseiten. Überschrift, Unterzeile und Symbol
+// kommen weiterhin aus .page-hero__title / .page-hero__sub in styles.scss. Das
+// Status-Abzeichen rechts bleibt: es hängt über margin-left:auto am rechten
+// Rand und ist von der Umstellung nicht betroffen.
 
 .wa__status {
   margin-left: auto; display: flex; align-items: center; gap: 6px;

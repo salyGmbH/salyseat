@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Api\Controller\Admin;
 
+use App\Module\Reservation\Domain\Entity\Reservation;
 use App\Module\Reservation\Domain\Entity\WaitlistEntry;
 use App\Module\Reservation\Domain\Entity\WaitlistStatus;
+use App\Module\Reservation\Domain\Repository\ReservationRepositoryInterface;
 use App\Module\Reservation\Infrastructure\Persistence\DoctrineWaitlistEntryRepository;
 use App\Module\User\Domain\Entity\User;
 use Doctrine\ORM\EntityManagerInterface;
@@ -22,6 +24,7 @@ class WaitlistController extends AbstractController
 {
     public function __construct(
         private readonly DoctrineWaitlistEntryRepository $repo,
+        private readonly ReservationRepositoryInterface  $reservationRepo,
         private readonly EntityManagerInterface          $em,
     ) {}
 
@@ -52,8 +55,37 @@ class WaitlistController extends AbstractController
         $entries  = $this->repo->listByTenant($tenantId, $status !== '' ? $status : null, $limit, $offset, $venueId);
         $total    = $this->repo->countByTenant($tenantId, $status !== '' ? $status : null, $venueId);
 
+        $serialized = array_map([$this, 'serialize'], $entries);
+
+        // Manuell (oder per Hotel-Prefill) im Raum angelegte Reservierungen OHNE
+        // Tisch laufen intern nie über die Widget-Warteliste (WaitlistEntry),
+        // erscheinen im Admin aber mit demselben "Warteliste"-Label wie Widget-
+        // Warteliste-Einträge (s. status-colors.service.ts: Status "upcoming"
+        // → Label "Warteliste"). Damit das globale Warteliste-Panel wirklich
+        // ALLE offenen "braucht noch einen Tisch"-Fälle zeigt (nicht nur die
+        // aus dem Buchungswidget), werden sie hier nur für den tenant-weiten
+        // Aufruf (kein venue_id-Filter, siehe include_reservations-Flag im
+        // Frontend) zusätzlich eingemischt — beim raumgebundenen Aufruf
+        // (loadWaitlistEntries) würden sie sonst doppelt auftauchen, weil die
+        // Raumseite dieselben Reservierungen bereits regulär geladen hat.
+        if ($request->query->getBoolean('include_reservations') && $venueId === null) {
+            $noTableStatusFilter = $status === '' || $status === null || $status === WaitlistStatus::WAITING;
+            if ($noTableStatusFilter) {
+                $noTableReservations = $this->reservationRepo->findPendingWithoutTableByTenant(
+                    $tenantId,
+                    new \DateTimeImmutable('today'),
+                    $limit,
+                );
+                foreach ($noTableReservations as $reservation) {
+                    $serialized[] = $this->serializeReservation($reservation);
+                }
+                usort($serialized, static fn (array $a, array $b) => $a['requested_at'] <=> $b['requested_at']);
+                $total += count($noTableReservations);
+            }
+        }
+
         return $this->json([
-            'entries' => array_map([$this, 'serialize'], $entries),
+            'entries' => $serialized,
             'total'   => $total,
             'limit'   => $limit,
             'offset'  => $offset,
@@ -117,6 +149,36 @@ class WaitlistController extends AbstractController
             'party_size'   => $e->getPartySize(),
             'requested_at' => $e->getRequestedAt()->format(\DateTimeInterface::ATOM),
             'created_at'   => $e->getCreatedAt()->format(\DateTimeInterface::ATOM),
+            'source'       => 'widget',
+            'reservation_id' => null,
+        ];
+    }
+
+    /**
+     * Serialisiert eine tischlose Reservierung im selben Format wie einen
+     * WaitlistEntry, damit Frontend beide Quellen in einer Liste zeigen kann.
+     * `id` bleibt die Reservierungs-ID (für den "Springen"-Link reicht das),
+     * `source`/`reservation_id` markieren die Herkunft, damit das Frontend
+     * z. B. keinen Status-Wechsel (notify/cancel) anbietet, der hier nicht
+     * unterstützt wird.
+     */
+    private function serializeReservation(Reservation $r): array
+    {
+        return [
+            'id'           => $r->getId()->toRfc4122(),
+            'status'       => WaitlistStatus::WAITING,
+            'venue_id'     => $r->getVenue()->getId()->toRfc4122(),
+            'venue_name'   => $r->getVenue()->getName(),
+            'guest_first_name' => $r->getGuestFirstName(),
+            'guest_name'   => $r->getGuestName(),
+            'guest_email'  => $r->getGuestEmail(),
+            'guest_phone'  => $r->getGuestPhone(),
+            'notes'        => $r->getGuestNotes(),
+            'party_size'   => $r->getPartySize(),
+            'requested_at' => $r->getStartsAt()->format(\DateTimeInterface::ATOM),
+            'created_at'   => $r->getCreatedAt()->format(\DateTimeInterface::ATOM),
+            'source'       => 'reservation',
+            'reservation_id' => $r->getId()->toRfc4122(),
         ];
     }
 }

@@ -1,0 +1,52 @@
+<div class="pp" [class.pp--open]="open()">
+  <button type="button" class="pp__head" (click)="open.set(!open())" [attr.aria-expanded]="open()">
+    <span class="pp__icon" aria-hidden="true">🍽</span>
+    <span class="pp__title">
+      {{ labels.preorderTitle }} <span class="pp__optional">{{ labels.preorderOptional }}</span>
+    </span>
+    @if (total() > 0) {
+      <span class="pp__badge">{{ total() }} {{ labels.preorderSelected }}</span>
+    }
+    <span class="pp__chevron" aria-hidden="true">{{ open() ? '▴' : '▾' }}</span>
+  </button>
+
+  @if (open()) {
+    <div class="pp__body">
+      <p class="pp__hint">{{ labels.preorderHint }}</p>
+
+      @for (section of sections(); track section.id || $index) {
+        <div class="pp__section">
+          @if (section.title) { <div class="pp__section-title">{{ section.title }}</div> }
+
+          @for (dish of section.dishes; track dish.id) {
+            <div class="pp__dish" [class.is-selected]="qty(dish.id) > 0">
+              <div class="pp__dish-main">
+                <div class="pp__dish-line">
+                  <span class="pp__dish-name">{{ dish.name }}</span>
+                  @if (price(dish.price)) { <span class="pp__dish-price">{{ price(dish.price) }}</span> }
+                </div>
+                @if (dish.description) { <div class="pp__dish-desc">{{ dish.description }}</div> }
+                @if (dish.allergene.length) {
+                  <div class="pp__allergens">
+                    @for (a of dish.allergene; track a) { <span class="pp__allergen">{{ allergenLabel(a) }}</span> }
+                  </div>
+                }
+              </div>
+              <div class="pp__stepper">
+                <button type="button" class="pp__stepper-btn" [disabled]="qty(dish.id) === 0"
+                        (click)="decrement(dish.id)" [attr.aria-label]="dish.name + ' −'">−</button>
+                <span class="pp__stepper-count" aria-live="polite">{{ qty(dish.id) }}</span>
+                <button type="button" class="pp__stepper-btn" [disabled]="!canIncrement(dish.id)"
+                        (click)="increment(dish.id)" [attr.aria-label]="dish.name + ' +'">+</button>
+              </div>
+            </div>
+          }
+        </div>
+      }
+
+      @if (atTotalLimit()) {
+        <p class="pp__limit">{{ labels.preorderLimit }}</p>
+      }
+    </div>
+  }
+</div>

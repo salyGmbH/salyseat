@@ -12,7 +12,19 @@
 .admin-layout__content {
   flex: 1;
   background-color: $color-bg;
-  padding: 10px;
+  // Oben 25px statt 10px: die Überschriften klebten auf jeder Seite an der
+  // Oberkante. Bewusst hier und nicht an den Überschriften selbst — die heißen
+  // je nach Seite .page-header, .page-hero, .abo__header, .cal__header,
+  // .rp-header, .sprachen__top-header oder kommen aus <app-page-header>. Acht
+  // verschiedene Klassen einzeln auf denselben Wert zu setzen hält genau so
+  // lange, bis jemand eine neunte Seite anlegt. Der Container ist die eine
+  // Stelle, die für alle gilt, auch für die, die es noch nicht gibt.
+  //
+  // Links 24px statt 10px: die Navigation ist eine durchgehende dunkle Spalte
+  // mit eigener Kante. Steht der Inhalt knapp daneben, liest sich das wie eine
+  // zweite Spalte derselben Leiste statt wie ein eigener Bereich. Rechts bleibt
+  // es bei 10px — dort grenzt nichts an, das abgesetzt werden müsste.
+  padding: 25px 10px 10px 24px;
   overflow-y: auto;
   min-width: 0;
   // Eigene volle Höhe innerhalb des flex-Parents, damit Inhalt
@@ -175,7 +187,9 @@
   .admin-layout__content {
     // Rundum 15px Luft — vorher 5px, dadurch klebten Seiten-Header wie auf
     // /statistiken oder /dashboard direkt am oberen und seitlichen Rand.
-    padding: 15px;
+    // Oben und links dieselben Werte wie auf dem Desktop: die Abstände sollen
+    // beim Wechsel Tablet ↔ Desktop nicht springen.
+    padding: 25px 15px 15px 24px;
 
     // Scroll-Puffer unten (siehe Kommentar bei der Basis-Regel: padding-bottom
     // wird im overflow+flex-Container ignoriert). 5px war zu knapp, dadurch

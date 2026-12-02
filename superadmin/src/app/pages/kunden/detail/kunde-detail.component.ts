@@ -27,11 +27,22 @@ export class KundeDetailComponent implements OnChanges {
   saved         = signal(false);
   resetting     = signal(false);
   newPassword   = signal<{ email: string; password: string } | null>(null);
+  /** Kundenstatus (aktiv/deaktiviert) — folgt dem Tenant, wird nach dem Umschalten aktualisiert. */
+  isActive      = signal(true);
+  statusSaving  = signal(false);
   activeTab     = signal<'allgemein' | 'vertrag' | 'adresse' | 'rechnung' | 'notizen' | 'whatsapp'>('allgemein');
 
   /** Add-on-Katalog, dynamisch von /api/v1/superadmin/addons geladen. */
   readonly addonCatalog = signal<{ key: string; label: string; icon: string; priceCents: number | null }[]>([]);
   addonSaving = signal<string | null>(null);
+  planSaving  = signal<string | null>(null);
+
+  /** Abo-Stufen — Reihenfolge = aufsteigender Funktionsumfang. */
+  readonly plans: { key: 'tisch' | 'menu' | 'maitre'; label: string; icon: string }[] = [
+    { key: 'tisch',  label: 'Tisch',  icon: 'table_restaurant' },
+    { key: 'menu',   label: 'Menü',   icon: 'restaurant_menu' },
+    { key: 'maitre', label: 'Maître', icon: 'workspace_premium' },
+  ];
   /** Wird bei jedem Add-on-Toggle mit der aktuellen Tenant-Antwort befüllt, damit die
    *  Kundenliste beim Schließen des Modals auch ohne "Speichern"-Klick aktualisiert wird. */
   private latestTenant: Tenant | null = null;
@@ -93,6 +104,7 @@ export class KundeDetailComponent implements OnChanges {
     if (!this.tenant) return;
     this.latestTenant = null;
     const t = this.tenant;
+    this.isActive.set(t.active);
     this.name               = t.name;
     this.contactEmail       = t.contactEmail ?? '';
     this.contactPhone       = t.contactPhone ?? '';
@@ -214,6 +226,32 @@ export class KundeDetailComponent implements OnChanges {
     });
   }
 
+  /**
+   * Kunde sperren bzw. wieder freischalten. Deaktiviert = das Restaurant kann sich nicht
+   * mehr anmelden (bestehende Sitzungen enden sofort), das Buchungs-Widget ist offline
+   * und es werden keine Gäste-Mails mehr versendet. Daten bleiben vollständig erhalten.
+   */
+  toggleStatus(): void {
+    if (this.statusSaving()) return;
+
+    const activate = !this.isActive();
+    if (!activate && !confirm(
+      `„${this.tenant.name}" wirklich deaktivieren?\n\n` +
+      'Das Restaurant kann sich sofort nicht mehr anmelden, das Buchungs-Widget ist nicht mehr erreichbar ' +
+      'und es werden keine Gäste-Mails mehr versendet. Alle Daten bleiben erhalten; du kannst den Kunden jederzeit wieder aktivieren.',
+    )) return;
+
+    this.statusSaving.set(true);
+    this.svc.updateStatus(this.tenant.id, activate).subscribe({
+      next: updated => {
+        this.isActive.set(updated.active);
+        this.latestTenant = updated;   // Kundenliste beim Schließen aktualisieren
+        this.statusSaving.set(false);
+      },
+      error: () => this.statusSaving.set(false),
+    });
+  }
+
   copyPassword(): void {
     const pw = this.newPassword()?.password;
     if (pw) navigator.clipboard.writeText(pw);
@@ -238,6 +276,30 @@ export class KundeDetailComponent implements OnChanges {
         this.addonSaving.set(null);
       },
       error: () => this.addonSaving.set(null),
+    });
+  }
+
+  /**
+   * Abo wechseln (PATCH /superadmin/tenants/{id}/plan). Wirkt sofort: im Plan
+   * enthaltene Add-ons/Funktionen werden frei- bzw. gesperrt (TenantEntitlements).
+   * Kein Stripe-Vorgang — die Abrechnung läuft separat (Vertrag/SEPA).
+   */
+  changePlan(plan: 'tisch' | 'menu' | 'maitre'): void {
+    if (this.planSaving() || plan === this.tenant.plan) return;
+    const to = this.plans.find(p => p.key === plan)?.label ?? plan;
+    if (!confirm(`Abo von „${this.planLabel()}" auf „${to}" ändern?\n\nFunktionen werden sofort entsprechend freigeschaltet bzw. gesperrt.`)) return;
+
+    this.planSaving.set(plan);
+    this.svc.updatePlan(this.tenant.id, plan).subscribe({
+      next: updated => {
+        this.latestTenant = updated;   // Kundenliste beim Schließen aktualisieren
+        this.tenant.plan  = updated.plan;
+        this.planSaving.set(null);
+      },
+      error: () => {
+        this.planSaving.set(null);
+        alert('Abo konnte nicht geändert werden.');
+      },
     });
   }
 

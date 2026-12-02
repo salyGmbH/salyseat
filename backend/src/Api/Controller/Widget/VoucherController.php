@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace App\Api\Controller\Widget;
 
+use App\Module\Tenant\Application\TenantEntitlements;
+use App\Api\Security\PublicRateLimitSubscriber;
 use App\Module\Payment\Domain\Gateway\PaymentGatewayInterface;
 use App\Module\Tenant\Infrastructure\Persistence\DoctrineTenantRepository;
 use App\Module\Voucher\Application\VoucherEmailNotifier;
 use App\Module\Voucher\Domain\Entity\Voucher;
+use App\Module\Voucher\Domain\Service\VoucherPurchaseValidator;
 use App\Module\Voucher\Infrastructure\Persistence\DoctrineVoucherConfigRepository;
 use App\Module\Voucher\Infrastructure\Persistence\DoctrineVoucherImageRepository;
 use App\Module\Voucher\Infrastructure\Persistence\DoctrineVoucherRepository;
@@ -16,6 +19,7 @@ use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\RateLimiter\RateLimiterFactory;
 use Symfony\Component\Routing\Attribute\Route;
 
 #[Route('/vouchers')]
@@ -31,6 +35,9 @@ class VoucherController extends AbstractController
         private readonly PaymentGatewayInterface         $payment,
         private readonly EntityManagerInterface          $em,
         private readonly VoucherEmailNotifier            $notifier,
+        private readonly VoucherPurchaseValidator        $purchaseValidator,
+        private readonly RateLimiterFactory              $widgetVoucherBuyerLimiter,
+        private readonly TenantEntitlements              $entitlements,
     ) {}
 
     /**
@@ -45,6 +52,10 @@ class VoucherController extends AbstractController
         if ($tenant === null || !$tenant->isActive()) {
             return $this->json(['error' => 'Restaurant nicht gefunden.'], Response::HTTP_NOT_FOUND);
         }
+
+        // Gutscheine sind ein gebuchtes Add-on — auch der öffentliche Kauf-Weg prüft das,
+        // sonst könnte ein Restaurant ohne Add-on über das Widget Gutscheine verkaufen.
+        $this->entitlements->assertAddon($tenant, 'vouchers');
 
         $uiSettings    = $tenant->getUiSettings() ?? [];
         $voucherConfig = $this->configRepo->findOrCreateByTenant($tenant);
@@ -71,6 +82,8 @@ class VoucherController extends AbstractController
         if ($tenant === null || !$tenant->isActive()) {
             return $this->json([], Response::HTTP_OK);
         }
+
+        $this->entitlements->assertAddon($tenant, 'vouchers');
 
         $images = $this->imageRepo->findByTenant($tenant);
 
@@ -108,16 +121,37 @@ class VoucherController extends AbstractController
             return $this->json(['error' => 'Restaurant nicht gefunden.'], Response::HTTP_NOT_FOUND);
         }
 
-        $data = json_decode($request->getContent(), true) ?? [];
+        // Gutscheine sind ein gebuchtes Add-on — auch der öffentliche Kauf-Weg prüft das,
+        // sonst könnte ein Restaurant ohne Add-on über das Widget Gutscheine verkaufen.
+        $this->entitlements->assertAddon($tenant, 'vouchers');
 
-        $amount        = isset($data['amount'])        ? (float) $data['amount']        : 0.0;
-        $recipientName = trim((string) ($data['recipientName'] ?? ''));
-        $buyerName     = trim((string) ($data['buyerName']     ?? ''));
-        $buyerEmail    = trim((string) ($data['buyerEmail']    ?? ''));
-
-        if ($amount <= 0 || $recipientName === '' || $buyerName === '' || $buyerEmail === '') {
-            return $this->json(['error' => 'Pflichtfelder fehlen.'], Response::HTTP_UNPROCESSABLE_ENTITY);
+        $data = json_decode($request->getContent(), true);
+        if (!is_array($data)) {
+            return $this->json(['error' => 'Ungültige Anfrage.'], Response::HTTP_BAD_REQUEST);
         }
+
+        // Eingaben serverseitig begrenzen (Betrag, Längen, E-Mail-Format) — der
+        // Endpunkt ist anonym und löst Mails aus, siehe VoucherPurchaseValidator.
+        try {
+            $input = $this->purchaseValidator->validate($data);
+        } catch (\DomainException $e) {
+            return $this->json(['error' => $e->getMessage()], Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+
+        // Zusätzlich pro Käufer-E-Mail und Restaurant begrenzen: die IP-Grenze
+        // (PublicRateLimitSubscriber) allein lässt sich mit wechselnden IPs umgehen,
+        // und die Mail an eine fremde Adresse ist genau der Missbrauchsfall.
+        $buyerLimit = $this->widgetVoucherBuyerLimiter
+            ->create($tenant->getId()->toRfc4122() . '|' . mb_strtolower($input['buyerEmail']))
+            ->consume();
+        if (!$buyerLimit->isAccepted()) {
+            return PublicRateLimitSubscriber::tooManyRequests($buyerLimit->getRetryAfter());
+        }
+
+        $amount        = $input['amount'];
+        $recipientName = $input['recipientName'];
+        $buyerName     = $input['buyerName'];
+        $buyerEmail    = $input['buyerEmail'];
 
         $expiresAt = new \DateTimeImmutable('+3 years');
         $code      = $this->generateUniqueCode();
@@ -131,20 +165,25 @@ class VoucherController extends AbstractController
             : ['recipient'];
 
         $voucher = new Voucher($tenant, $code, $amount, $buyerName, $recipientName, $expiresAt);
-        $voucher->setBuyerEmail($buyerEmail ?: null);
-        $voucher->setRecipientEmail(trim((string) ($data['recipientEmail'] ?? '')) ?: null);
-        $voucher->setMessage(trim((string) ($data['message'] ?? '')) ?: null);
+        $voucher->setBuyerEmail($buyerEmail);
+        $voucher->setRecipientEmail($input['recipientEmail']);
+        $voucher->setMessage($input['message']);
         $voucher->setDeliveryMethod($deliveryMethod);
         $voucher->setNotifyEmailTo($emailTo);
 
         if ($deliveryMethod === 'post' && isset($data['postalAddress']) && is_array($data['postalAddress'])) {
             $addr = $data['postalAddress'];
+            // Länge begrenzen — die Felder landen unbegrenzt in einer JSON-Spalte
+            // und später in Versand-/Admin-Ansichten.
+            $field = static fn (string $key, string $default = ''): string
+                => mb_substr(trim((string) ($addr[$key] ?? $default)), 0, 255);
+
             $voucher->setPostalAddress([
-                'name'    => trim((string) ($addr['name']    ?? '')),
-                'street'  => trim((string) ($addr['street']  ?? '')),
-                'zip'     => trim((string) ($addr['zip']     ?? '')),
-                'city'    => trim((string) ($addr['city']    ?? '')),
-                'country' => trim((string) ($addr['country'] ?? 'Deutschland')),
+                'name'    => $field('name'),
+                'street'  => $field('street'),
+                'zip'     => $field('zip'),
+                'city'    => $field('city'),
+                'country' => $field('country', 'Deutschland'),
             ]);
         }
 
@@ -196,6 +235,10 @@ class VoucherController extends AbstractController
         if ($tenant === null || !$tenant->isActive()) {
             return $this->json(['error' => 'Restaurant nicht gefunden.'], Response::HTTP_NOT_FOUND);
         }
+
+        // Gutscheine sind ein gebuchtes Add-on — auch der öffentliche Kauf-Weg prüft das,
+        // sonst könnte ein Restaurant ohne Add-on über das Widget Gutscheine verkaufen.
+        $this->entitlements->assertAddon($tenant, 'vouchers');
 
         $data  = json_decode($request->getContent(), true) ?? [];
         $token = trim((string) ($data['voucher_token'] ?? ''));

@@ -11,10 +11,12 @@ interface SessionOption {
   seconds: number;
 }
 
+import { SicherheitComponent } from '../sicherheit/sicherheit.component';
+
 @Component({
   selector: 'app-einstellungen-login',
   standalone: true,
-  imports: [CommonModule, FormsModule, MatIconModule, TranslateModule],
+  imports: [CommonModule, FormsModule, MatIconModule, TranslateModule, SicherheitComponent],
   templateUrl: './login.component.html',
   styleUrl: './login.component.scss',
 })
@@ -25,6 +27,8 @@ export class LoginComponent implements OnInit {
 
   readonly sessionOptions: SessionOption[] = [
     { labelKey: 'login_settings.session_1min',  seconds: 60      },
+    { labelKey: 'login_settings.session_5min',  seconds: 300     },
+    { labelKey: 'login_settings.session_10min', seconds: 600     },
     { labelKey: 'login_settings.session_30min', seconds: 1800    },
     { labelKey: 'login_settings.session_1h',    seconds: 3600    },
     { labelKey: 'login_settings.session_2h',    seconds: 7200    },
@@ -36,7 +40,6 @@ export class LoginComponent implements OnInit {
   ];
 
   readonly infoOpen = signal(false);
-
   selectedTtl  = signal(3600);
   saving       = signal(false);
   saved        = signal(false);
@@ -59,7 +62,9 @@ export class LoginComponent implements OnInit {
       next: () => {
         this.saving.set(false);
         this.saved.set(true);
-        this.needsRelogin.set(true);
+        this.needsRelogin.set(false); // kein Re-Login nötig — greift sofort
+        // Neuen Inaktivitäts-Timeout sofort übernehmen
+        this.auth.updateInactivityTtl(this.selectedTtl());
         setTimeout(() => this.saved.set(false), 2500);
       },
       error: () => {

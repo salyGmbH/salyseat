@@ -170,6 +170,13 @@ class StripeWebhookController extends AbstractController
         $reservation = $this->findReservation($intent);
         if (!$reservation) return;
 
+        // Stripe garantiert keine Zustellreihenfolge: ein verspätet eintreffendes
+        // 'payment_failed' (früherer Fehlversuch) darf eine inzwischen bestätigte
+        // oder bewusst beendete Zahlung nicht auf 'failed' zurückstufen.
+        if (in_array($reservation->getPaymentStatus(), ['paid', 'authorized', 'captured', 'refunded', 'released'], true)) {
+            return;
+        }
+
         $reservation->markPaymentFailed();
         $this->em->flush();
     }

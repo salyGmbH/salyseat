@@ -1,6 +1,7 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable, catchError, of, tap } from 'rxjs';
+import { PlanService } from './plan.service';
 
 export interface GuestReview {
   id: string;
@@ -17,6 +18,7 @@ export interface GuestReview {
 @Injectable({ providedIn: 'root' })
 export class GuestReviewService {
   private readonly http = inject(HttpClient);
+  private readonly plan = inject(PlanService);
   private readonly base = '/api/v1/admin/guest-reviews';
 
   private readonly _reviews = signal<GuestReview[]>([]);
@@ -46,6 +48,9 @@ export class GuestReviewService {
   }
 
   refreshUnreadCount(): Observable<{ count: number }> {
+    // Bewertungen sind ab Plan Menü enthalten; sonst antwortet der Server mit 403.
+    if (!this.plan.can('bewertungen')) return of({ count: 0 });
+
     return this.http.get<{ count: number }>(`${this.base}/unread-count`).pipe(
       tap(res => this._unreadCount.set(res.count)),
       catchError(() => of({ count: 0 })),

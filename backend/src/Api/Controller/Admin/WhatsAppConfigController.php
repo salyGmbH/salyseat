@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Api\Controller\Admin;
 
+use App\Api\Security\Attribute\RequiresAddon;
 use App\Module\Tenant\Infrastructure\Persistence\DoctrineTenantRepository;
 use App\Module\User\Domain\Entity\User;
 use App\Module\WhatsApp\Application\WhatsAppConnectorFactory;
@@ -22,6 +23,8 @@ use Symfony\Component\Security\Http\Attribute\CurrentUser;
  * nicht hier.
  */
 #[Route('/whatsapp')]
+// Abo-Grenze serverseitig: WhatsApp-Reservierung (Add-on "whatsapp"). Ohne Berechtigung 403 (EntitlementSubscriber).
+#[RequiresAddon('whatsapp')]
 class WhatsAppConfigController extends AbstractController
 {
     public function __construct(

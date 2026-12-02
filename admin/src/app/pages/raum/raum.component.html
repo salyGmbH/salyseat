@@ -1,6 +1,12 @@
 <div class="raum-page">
   <div class="page-header">
-    <h1 class="page-title">{{ 'raum.title' | translate }}</h1>
+    <!-- Titel und Unterzeile im gemeinsamen <div>: .page-header verteilt mit
+         `space-between`, ohne die Klammer würde die Unterzeile als eigenes
+         Flex-Kind neben dem Button landen. -->
+    <div>
+      <h1 class="page-title"><mat-icon>meeting_room</mat-icon> {{ 'raum.title' | translate }}</h1>
+      <p class="page-subtitle">{{ 'raum.subtitle' | translate }}</p>
+    </div>
     <a class="btn-primary btn-primary--small" routerLink="/restaurant-plan">
       <mat-icon>add</mat-icon> {{ 'raum.new_room' | translate }}
     </a>

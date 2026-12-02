@@ -1,9 +1,8 @@
 <!-- ── Header ───────────────────────────────────────────────────────────── -->
 <div class="settings-block">
   <div class="page-hero">
-    <div class="page-hero__icon"><mat-icon>groups</mat-icon></div>
     <div style="flex:1">
-      <h2 class="page-hero__title">{{ 'kunden.title' | translate }}</h2>
+      <h2 class="page-hero__title"><mat-icon>groups</mat-icon> {{ 'kunden.title' | translate }}</h2>
       <p class="page-hero__sub">{{ 'kunden.subtitle' | translate }}</p>
     </div>
     <button class="info-button" [class.active]="infoOpen()" (click)="infoOpen.set(!infoOpen())">

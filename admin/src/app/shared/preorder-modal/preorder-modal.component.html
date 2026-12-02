@@ -1,0 +1,69 @@
+@if (open) {
+  <div class="po-backdrop" (click)="closed.emit()">
+    <div class="po-modal" role="dialog" aria-modal="true" aria-labelledby="po-title" (click)="$event.stopPropagation()">
+      <div class="po-head">
+        <div class="po-head__titles">
+          <h3 id="po-title" class="po-head__title"><mat-icon>restaurant_menu</mat-icon> Essenswünsche</h3>
+          <span class="po-head__sub">{{ venueName }} · {{ dateLabel() }} · unverbindlich, nur zur Planung</span>
+        </div>
+        <button type="button" class="po-close" (click)="closed.emit()" title="Schließen"><mat-icon>close</mat-icon></button>
+      </div>
+
+      @if (!loading() && data()?.totals?.length) {
+        <div class="po-tabs">
+          <button type="button" class="po-tab" [class.is-active]="tab() === 'kitchen'" (click)="tab.set('kitchen')">
+            Küche <span class="po-tab__count">{{ totalDishes() }}</span>
+          </button>
+          <button type="button" class="po-tab" [class.is-active]="tab() === 'reservations'" (click)="tab.set('reservations')">
+            Pro Reservierung <span class="po-tab__count">{{ data()!.reservations.length }}</span>
+          </button>
+          <span class="po-tabs__spacer"></span>
+          <button type="button" class="po-copy" (click)="copyForKitchen()" title="Liste für die Küche kopieren">
+            <mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon> {{ copied() ? 'Kopiert' : 'Kopieren' }}
+          </button>
+        </div>
+      }
+
+      <div class="po-body">
+        @if (loading()) {
+          <div class="po-empty">Lädt …</div>
+        } @else if (error()) {
+          <div class="po-empty po-empty--error">{{ error() }}</div>
+        } @else if (!data()?.totals?.length) {
+          <div class="po-empty">
+            <mat-icon>no_meals</mat-icon>
+            Für diesen Tag wurden in diesem Raum keine Essenswünsche angegeben.
+          </div>
+        } @else if (tab() === 'kitchen') {
+          @for (g of groups(); track g.title) {
+            <div class="po-group">
+              <div class="po-group__title">{{ g.title }}</div>
+              @for (t of g.items; track t.dish_id) {
+                <div class="po-total">
+                  <span class="po-total__qty">{{ t.quantity }}×</span>
+                  <span class="po-total__name">{{ t.dish_name }}</span>
+                  <span class="po-total__meta">{{ t.reservations }} Reserv.</span>
+                </div>
+              }
+            </div>
+          }
+        } @else {
+          @for (r of data()!.reservations; track r.reservation_id) {
+            <div class="po-res">
+              <div class="po-res__head">
+                <span class="po-res__time">{{ r.starts_at | date:'HH:mm' }}</span>
+                <span class="po-res__guest">{{ guestLabel(r) }}</span>
+                <span class="po-res__meta">{{ r.party_size }} Pers. · {{ tablesLabel(r.table_ids) }}</span>
+              </div>
+              <ul class="po-res__items">
+                @for (i of r.items; track i.dish_id) {
+                  <li><strong>{{ i.quantity }}×</strong> {{ i.dish_name }}</li>
+                }
+              </ul>
+            </div>
+          }
+        }
+      </div>
+    </div>
+  </div>
+}

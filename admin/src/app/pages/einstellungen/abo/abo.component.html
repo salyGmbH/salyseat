@@ -4,8 +4,12 @@
     <button class="abo__info-btn" [class.active]="infoOpen()" (click)="infoOpen.set(!infoOpen())">
       <mat-icon class="icon-info">info</mat-icon>
     </button>
-    <h1 class="abo__title">{{ 'abo.title' | translate }}</h1>
-    <p class="abo__subtitle">
+    <!-- Vorher: zentriert, 26px/700, ohne Symbol und als h1 — der stärkste
+         Ausreißer unter den Einstellungs-Unterseiten. Jetzt dieselbe Zeile wie
+         überall: Symbol im Titel, linksbündig, h2 unter dem "Einstellungen"-h1.
+         Das Symbol ist workspace_premium wie auf der Kachel in der Übersicht. -->
+    <h2 class="page-hero__title"><mat-icon>workspace_premium</mat-icon> {{ 'abo.title' | translate }}</h2>
+    <p class="page-hero__sub">
       {{ 'abo.subtitle' | translate }} <strong>{{ planService.planLabel() }}</strong>
     </p>
     <div class="abo__info-box" [class.open]="infoOpen()">

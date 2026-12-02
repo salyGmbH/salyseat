@@ -1,0 +1,205 @@
+<div class="dx-overlay" (click)="close()"></div>
+<div class="dx-modal" role="dialog" aria-modal="true">
+
+  <div class="dx-header">
+    <div>
+      <h3 class="dx-title"><mat-icon>account_balance</mat-icon> {{ 'zeiterfassung.datev.title' | translate }}</h3>
+      <p class="dx-sub">{{ 'zeiterfassung.datev.subtitle' | translate }}</p>
+    </div>
+    <button class="dx-close" (click)="close()" [title]="'common.cancel' | translate">
+      <mat-icon>close</mat-icon>
+    </button>
+  </div>
+
+  <div class="dx-body">
+
+    <!-- ── Stammdaten ─────────────────────────────────────────────────── -->
+    <section class="dx-section">
+      <button class="dx-section__toggle" (click)="settingsOpen.set(!settingsOpen())">
+        <mat-icon>{{ settingsOpen() ? 'expand_less' : 'expand_more' }}</mat-icon>
+        {{ 'zeiterfassung.datev.settings_title' | translate }}
+        @if (settings(); as s) {
+          @if (!s.beraterNr || !s.mandantenNr || !s.lohnartStunden) {
+            <span class="dx-badge dx-badge--warn">{{ 'zeiterfassung.datev.settings_incomplete' | translate }}</span>
+          }
+        }
+      </button>
+
+      @if (settingsOpen()) {
+        @if (settingsLoading()) {
+          <div class="dx-state"><div class="dx-spinner"></div></div>
+        } @else if (settings()) {
+          @if (settings(); as s) {
+          <p class="dx-hint">{{ 'zeiterfassung.datev.settings_hint' | translate }}</p>
+          @if (!s.canEdit) {
+            <p class="dx-hint dx-hint--muted">{{ 'zeiterfassung.datev.settings_readonly' | translate }}</p>
+          }
+
+          <div class="dx-grid">
+            <label class="dx-field">
+              <span>{{ 'zeiterfassung.datev.berater_nr' | translate }}</span>
+              <input type="text" inputmode="numeric" maxlength="7" [(ngModel)]="form.beraterNr" [disabled]="!s.canEdit" placeholder="z. B. 1234567">
+            </label>
+            <label class="dx-field">
+              <span>{{ 'zeiterfassung.datev.mandanten_nr' | translate }}</span>
+              <input type="text" inputmode="numeric" maxlength="5" [(ngModel)]="form.mandantenNr" [disabled]="!s.canEdit" placeholder="z. B. 12345">
+            </label>
+            <label class="dx-field">
+              <span>{{ 'zeiterfassung.datev.lohnart' | translate }}</span>
+              <input type="text" inputmode="numeric" maxlength="4" [(ngModel)]="form.lohnartStunden" [disabled]="!s.canEdit" placeholder="z. B. 100">
+            </label>
+          </div>
+
+          <h4 class="dx-subtitle">{{ 'zeiterfassung.datev.personnel_numbers' | translate }}</h4>
+          <p class="dx-hint dx-hint--muted">{{ 'zeiterfassung.datev.employees_hint' | translate }}</p>
+          <div class="dx-employees">
+            @if (form.employees.length > 0) {
+              <div class="dx-employee dx-employee--head">
+                <span>{{ 'zeiterfassung.datev.col_employee' | translate }}</span>
+                <span>{{ 'zeiterfassung.datev.personnel_number' | translate }}</span>
+                <span>{{ 'zeiterfassung.datev.mode' | translate }}</span>
+                <span>{{ 'zeiterfassung.datev.col_lohnart' | translate }}</span>
+              </div>
+            }
+            @for (e of form.employees; track e.id) {
+              <div class="dx-employee" [class.dx-employee--inactive]="!e.active" [class.dx-employee--excluded]="e.mode === 'excluded'">
+                <span class="dx-employee__name" [title]="e.name">
+                  #{{ e.employeeNumber < 10 ? '0' + e.employeeNumber : e.employeeNumber }} {{ e.name }}
+                  @if (!e.active) { <em>({{ 'zeiterfassung.datev.inactive' | translate }})</em> }
+                </span>
+                <input type="text" inputmode="numeric" maxlength="5" [(ngModel)]="e.personnelNumber"
+                       [disabled]="!s.canEdit || e.mode === 'excluded'" [placeholder]="'zeiterfassung.datev.personnel_number' | translate"
+                       [attr.aria-label]="('zeiterfassung.datev.personnel_number' | translate) + ' ' + e.name">
+                <select [(ngModel)]="e.mode" [disabled]="!s.canEdit" [attr.aria-label]="('zeiterfassung.datev.mode' | translate) + ' ' + e.name">
+                  <option value="default">{{ 'zeiterfassung.datev.mode_default' | translate }}</option>
+                  <option value="custom">{{ 'zeiterfassung.datev.mode_custom' | translate }}</option>
+                  <option value="excluded">{{ 'zeiterfassung.datev.mode_excluded' | translate }}</option>
+                </select>
+                @if (e.mode === 'custom') {
+                  <input type="text" inputmode="numeric" maxlength="4" [(ngModel)]="e.lohnart" [disabled]="!s.canEdit"
+                         [placeholder]="'zeiterfassung.datev.col_lohnart' | translate"
+                         [attr.aria-label]="('zeiterfassung.datev.col_lohnart' | translate) + ' ' + e.name">
+                } @else if (e.mode === 'default') {
+                  <span class="dx-employee__inherited">{{ form.lohnartStunden || '—' }}</span>
+                } @else {
+                  <span class="dx-employee__inherited">—</span>
+                }
+              </div>
+            } @empty {
+              <p class="dx-hint dx-hint--muted">{{ 'zeiterfassung.datev.no_employees' | translate }}</p>
+            }
+          </div>
+
+          @if (settingsError()) {
+            <p class="dx-msg dx-msg--error">{{ settingsError() }}</p>
+          }
+          @if (settingsSaved()) {
+            <p class="dx-msg dx-msg--ok">{{ 'zeiterfassung.datev.settings_saved' | translate }}</p>
+          }
+
+          @if (s.canEdit) {
+            <div class="dx-actions">
+              <button class="dx-btn dx-btn--ghost" (click)="resetSettingsForm()" [disabled]="settingsSaving()">
+                {{ 'zeiterfassung.datev.reset' | translate }}
+              </button>
+              <button class="dx-btn dx-btn--primary" (click)="saveSettings()" [disabled]="settingsSaving()">
+                <mat-icon>save</mat-icon> {{ 'zeiterfassung.datev.save' | translate }}
+              </button>
+            </div>
+          }
+          }
+        } @else if (settingsError()) {
+          <p class="dx-msg dx-msg--error">{{ settingsError() }}</p>
+        }
+      }
+    </section>
+
+    <!-- ── Monat + Vorschau ───────────────────────────────────────────── -->
+    <section class="dx-section">
+      <div class="dx-month">
+        <span class="dx-month__label">{{ 'zeiterfassung.datev.month' | translate }}</span>
+        <div class="dx-month__picker">
+          <button class="dx-month__step" (click)="stepMonth(-1)" [disabled]="!canStep(-1)"
+                  [title]="'zeiterfassung.datev.month_prev' | translate">
+            <mat-icon>chevron_left</mat-icon>
+          </button>
+          <select class="dx-month__select" [(ngModel)]="month" (ngModelChange)="loadPreview()">
+            @for (o of monthOptions; track o.value) {
+              <option [value]="o.value">
+                {{ o.label }}@if (o.current) { · {{ 'zeiterfassung.datev.month_running' | translate }} }
+              </option>
+            }
+          </select>
+          <button class="dx-month__step" (click)="stepMonth(1)" [disabled]="!canStep(1)"
+                  [title]="'zeiterfassung.datev.month_next' | translate">
+            <mat-icon>chevron_right</mat-icon>
+          </button>
+        </div>
+      </div>
+
+      @if (previewLoading()) {
+        <div class="dx-state"><div class="dx-spinner"></div></div>
+      } @else if (previewError()) {
+        <p class="dx-msg dx-msg--error">{{ previewError() }}</p>
+      } @else if (preview()) {
+        @if (preview(); as p) {
+
+        @for (b of p.blockers; track $index) {
+          <div class="dx-alert dx-alert--error"><mat-icon>block</mat-icon><span>{{ b }}</span></div>
+        }
+        @for (w of p.warnings; track $index) {
+          <div class="dx-alert dx-alert--warn"><mat-icon>warning</mat-icon><span>{{ w }}</span></div>
+        }
+
+        @if (p.lines.length > 0) {
+          <div class="dx-table-wrap">
+            <table class="dx-table">
+              <thead>
+                <tr>
+                  <th>{{ 'zeiterfassung.datev.col_employee' | translate }}</th>
+                  <th>{{ 'zeiterfassung.datev.col_pnr' | translate }}</th>
+                  <th>{{ 'zeiterfassung.datev.col_lohnart' | translate }}</th>
+                  <th class="num">{{ 'zeiterfassung.datev.col_shifts' | translate }}</th>
+                  <th class="num">{{ 'zeiterfassung.datev.col_gross' | translate }}</th>
+                  <th class="num">{{ 'zeiterfassung.datev.col_pause' | translate }}</th>
+                  <th class="num">{{ 'zeiterfassung.datev.col_net' | translate }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (l of p.lines; track l.employeeId) {
+                  <tr [class.dx-row--missing]="!l.excluded && (!l.personnelNumber || !l.lohnart)"
+                      [class.dx-row--excluded]="l.excluded">
+                    <td>
+                      {{ l.employeeName }}
+                      @if (l.excluded) { <em class="dx-row__tag">{{ 'zeiterfassung.datev.not_exported' | translate }}</em> }
+                    </td>
+                    <td>{{ l.excluded ? '—' : (l.personnelNumber ?? '—') }}</td>
+                    <td>{{ l.excluded ? '—' : (l.lohnart ?? '—') }}</td>
+                    <td class="num">{{ l.entryCount }}</td>
+                    <td class="num">{{ formatMinutes(l.grossMinutes) }}</td>
+                    <td class="num">{{ formatMinutes(l.pauseMinutes) }}</td>
+                    <td class="num"><strong>{{ formatHours(l.netHours) }}</strong></td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+          <p class="dx-hint dx-hint--muted">{{ 'zeiterfassung.datev.preview_hint' | translate }}</p>
+        }
+        }
+      }
+
+      @if (downloadError()) {
+        <p class="dx-msg dx-msg--error">{{ downloadError() }}</p>
+      }
+    </section>
+  </div>
+
+  <div class="dx-footer">
+    <button class="dx-btn dx-btn--ghost" (click)="close()">{{ 'common.cancel' | translate }}</button>
+    <button class="dx-btn dx-btn--primary" (click)="download()"
+            [disabled]="downloading() || previewLoading() || !preview()?.exportable">
+      <mat-icon>download</mat-icon> {{ 'zeiterfassung.datev.download' | translate }}
+    </button>
+  </div>
+</div>

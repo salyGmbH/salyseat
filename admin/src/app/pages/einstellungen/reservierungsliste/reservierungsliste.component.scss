@@ -51,23 +51,16 @@
 
 // ─── Header ──────────────────────────────────────────────────────────────────
 
-.page-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
+// .page-header und .page-title kommen aus styles.scss. Hier stand 22px/600 —
+// eine dritte Variante neben den 24px/700 des Dashboards und den 24px/600 der
+// übrigen Seiten.
 
+// Der Titel steht hier zusammen mit einem Zähler-Abzeichen in einer Zeile,
+// deshalb ausnahmsweise mittig ausgerichtet statt oben.
 .page-header__left {
   display: flex;
   align-items: center;
   gap: 12px;
-}
-
-.page-title {
-  margin: 0;
-  font-size: 22px;
-  font-weight: 600;
-  color: $color-text-on-dark;
 }
 
 .total-badge {

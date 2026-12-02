@@ -76,6 +76,36 @@ export class AuthService {
     );
   }
 
+  /**
+   * Fordert eine Mail mit Reset-Link an. Das Backend antwortet bewusst
+   * immer gleich — egal ob die Adresse existiert —, damit sich über dieses
+   * Formular keine registrierten E-Mail-Adressen ausspähen lassen.
+   */
+  forgotPassword(email: string): Observable<void> {
+    return this.http.post<void>(`${this.apiBase}/auth/forgot-password`, { email });
+  }
+
+  /**
+   * Eigenes Passwort ändern. Das Backend macht dabei alle älteren Tokens
+   * ungültig und liefert für diese Sitzung einen neuen — den hier direkt
+   * übernehmen, sonst wäre man nach dem Ändern sofort ausgeloggt.
+   */
+  changePassword(currentPassword: string, newPassword: string): Observable<{ message: string; token: string; expiresIn: number }> {
+    return this.http
+      .post<{ message: string; token: string; expiresIn: number }>(`${this.apiBase}/auth/change-password`, { currentPassword, newPassword })
+      .pipe(tap(res => {
+        this._token.set(res.token);
+        try {
+          localStorage.setItem(TOKEN_KEY, res.token);
+        } catch { /* ignore */ }
+      }));
+  }
+
+  /** Setzt mit dem Token aus der Reset-Mail ein neues Passwort. */
+  resetPassword(token: string, password: string): Observable<void> {
+    return this.http.post<void>(`${this.apiBase}/auth/reset-password`, { token, password });
+  }
+
   logout(): void {
     this.stopTracking();
     this._token.set(null);

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Module\Reservation\Infrastructure\Persistence;
 
 use App\Module\Reservation\Domain\Entity\Reservation;
+use App\Module\Reservation\Domain\Entity\ReservationStatus;
 use App\Module\Reservation\Domain\Repository\ReservationRepositoryInterface;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
@@ -105,6 +106,27 @@ class DoctrineReservationRepository extends ServiceEntityRepository implements R
         }
 
         return (int) $qb->getQuery()->getSingleScalarResult();
+    }
+
+    public function findPendingWithoutTableByTenant(
+        Uuid $tenantId,
+        \DateTimeImmutable $from,
+        int $limit = 100,
+    ): array {
+        return $this->createQueryBuilder('r')
+            ->join('r.venue', 'v')
+            ->join('v.tenant', 't')
+            ->where('t.id = :tenantId')
+            ->andWhere('r.status = :status')
+            ->andWhere('r.tableNumber IS NULL')
+            ->andWhere('r.startsAt >= :from')
+            ->setParameter('tenantId', $tenantId, 'uuid')
+            ->setParameter('status', ReservationStatus::PENDING)
+            ->setParameter('from', $from)
+            ->orderBy('r.startsAt', 'ASC')
+            ->setMaxResults($limit)
+            ->getQuery()
+            ->getResult();
     }
 
     public function save(Reservation $reservation): void

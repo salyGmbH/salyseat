@@ -68,6 +68,18 @@
       </label>
     </div>
 
+    <!-- Essenswünsche: unverbindliche Vorauswahl aus der digitalen Speisekarte -->
+    <div class="toggle-row">
+      <div class="toggle-row__label">
+        <span>{{ 'widget_einstellungen.essenswuensche_activate' | translate }}</span>
+        <small>{{ 'widget_einstellungen.essenswuensche_hint' | translate }}</small>
+      </div>
+      <label class="toggle">
+        <input type="checkbox" [(ngModel)]="settings.essenswuensche">
+        <span class="toggle__track"><span class="toggle__thumb"></span></span>
+      </label>
+    </div>
+
     <!-- Typ-Toggle: URL vs. PDF -->
     <div class="type-toggle">
       <button [class.active]="settings.speisekarteType === 'url'"

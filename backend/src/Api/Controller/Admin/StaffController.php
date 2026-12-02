@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Api\Controller\Admin;
 
+use App\Module\Shift\Application\Service\DatevEmployeeDataEraser;
 use App\Module\Staff\Domain\Entity\Staff;
 use App\Module\Staff\Infrastructure\Persistence\DoctrineStaffRepository;
 use App\Module\Tenant\Domain\Entity\Tenant;
@@ -30,6 +31,7 @@ class StaffController extends AbstractController
         private readonly EntityManagerInterface $em,
         private readonly DoctrineStaffRepository $repo,
         private readonly DoctrineTenantRepository $tenants,
+        private readonly DatevEmployeeDataEraser $datevEraser,
     ) {}
 
     #[Route('', name: 'admin_staff_list', methods: ['GET'])]
@@ -164,6 +166,10 @@ class StaffController extends AbstractController
         if ($staff === null) {
             return $this->json(['error' => 'Mitarbeiter nicht gefunden.'], Response::HTTP_NOT_FOUND);
         }
+
+        // DATEV-Personalnummer & Co. mitlöschen (Datenminimierung) — ohne eigenen
+        // flush(), damit beides in derselben Transaktion landet.
+        $this->datevEraser->forget($tenant, $staff->getId()->toRfc4122());
 
         $this->em->remove($staff);
         $this->em->flush();

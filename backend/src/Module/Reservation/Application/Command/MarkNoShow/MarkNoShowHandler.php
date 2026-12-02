@@ -6,6 +6,7 @@ namespace App\Module\Reservation\Application\Command\MarkNoShow;
 
 use App\Messenger\Message\SendNoShowEmail;
 use App\Module\Reservation\Domain\Entity\Reservation;
+use App\Module\Reservation\Domain\Entity\ReservationStatus;
 use App\Module\Reservation\Domain\Repository\ReservationRepositoryInterface;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
@@ -29,11 +30,19 @@ final class MarkNoShowHandler
             throw new \DomainException('Eine stornierte Reservierung kann nicht als No-Show markiert werden.');
         }
 
-        $reservation->markAsNoShow();
-
-        if ($cmd->performedByEmployeeNumber !== null && $cmd->performedByName !== null) {
-            $reservation->recordStaffAction($cmd->performedByEmployeeNumber, $cmd->performedByName, 'no_show');
+        // Idempotent: ein Doppelklick oder Retry darf den No-Show-Zähler des Gastes nicht
+        // ein zweites Mal erhöhen (sonst greift die Auto-Sperre zu früh) und keine
+        // zweite No-Show-Mail auslösen.
+        if ($reservation->getStatus() === ReservationStatus::NO_SHOW) {
+            return $reservation;
         }
+
+        // Wer schon am Tisch saß oder fertig ist, war kein No-Show.
+        if (in_array($reservation->getStatus(), [ReservationStatus::SEATED, ReservationStatus::CLEANUP, ReservationStatus::COMPLETED], true)) {
+            throw new \DomainException('Ein Gast, der bereits erschienen ist, kann nicht als No-Show markiert werden.');
+        }
+
+        $reservation->markAsNoShow();
 
         $this->logger->info('Reservierung als No-Show markiert', [
             'reservation_id' => $cmd->reservationId,

@@ -1,0 +1,107 @@
+@if (variant === 'panel') {
+
+  @if (entries().length > 0) {
+    @let last = entries()[0];
+    <div class="ahp" [class.ahp--open]="expanded()">
+      <button type="button" class="ahp__head" (click)="expanded.set(!expanded())" [attr.aria-expanded]="expanded()">
+        <span class="ahp__avatar">{{ initials(last) }}</span>
+
+        <span class="ahp__main">
+          <span class="ahp__eyebrow"><mat-icon>history</mat-icon> {{ heading }}</span>
+          <span class="ahp__who">
+            <span class="ahp__name">{{ displayName(last) }}</span>
+            @if (staffNumber(last); as nr) {
+              <span class="ahp__nr">{{ nr }}</span>
+            }
+            <span class="ahp__badge ahp__badge--{{ actionKind(last.action) }}">{{ actionLabel(last.action) }}</span>
+            @if (showSubject && subject(last); as s) {
+              <span class="ahp__subject">{{ s }}</span>
+            }
+          </span>
+        </span>
+
+        <span class="ahp__meta">
+          <span class="ahp__when">{{ relativeTime(last.created_at) }}</span>
+          <span class="ahp__toggle">
+            Verlauf
+            <span class="ahp__count">{{ entries().length }}</span>
+            <mat-icon>{{ expanded() ? 'expand_less' : 'expand_more' }}</mat-icon>
+          </span>
+        </span>
+      </button>
+
+      @if (expanded()) {
+        <ul class="ahp__timeline">
+          @for (e of entries(); track e.id) {
+            <li class="ahp__entry">
+              <span class="ahp__dot ahp__dot--{{ actionKind(e.action) }}"></span>
+              <div class="ahp__entry-body">
+                <div class="ahp__entry-head">
+                  <span class="ahp__entry-name">{{ actorLabel(e) }}</span>
+                  <span class="ahp__badge ahp__badge--{{ actionKind(e.action) }}">{{ actionLabel(e.action) }}</span>
+                  @if (showSubject && subject(e); as s) {
+                    <span class="ahp__subject">{{ s }}</span>
+                  }
+                  <span class="ahp__entry-when" [title]="e.created_at | date:'dd.MM.yyyy HH:mm'">{{ relativeTime(e.created_at) }}</span>
+                </div>
+                @if (changeItems(e); as items) {
+                  @if (items.length) {
+                    <ul class="ahp__changes">
+                      @for (c of items; track $index) {
+                        <li class="ahp__change ahp__change--{{ c.kind }}">
+                          <span class="ahp__change-label">{{ c.label }}</span>
+                          <span class="ahp__change-text">{{ c.text }}</span>
+                        </li>
+                      }
+                    </ul>
+                  }
+                }
+              </div>
+            </li>
+          }
+        </ul>
+      }
+    </div>
+  } @else if (!loading() && emptyHint) {
+    <div class="ahp ahp--empty">
+      <div class="ahp__head ahp__head--static">
+        <span class="ahp__avatar ahp__avatar--empty"><mat-icon>history</mat-icon></span>
+        <span class="ahp__main">
+          <span class="ahp__eyebrow"><mat-icon>history</mat-icon> {{ heading }}</span>
+          <span class="ahp__empty-text">{{ emptyHint }}</span>
+        </span>
+      </div>
+    </div>
+  }
+
+} @else if (entries().length > 0) {
+
+  @let last = entries()[0];
+  <div class="ah">
+    <button type="button" class="ah__summary" (click)="expanded.set(!expanded())" [attr.aria-expanded]="expanded()">
+      <mat-icon class="ah__icon">history</mat-icon>
+      <span class="ah__text">
+        Zuletzt: <strong>{{ actorLabel(last) }}</strong> · {{ actionLabel(last.action) }} · {{ relativeTime(last.created_at) }}
+      </span>
+      <mat-icon class="ah__chevron">{{ expanded() ? 'expand_less' : 'expand_more' }}</mat-icon>
+    </button>
+
+    @if (expanded()) {
+      <ul class="ah__list">
+        @for (e of entries(); track e.id) {
+          <li class="ah__item">
+            <div class="ah__row">
+              <span class="ah__time">{{ e.created_at | date:'dd.MM. HH:mm' }}</span>
+              <span class="ah__actor">{{ actorLabel(e) }}</span>
+              <span>{{ actionLabel(e.action) }}</span>
+            </div>
+            @for (line of changeLines(e); track $index) {
+              <div class="ah__change">{{ line }}</div>
+            }
+          </li>
+        }
+      </ul>
+    }
+  </div>
+
+}

@@ -7,6 +7,8 @@ import { RestaurantPlanComponent } from './pages/restaurant-plan/restaurant-plan
 import { RaumComponent } from './pages/raum/raum.component';
 import { RaumDetailComponent } from './pages/raum-detail/raum-detail.component';
 import { LoginComponent } from './pages/login/login.component';
+import { ForgotPasswordComponent } from './pages/forgot-password/forgot-password.component';
+import { ResetPasswordComponent } from './pages/reset-password/reset-password.component';
 import { SchichtplanungComponent } from './pages/schichtplanung/schichtplanung.component';
 import { ZeiterfassungComponent } from './pages/zeiterfassung/zeiterfassung.component';
 import { GutscheineComponent } from './pages/gutscheine/gutscheine.component';
@@ -20,6 +22,10 @@ export const routes: Routes = [
     component: LoginComponent,
     canActivate: [guestGuard],
   },
+  // Bewusst OHNE guestGuard: ein Reset-Link muss auch in einem Browser
+  // funktionieren, in dem noch eine (fremde/alte) Sitzung offen ist.
+  { path: 'forgot-password', component: ForgotPasswordComponent },
+  { path: 'reset-password',  component: ResetPasswordComponent },
   // Alles darunter ist JWT-geschützt
   {
     path: '',

@@ -1,0 +1,66 @@
+@if (open) {
+  <div class="dc-backdrop" (click)="close()">
+    <div class="dc-modal" role="dialog" aria-modal="true" aria-labelledby="dc-title" (click)="$event.stopPropagation()">
+      <div class="dc-head">
+        <div class="dc-head__titles">
+          <h3 id="dc-title" class="dc-head__title"><mat-icon>history</mat-icon> Änderungen</h3>
+          <span class="dc-head__sub">{{ venueName }} · Reservierungen am {{ dateLabel() }}</span>
+        </div>
+        <button type="button" class="dc-close" (click)="close()" title="Schließen">
+          <mat-icon>close</mat-icon>
+        </button>
+      </div>
+
+      @if (!loading() && actors().length > 1) {
+        <div class="dc-filter">
+          <button type="button" class="dc-chip" [class.is-active]="actorFilter() === null" (click)="actorFilter.set(null)">
+            Alle <span class="dc-chip__count">{{ entries().length }}</span>
+          </button>
+          @for (a of actors(); track a.label) {
+            <button type="button" class="dc-chip" [class.is-active]="actorFilter() === a.label" (click)="actorFilter.set(a.label)">
+              {{ a.label }} <span class="dc-chip__count">{{ a.count }}</span>
+            </button>
+          }
+        </div>
+      }
+
+      <div class="dc-body">
+        @if (loading()) {
+          <div class="dc-empty">Lädt …</div>
+        } @else if (error()) {
+          <div class="dc-empty dc-empty--error">{{ error() }}</div>
+        } @else if (filtered().length === 0) {
+          <div class="dc-empty">
+            <mat-icon>inventory_2</mat-icon>
+            Für diesen Tag wurden noch keine Änderungen protokolliert.
+          </div>
+        } @else {
+          <ul class="dc-list">
+            @for (e of filtered(); track e.id) {
+              <li class="dc-item">
+                <div class="dc-item__time">
+                  {{ e.created_at | date:'HH:mm' }}
+                  @if ((e.created_at | date:'yyyy-MM-dd') !== date) {
+                    <span class="dc-item__date">{{ e.created_at | date:'dd.MM.' }}</span>
+                  }
+                </div>
+                <div class="dc-item__main">
+                  <div class="dc-item__line">
+                    <span class="dc-item__actor">{{ actorLabel(e) }}</span>
+                    <span class="dc-badge dc-badge--{{ actionKind(e.action) }}">{{ actionLabel(e.action) }}</span>
+                  </div>
+                  <div class="dc-item__res">
+                    {{ guestLabel(e) }} · {{ e.reservation.party_size }} Pers. · {{ e.reservation.starts_at | date:'HH:mm' }} · {{ tablesLabel(e) }}
+                  </div>
+                  @for (line of changeLines(e); track line) {
+                    <div class="dc-item__change">{{ line }}</div>
+                  }
+                </div>
+              </li>
+            }
+          </ul>
+        }
+      </div>
+    </div>
+  </div>
+}

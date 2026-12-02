@@ -8,12 +8,10 @@
   margin-bottom: 4px;
 }
 
-.sprachen__page-title {
-  font-size: 20px;
-  font-weight: 700;
-  margin: 0;
-  color: $color-text;
-}
+// .sprachen__page-title ist entfallen — die Überschrift benutzt jetzt
+// .page-hero__title aus styles.scss wie alle anderen Einstellungs-Unterseiten.
+// Vorher stand sie hier als einzige auf 20px/700, während der Rest auf 17px/600
+// lief.
 
 .info-button {
   background: none;

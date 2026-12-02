@@ -35,6 +35,15 @@ interface PaymentGatewayInterface
      */
     public function retrievePaymentIntentStatus(string $intentId): string;
 
+    /**
+     * Liest einen PaymentIntent vollständig aus (Status, client_secret, Betrag,
+     * Capture-Methode). Damit kann ein bereits angelegter, noch nicht bezahlter
+     * Intent wiederverwendet statt ein neuer erzeugt zu werden.
+     *
+     * @return array{status: string, clientSecret: ?string, amountCents: int, captureMethod: string}
+     */
+    public function retrievePaymentIntent(string $intentId): array;
+
     /** Zieht einen zuvor autorisierten Betrag ein. */
     public function capturePayment(string $intentId): void;
 

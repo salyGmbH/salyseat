@@ -56,17 +56,25 @@ export class GutscheineService {
     return this.http.get<Voucher[]>(this.base);
   }
 
-  create(dto: CreateVoucherDto): Observable<Voucher> {
-    return this.http.post<Voucher>(this.base, dto);
+  // performedByEmployeeNumber: Mitarbeiter-ID-Abfrage (Audit-Trail) — nur gesetzt,
+  // wenn sie für die Aktion in Einstellungen → Rechte aktiviert ist.
+
+  create(dto: CreateVoucherDto, performedByEmployeeNumber?: number): Observable<Voucher> {
+    return this.http.post<Voucher>(this.base, { ...dto, performed_by_employee_number: performedByEmployeeNumber });
   }
 
   /** amount weglassen = kompletten Restbetrag einlösen. */
-  redeem(id: string, amount?: number): Observable<Voucher> {
-    return this.http.put<Voucher>(`${this.base}/${id}/redeem`, amount != null ? { amount } : {});
+  redeem(id: string, amount?: number, performedByEmployeeNumber?: number): Observable<Voucher> {
+    return this.http.put<Voucher>(`${this.base}/${id}/redeem`, {
+      ...(amount != null ? { amount } : {}),
+      performed_by_employee_number: performedByEmployeeNumber,
+    });
   }
 
-  delete(id: string): Observable<void> {
-    return this.http.delete<void>(`${this.base}/${id}`);
+  delete(id: string, performedByEmployeeNumber?: number): Observable<void> {
+    return this.http.delete<void>(`${this.base}/${id}`, {
+      body: { performed_by_employee_number: performedByEmployeeNumber },
+    });
   }
 
   markShipped(id: string): Observable<Voucher> {

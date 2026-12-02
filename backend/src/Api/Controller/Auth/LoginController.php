@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Api\Controller\Auth;
 
+use App\Api\Security\PublicRateLimitSubscriber;
 use App\Module\Auth\Application\Command\Login\LoginCommand;
 use App\Module\Auth\Application\Command\Login\LoginHandler;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -11,6 +12,7 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\RateLimiter\RateLimiterFactory;
 use Symfony\Component\Security\Core\Exception\BadCredentialsException;
 use Symfony\Component\Validator\Constraints as Assert;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
@@ -26,6 +28,7 @@ class LoginController extends AbstractController
     public function __construct(
         private readonly LoginHandler      $handler,
         private readonly ValidatorInterface $validator,
+        private readonly RateLimiterFactory $loginAccountLimiter,
     ) {}
 
     #[Route('/login', name: 'auth_login', methods: ['POST'])]
@@ -47,11 +50,26 @@ class LoginController extends AbstractController
             return $this->json(['errors' => $errors], Response::HTTP_UNPROCESSABLE_ENTITY);
         }
 
+        // Brute-Force-Schutz pro Konto: Schlüssel = E-Mail + IP (wie Symfonys
+        // eigenes login_throttling). Nur die Kombination wird gesperrt — ein
+        // Angreifer von einer fremden IP kann so das Konto des echten Nutzers
+        // nicht mit absichtlich falschen Versuchen aussperren.
+        $accountLimiter = $this->loginAccountLimiter->create(
+            mb_strtolower(trim($data['email'])) . '|' . ($request->getClientIp() ?? 'unknown'),
+        );
+        $limit = $accountLimiter->consume();
+        if (!$limit->isAccepted()) {
+            return PublicRateLimitSubscriber::tooManyRequests($limit->getRetryAfter());
+        }
+
         try {
             $response = ($this->handler)(new LoginCommand(
                 email:         $data['email'],
                 plainPassword: $data['password'],
             ));
+        } catch (\DomainException $e) {
+            // z. B. deaktivierter Tenant — Passwort war korrekt, Konto aber gesperrt.
+            return $this->json(['error' => $e->getMessage()], Response::HTTP_FORBIDDEN);
         } catch (BadCredentialsException) {
             // Bewusst vage — kein Hinweis ob E-Mail oder Passwort falsch ist
             return $this->json(
@@ -59,6 +77,9 @@ class LoginController extends AbstractController
                 Response::HTTP_UNAUTHORIZED
             );
         }
+
+        // Erfolgreicher Login: Fehlversuchszähler dieses Kontos zurücksetzen.
+        $accountLimiter->reset();
 
         return $this->json([
             'token'     => $response->token,

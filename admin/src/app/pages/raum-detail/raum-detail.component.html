@@ -243,28 +243,63 @@
 
         <!-- Status-Bar (immer sichtbar, außerhalb des Filters) -->
         <div class="status-bar">
-          <div class="status-bar__chips">
-            <button class="sub-filter__chip"
-                    [class.sub-filter__chip--active]="statusFilter() === 'active'"
-                    (click)="statusFilter.set('active')">
-              {{ 'raum_detail.active' | translate }}
-              @if (stats().upcoming + stats().seated > 0) {
-                <span class="filter-panel__count">{{ stats().upcoming + stats().seated }}</span>
-              }
-            </button>
-            <!-- Bleibt aktiv, solange ein Panel-Status gesetzt ist —
-                 die Panel-Filter sind Unterfilter von "Alle". -->
-            <button class="sub-filter__chip"
-                    [class.sub-filter__chip--active]="filterPanelAvailable()"
-                    (click)="statusFilter.set('all')">
-              {{ 'raum_detail.all' | translate }}
-            </button>
-            <button class="sub-filter__chip"
-                    [class.sub-filter__chip--active]="statusFilter() === 'completed'"
-                    (click)="statusFilter.set('completed')">
-              {{ 'raum_detail.completed' | translate }}
-            </button>
-          </div>
+          @if (!searchOpen()) {
+            <div class="status-bar__row">
+              <div class="status-bar__chips">
+                <button class="sub-filter__chip"
+                        [class.sub-filter__chip--active]="statusFilter() === 'active'"
+                        (click)="statusFilter.set('active')">
+                  {{ 'raum_detail.active' | translate }}
+                  @if (stats().upcoming + stats().seated > 0) {
+                    <span class="filter-panel__count">{{ stats().upcoming + stats().seated }}</span>
+                  }
+                </button>
+                <!-- Bleibt aktiv, solange ein Panel-Status gesetzt ist —
+                     die Panel-Filter sind Unterfilter von "Alle". -->
+                <button class="sub-filter__chip"
+                        [class.sub-filter__chip--active]="filterPanelAvailable()"
+                        (click)="statusFilter.set('all')">
+                  {{ 'raum_detail.all' | translate }}
+                </button>
+                <button class="sub-filter__chip"
+                        [class.sub-filter__chip--active]="statusFilter() === 'completed'"
+                        (click)="statusFilter.set('completed')">
+                  {{ 'raum_detail.completed' | translate }}
+                </button>
+              </div>
+              <!-- Reservierungssuche: bewusst als eigenständiger Icon-Button statt
+                   dauerhaft eingeblendetem Suchfeld — in der schmalen Seitenleiste
+                   bliebe sonst kaum Platz für die Status-Tabs. -->
+              <button class="btn-icon btn-icon--ghost status-bar__search-toggle" [title]="'raum_detail.search' | translate" (click)="openSearch()">
+                <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                  <circle cx="11" cy="11" r="6.5" stroke="currentColor" stroke-width="2"/>
+                  <line x1="16" y1="16" x2="20.5" y2="20.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                </svg>
+              </button>
+            </div>
+          } @else {
+            <div class="status-bar__search">
+              <svg class="status-bar__search-icon" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                <circle cx="11" cy="11" r="6.5" stroke="currentColor" stroke-width="2"/>
+                <line x1="16" y1="16" x2="20.5" y2="20.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+              </svg>
+              <input #resSearchInput
+                     type="text"
+                     class="status-bar__search-input"
+                     [value]="searchQuery()"
+                     (input)="searchQuery.set(resSearchInput.value)"
+                     [placeholder]="'raum_detail.search_placeholder' | translate"
+                     autocomplete="off" />
+              <!-- Ein Button für beides: solange Text drinsteht, leert er nur das
+                   Feld (Suche bleibt offen); ist es leer, schließt er die Suche
+                   und zeigt wieder die Status-Tabs. -->
+              <button class="status-bar__search-close"
+                      [title]="(searchQuery() ? 'raum_detail.search_clear' : 'raum_detail.search_close') | translate"
+                      (click)="searchQuery() ? clearSearch() : closeSearch()">
+                <mat-icon>close</mat-icon>
+              </button>
+            </div>
+          }
         </div>
 
         <!-- Filter-Button (bei "Alle" und bei aktivem Panel-Status) -->
@@ -346,9 +381,14 @@
         <div class="res-panel__list">
           @if (filteredReservations().length === 0) {
             <div class="res-empty">
-              <mat-icon>event_available</mat-icon>
-              <p>{{ 'raum_detail.no_reservations' | translate }}</p>
-              <small>{{ 'raum_detail.no_reservations_hint' | translate }}</small>
+              @if (searchQuery().trim()) {
+                <mat-icon>search_off</mat-icon>
+                <p>{{ 'raum_detail.search_no_results' | translate }}</p>
+              } @else {
+                <mat-icon>event_available</mat-icon>
+                <p>{{ 'raum_detail.no_reservations' | translate }}</p>
+                <small>{{ 'raum_detail.no_reservations_hint' | translate }}</small>
+              }
             </div>
           } @else {
             @for (group of timeGroups(); track group.hour) {
@@ -363,6 +403,7 @@
                     <div class="res-row"
                          [class]="'res-row--' + res.status + ' res-row--mode-' + viewMode()"
                          [class.res-row--menu-open]="openMenuId() === res.id"
+                         [class.res-row--cleanup-overdue]="isCleanupOverdue(res)"
                          [style.--status-color]="colorFor(res.status)">
                       @if (viewMode() === 'card') {
                         <div class="res-row__time">{{ res.time }}</div>
@@ -422,8 +463,14 @@
                               <mat-icon>timer_off</mat-icon>+{{ expiredMinutes(res) }} min
                             </span>
                           }
+                          @if (isCleanupOverdue(res)) {
+                            <span class="res-row__overdue-chip res-row__overdue-chip--cleanup"
+                                  title="Clean-up-Zeit überschritten – Tisch bitte freigeben">
+                              <mat-icon>cleaning_services</mat-icon>{{ cleanupOverdueLabel(res) }}
+                            </span>
+                          }
                         </div>
-                        @if ((res.notes || res.gasttypen?.length || res.hinweise?.length || res.kinderStuehle) || res.packages?.length || isFreshOnlineBooking(res) || getraenke.activeAlerts().has(res.id)) {
+                        @if ((res.notes || res.gasttypen?.length || res.hinweise?.length || res.kinderStuehle) || res.packages?.length || res.preorderItems?.length || isFreshOnlineBooking(res) || getraenke.activeAlerts().has(res.id)) {
                           <div class="res-row__badges">
                             @if (getraenke.activeAlerts().has(res.id)) {
                               <button type="button" class="res-row__info-badge res-row__info-badge--drinks"
@@ -445,6 +492,11 @@
                             @if (res.packages?.length) {
                               <div class="res-row__info-badge res-row__info-badge--package" [title]="'Package: ' + packageSummary(res)">
                                 <mat-icon>redeem</mat-icon>
+                              </div>
+                            }
+                            @if (res.preorderItems?.length) {
+                              <div class="res-row__info-badge res-row__info-badge--preorder" [title]="'Essenswünsche (unverbindlich): ' + preorderSummary(res)">
+                                <mat-icon>restaurant_menu</mat-icon>
                               </div>
                             }
                           </div>
@@ -558,12 +610,30 @@
         <!-- Tagesverlauf (Stunden) — auch über der Kalenderübersicht, damit
              Statistik + freie Slots hier genauso verfügbar sind wie im
              Tischplan (day-load-bar wird 1:1 wiederverwendet). -->
-        <div class="day-load-bar">
+        <div class="day-load-bar" [class.is-hidden]="planDayLoadHidden()">
           <div class="day-load-bar__header">
             <span class="day-load-bar__title">
               <mat-icon>query_stats</mat-icon> {{ 'raum_detail.day_load' | translate }}
             </span>
             <div class="day-load-bar__right-group">
+              <!-- Küchen-Übersicht der Essenswünsche aus dem Widget (nur wenn aktiviert) -->
+              @if (preorderFeature()) {
+                <div class="tl-free-panel tl-free-panel--inline tl-free-panel--collapsed">
+                  <div class="tl-free-panel__head" style="cursor:pointer" (click)="preorderOpen.set(true)"
+                       title="Unverbindliche Essenswünsche der Gäste für diesen Tag (Küchen-Übersicht)">
+                    <mat-icon>restaurant_menu</mat-icon>
+                    Essenswünsche
+                  </div>
+                </div>
+              }
+              <!-- Audit-Trail: wer hat an den Reservierungen dieses Tages was geändert -->
+              <div class="tl-free-panel tl-free-panel--inline tl-free-panel--collapsed">
+                <div class="tl-free-panel__head" style="cursor:pointer" (click)="dayChangesOpen.set(true)"
+                     title="Wer hat an den Reservierungen dieses Tages was geändert">
+                  <mat-icon>history</mat-icon>
+                  Änderungen
+                </div>
+              </div>
               @if (globalWaitlistCount() > 0) {
                 <div class="tl-waitlist-panel tl-waitlist-panel--inline">
                   <div class="tl-waitlist-panel__head" style="cursor:pointer" (click)="globalWaitlistOpen.set(!globalWaitlistOpen())">
@@ -581,6 +651,12 @@
                           <div class="tl-waitlist-entry__main">
                             <span class="tl-waitlist-entry__when">{{ waitlistEntryDateLabel(entry) }} {{ waitlistEntryTimeLabel(entry) }}</span>
                             <span class="tl-waitlist-entry__venue">{{ entry.venue_name }}</span>
+                            @if (entry.source === 'reservation') {
+                              <!-- Kommt nicht aus der Widget-Warteliste, sondern aus einer normal
+                                   angelegten RV ohne Tisch (s. include_reservations im WaitlistService) —
+                                   kleiner Hinweis, damit der Unterschied zur echten Widget-Warteliste klar bleibt. -->
+                              <span class="tl-waitlist-entry__tag">{{ 'raum_detail.waitlist_global_no_table_tag' | translate }}</span>
+                            }
                             <span class="tl-waitlist-entry__guest">
                               {{ entry.guest_first_name ? (entry.guest_first_name + ' ' + entry.guest_name) : entry.guest_name }}
                               · {{ entry.party_size }}p
@@ -803,12 +879,30 @@
       @if (!showTimeline()) {
 
         <!-- Tagesverlauf (Stunden) — über dem Tischplan -->
-        <div class="day-load-bar">
+        <div class="day-load-bar" [class.is-hidden]="planDayLoadHidden()">
           <div class="day-load-bar__header">
             <span class="day-load-bar__title">
               <mat-icon>query_stats</mat-icon> {{ 'raum_detail.day_load' | translate }}
             </span>
             <div class="day-load-bar__right-group">
+              <!-- Küchen-Übersicht der Essenswünsche aus dem Widget (nur wenn aktiviert) -->
+              @if (preorderFeature()) {
+                <div class="tl-free-panel tl-free-panel--inline tl-free-panel--collapsed">
+                  <div class="tl-free-panel__head" style="cursor:pointer" (click)="preorderOpen.set(true)"
+                       title="Unverbindliche Essenswünsche der Gäste für diesen Tag (Küchen-Übersicht)">
+                    <mat-icon>restaurant_menu</mat-icon>
+                    Essenswünsche
+                  </div>
+                </div>
+              }
+              <!-- Audit-Trail: wer hat an den Reservierungen dieses Tages was geändert -->
+              <div class="tl-free-panel tl-free-panel--inline tl-free-panel--collapsed">
+                <div class="tl-free-panel__head" style="cursor:pointer" (click)="dayChangesOpen.set(true)"
+                     title="Wer hat an den Reservierungen dieses Tages was geändert">
+                  <mat-icon>history</mat-icon>
+                  Änderungen
+                </div>
+              </div>
               @if (globalWaitlistCount() > 0) {
                 <div class="tl-waitlist-panel tl-waitlist-panel--inline">
                   <div class="tl-waitlist-panel__head" style="cursor:pointer" (click)="globalWaitlistOpen.set(!globalWaitlistOpen())">
@@ -826,6 +920,12 @@
                           <div class="tl-waitlist-entry__main">
                             <span class="tl-waitlist-entry__when">{{ waitlistEntryDateLabel(entry) }} {{ waitlistEntryTimeLabel(entry) }}</span>
                             <span class="tl-waitlist-entry__venue">{{ entry.venue_name }}</span>
+                            @if (entry.source === 'reservation') {
+                              <!-- Kommt nicht aus der Widget-Warteliste, sondern aus einer normal
+                                   angelegten RV ohne Tisch (s. include_reservations im WaitlistService) —
+                                   kleiner Hinweis, damit der Unterschied zur echten Widget-Warteliste klar bleibt. -->
+                              <span class="tl-waitlist-entry__tag">{{ 'raum_detail.waitlist_global_no_table_tag' | translate }}</span>
+                            }
                             <span class="tl-waitlist-entry__guest">
                               {{ entry.guest_first_name ? (entry.guest_first_name + ' ' + entry.guest_name) : entry.guest_name }}
                               · {{ entry.party_size }}p
@@ -939,6 +1039,7 @@
              [class.is-pan-enabled]="planAnyActive()"
              (click)="onCanvasClick()"
              (wheel)="onPlanWheel($event)"
+             (mousedown)="onPlanMouseDown($event)"
              (touchstart)="onPlanTouchStart($event)"
              (touchmove)="onPlanTouchMove($event)"
              (touchend)="onPlanTouchEnd()">
@@ -1266,32 +1367,34 @@
 
             @if (tableAllActiveReservations(table.id).length > 0) {
               <div class="placed-table__guests" [class.is-expanded]="isGuestsExpanded(table.id)">
-                @for (res of visibleGuestReservations(table.id); track res.id) {
-                  <div class="placed-table__guest"
-                       [class.is-multi]="tableAllActiveReservations(table.id).length > 1"
-                       [class.is-split]="splitColor(res.id) !== null"
-                       [style.border-left-color]="splitColor(res.id) ?? ''"
-                       (click)="onGuestChipClick(table.id, res, $event)"
-                       [title]="reassignMode() ? ('raum_detail.reassign_here' | translate) : res.guestName"
-                       style="cursor: pointer;">
-                    @if (splitColor(res.id); as sc) {
-                      <span class="placed-table__guest-dot" [style.background]="sc"></span>
+                @for (res of visibleGuestReservations(table.id); track res.id; let i = $index) {
+                  <!-- Reihe statt einzelnem Chip: Name-Box und Anzahl-Kreis sind
+                       zwei getrennte Elemente nebeneinander (nicht ineinander
+                       verschachtelt) — sonst verschmilzt die Klickfläche für
+                       "Gastkarte öffnen" mit der für "Liste aufklappen", was auf
+                       kleinen Tablets zu Fehltreffern führt. -->
+                  <div class="placed-table__guest-row">
+                    <div class="placed-table__guest"
+                         [class.is-multi]="tableAllActiveReservations(table.id).length > 1"
+                         [class.is-split]="splitColor(res.id) !== null"
+                         [style.border-left-color]="splitColor(res.id) ?? ''"
+                         (click)="onGuestChipClick(table.id, res, $event)"
+                         [title]="reassignMode() ? ('raum_detail.reassign_here' | translate) : res.guestName"
+                         style="cursor: pointer;">
+                      @if (splitColor(res.id); as sc) {
+                        <span class="placed-table__guest-dot" [style.background]="sc"></span>
+                      }
+                      <span>{{ firstName(res.guestName) }}</span>
+                    </div>
+                    @if (i === 0 && tableAllActiveReservations(table.id).length > 1) {
+                      <button class="placed-table__guest-count"
+                              [class.is-open]="isGuestsExpanded(table.id)"
+                              (click)="toggleGuestsExpanded(table.id, $event)"
+                              [title]="isGuestsExpanded(table.id) ? 'Weniger anzeigen' : (tableAllActiveReservations(table.id).length - 1) + ' weitere anzeigen'">
+                        +{{ tableAllActiveReservations(table.id).length - 1 }}
+                      </button>
                     }
-                    <span>{{ firstName(res.guestName) }}</span>
                   </div>
-                }
-                @if (tableAllActiveReservations(table.id).length > 1) {
-                  <button class="placed-table__guest-expand"
-                          [class.is-open]="isGuestsExpanded(table.id)"
-                          (click)="toggleGuestsExpanded(table.id, $event)"
-                          [title]="isGuestsExpanded(table.id) ? 'Weniger anzeigen' : (tableAllActiveReservations(table.id).length - 1) + ' weitere anzeigen'">
-                    @if (isGuestsExpanded(table.id)) {
-                      <mat-icon>expand_less</mat-icon>
-                    } @else {
-                      +{{ tableAllActiveReservations(table.id).length - 1 }}
-                      <mat-icon>expand_more</mat-icon>
-                    }
-                  </button>
                 }
               </div>
             }
@@ -1402,6 +1505,21 @@
                 <span class="psm-card__label-hint">+ / − Buttons und Pinch-to-Zoom</span>
               </div>
               <button class="plan-toggle" [class.is-on]="planZoomBtnEnabled()" (click)="togglePlanZoom(!planZoomBtnEnabled())">
+                <span class="plan-toggle__thumb"></span>
+              </button>
+            </div>
+
+            <div class="psm-card__divider"></div>
+
+            <!-- Tagesverlauf ausblenden: negativ formulierter Schalter, damit
+                 "aus" = Standardzustand = Leiste sichtbar (siehe
+                 planDayLoadHidden in der Komponente). -->
+            <div class="psm-card__row">
+              <div class="psm-card__label">
+                <span class="psm-card__label-title">Tagesverlauf ausblenden</span>
+                <span class="psm-card__label-hint">Auslastungs-Balken über dem Plan verbergen</span>
+              </div>
+              <button class="plan-toggle" [class.is-on]="planDayLoadHidden()" (click)="togglePlanDayLoad(!planDayLoadHidden())">
                 <span class="plan-toggle__thumb"></span>
               </button>
             </div>
@@ -2081,6 +2199,11 @@
             </div><!-- rf-right -->
           </div><!-- rf-layout -->
 
+          <!-- Audit-Trail: wer hat diese Reservierung wann zuletzt angelegt/bearbeitet -->
+          @if (editDialogOpen() && editingReservation()?.backendId; as backendId) {
+            <app-audit-history entityType="reservation" [entityId]="backendId" />
+          }
+
           @if (formError()) {
             <p class="dialog__error dialog__error--bottom">{{ formError() }}</p>
           }
@@ -2412,6 +2535,26 @@
                     <span class="gc-detail__val">{{ packageSummary(res) }}</span>
                   </div>
                 }
+
+                @if (res.preorderItems?.length) {
+                  <!-- Eigener Block statt Label/Wert-Zeile: das Label ist für die
+                       68px-Labelspalte zu lang, und mehrere Gerichte gehören
+                       untereinander statt in eine umbrechende Komma-Kette. -->
+                  <div class="gc-detail gc-detail--preorder gc-detail--stacked">
+                    <span class="gc-detail__icon"><mat-icon>restaurant_menu</mat-icon></span>
+                    <span class="gc-detail__label gc-detail__label--wide">
+                      Essenswünsche <span class="gc-detail__tag">unverbindlich</span>
+                    </span>
+                    <ul class="gc-preorder">
+                      @for (i of res.preorderItems; track $index) {
+                        <li class="gc-preorder__item">
+                          <span class="gc-preorder__qty">{{ i.quantity }}×</span>
+                          <span class="gc-preorder__name">{{ i.dishName }}</span>
+                        </li>
+                      }
+                    </ul>
+                  </div>
+                }
               </div>
 
               <button class="gc-edit-btn" (click)="editFromGuestCard()" [title]="'raum_detail.edit_reservation' | translate">
@@ -2586,10 +2729,20 @@
   </div>
 }
 
-<app-staff-id-prompt
-  [open]="staffPromptOpen()"
-  title="Mitarbeiter-ID bestätigen"
-  message="Bitte gib deine Mitarbeiter-Nummer ein, damit nachvollziehbar bleibt, wer diese Aktion durchgeführt hat."
-  (confirmed)="onStaffPromptConfirmed($event)"
-  (cancelled)="onStaffPromptCancelled()">
-</app-staff-id-prompt>
+@if (room(); as r) {
+  <app-preorder-modal
+    [open]="preorderOpen()"
+    [venueId]="r.id"
+    [venueName]="r.name"
+    [date]="selectedDate()"
+    [tableLabel]="tableLabelFn"
+    (closed)="preorderOpen.set(false)" />
+  <app-day-changes-modal
+    [open]="dayChangesOpen()"
+    [venueId]="r.id"
+    [venueName]="r.name"
+    [date]="selectedDate()"
+    [tableLabel]="tableLabelFn"
+    (closed)="dayChangesOpen.set(false)" />
+}
+

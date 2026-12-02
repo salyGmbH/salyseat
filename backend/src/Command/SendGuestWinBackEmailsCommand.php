@@ -48,6 +48,13 @@ final class SendGuestWinBackEmailsCommand extends Command
         $sent = 0;
 
         foreach ($this->tenants->findAll() as $tenant) {
+            // Deaktivierte Kunden (z. B. gesperrt durch den Betreiber) bekommen keine
+            // automatischen Gäste-Mails mehr — sonst liefe der Versand auf Kosten der
+            // Plattform und im Namen des Restaurants weiter.
+            if (!$tenant->isActive()) {
+                continue;
+            }
+
             $settings = $tenant->getUiSettings() ?? [];
             // Eigener Top-Level-Key statt unter emailSettings — dieselbe Begründung
             // wie bei guestReviewSettings: die "E-Mails"-Seite überschreibt

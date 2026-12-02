@@ -70,10 +70,10 @@ export class FloorReservationsService {
             // sie sind nicht im Backend gespeichert
             const keepLocal = local.status === 'late' || local.status === 'expired';
             if (keepLocal) return { ...remote, status: local.status };
-            // checkedOutAt ist rein lokal (kein Backend-Feld) — bei jedem
-            // Reload sonst verloren, wodurch die Cleanup-Pufferzeit sich bei
-            // häufigen Reloads immer weiter verlängern würde.
-            return local.checkedOutAt !== undefined
+            // checkedOutAt kommt vom Backend (checked_out_at). Der lokale Wert
+            // dient nur als Überbrückung direkt nach dem Auschecken, solange die
+            // Antwort mit dem gespeicherten Zeitpunkt noch nicht geladen ist.
+            return remote.checkedOutAt === undefined && local.checkedOutAt !== undefined
               ? { ...remote, checkedOutAt: local.checkedOutAt }
               : remote;
           });
@@ -154,7 +154,7 @@ export class FloorReservationsService {
 
     if (res?.backendId && this.isSyncableStatus(status)) {
       this.syncStatus(res.backendId, status, performedBy).subscribe({
-        error: () => {
+        error: (err) => {
           console.warn(`Status-Sync fehlgeschlagen: ${status} für ${res.backendId}`);
           // Optimistische Änderung zurücknehmen, da das Backend sie nicht übernommen hat.
           if (prevStatus !== undefined) {
@@ -164,8 +164,13 @@ export class FloorReservationsService {
                 : r),
             );
           }
+          // Konkreten Grund des Servers zeigen (z. B. "Tisch #4 ist im gewählten
+          // Zeitraum bereits belegt.") statt nur der allgemeinen Meldung.
+          const reason: string | undefined = err?.error?.error;
           this.syncError.set(
-            `Status "${STATUS_LABELS[status]}" konnte nicht gespeichert werden — wurde zurückgenommen.`,
+            reason
+              ? `${reason} Status "${STATUS_LABELS[status]}" wurde zurückgenommen.`
+              : `Status "${STATUS_LABELS[status]}" konnte nicht gespeichert werden — wurde zurückgenommen.`,
           );
           setTimeout(() => this.syncError.set(null), 5000);
         },
@@ -231,8 +236,10 @@ export class FloorReservationsService {
         quantity:       p.quantity,
       })),
       kinderStuehle:       br.kinder_stuehle ?? 0,
+      preorderItems:       (br.preorder_items ?? []).map(i => ({ dishName: i.dish_name, quantity: i.quantity })),
       createdAt:           new Date(br.created_at).getTime(),
       updatedAt:          Date.now(),
+      checkedOutAt:        br.checked_out_at ? new Date(br.checked_out_at).getTime() : undefined,
     };
   }
 
@@ -257,8 +264,9 @@ export class FloorReservationsService {
     return status !== 'late' && status !== 'expired';
   }
 
-  capturePayment(backendId: string): Observable<unknown> {
-    return this.http.post(`${this.BASE}/${backendId}/payment/capture`, {}).pipe(
+  capturePayment(backendId: string, performedBy?: { employeeNumber: number }): Observable<unknown> {
+    const body = performedBy ? { performed_by_employee_number: performedBy.employeeNumber } : {};
+    return this.http.post(`${this.BASE}/${backendId}/payment/capture`, body).pipe(
       map(() => {
         this._reservations.update(rs =>
           rs.map(r => r.backendId === backendId ? { ...r, paymentStatus: 'captured', updatedAt: Date.now() } : r)
@@ -267,8 +275,9 @@ export class FloorReservationsService {
     );
   }
 
-  releasePayment(backendId: string): Observable<unknown> {
-    return this.http.post(`${this.BASE}/${backendId}/payment/release`, {}).pipe(
+  releasePayment(backendId: string, performedBy?: { employeeNumber: number }): Observable<unknown> {
+    const body = performedBy ? { performed_by_employee_number: performedBy.employeeNumber } : {};
+    return this.http.post(`${this.BASE}/${backendId}/payment/release`, body).pipe(
       map(() => {
         this._reservations.update(rs =>
           rs.map(r => r.backendId === backendId ? { ...r, paymentStatus: 'released', updatedAt: Date.now() } : r)
@@ -283,7 +292,8 @@ export class FloorReservationsService {
     performedBy?: { employeeNumber: number; name: string },
   ): Observable<unknown> {
     const base = `${this.BASE}/${backendId}`;
-    // Mitarbeiter-ID-Abfrage: nur bei cancel/no-show ausgewertet (Audit-Trail).
+    // Mitarbeiter-ID-Abfrage (Audit-Trail): wird von allen Status-Endpoints ausgewertet;
+    // ohne Angabe protokolliert das Backend nur den eingeloggten User.
     const body = performedBy ? { performed_by_employee_number: performedBy.employeeNumber } : {};
     switch (status) {
       case 'confirmed': return this.http.patch(`${base}/confirm`,  body);

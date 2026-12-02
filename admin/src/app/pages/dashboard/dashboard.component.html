@@ -5,7 +5,9 @@
   ══════════════════════════════════════════════════════════ -->
   <div class="page-header">
     <div>
-      <h1 class="page-title">Dashboard</h1>
+      <!-- Symbol wie in der linken Navigation: wer von dort kommt, sieht oben
+           dasselbe Zeichen wieder. Größe und Farbe kommen aus .page-title. -->
+      <h1 class="page-title"><mat-icon>dashboard</mat-icon> Dashboard</h1>
       <p class="page-subtitle">{{ today }}</p>
     </div>
     <div class="header-right">
@@ -422,9 +424,15 @@
 
       <!-- ── Rechte Spalte: Kompakte Reservierungsliste ─────────── -->
       <!-- Höhe wird per ResizeObserver an die linke Spalte gekoppelt (siehe
-           ngAfterViewInit) — 27px Korrektur für den eigenen margin-top,
-           damit beide Spalten unten bündig abschließen ("Vorschau"). -->
+           observeLeftColumn) — 27px Korrektur für den eigenen margin-top,
+           damit beide Spalten unten bündig abschließen ("Vorschau").
+           min UND max: das Panel ist damit exakt so hoch wie die linke Spalte.
+           Vorher nur max-height — dadurch schrumpfte es an ruhigen Tagen auf
+           seinen Inhalt und rechts neben den Kacheln klaffte eine große Lücke.
+           Auf schmalen Viewports (≤1000px, Spalten gestapelt) wird die
+           min-height im SCSS wieder aufgehoben. -->
       <div class="main-layout__right"
+           [style.min-height.px]="leftColHeight() ? leftColHeight()! - 27 : null"
            [style.max-height.px]="leftColHeight() ? leftColHeight()! - 27 : null">
         <section class="dash-section res-panel">
           <div class="section-label-row">

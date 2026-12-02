@@ -3,11 +3,8 @@
   <!-- Header -->
   <div class="hg__header">
     <div class="hg__header-left">
-      <h1 class="hg__title">
-        <mat-icon>hotel</mat-icon>
-        Hotelgäste
-      </h1>
-      <p class="hg__subtitle">Aktuelle Gäste aus Mews PMS</p>
+      <h1 class="page-title"><mat-icon>hotel</mat-icon> Hotelgäste</h1>
+      <p class="page-subtitle">Aktuelle Gäste aus Mews PMS</p>
     </div>
   </div>
 
@@ -85,8 +82,12 @@
             <div class="hg__card" [class.hg__card--highlight]="highlightedId() === g.id" [id]="'hg-card-' + g.id">
               <div class="hg__card-avatar">{{ fullName(g).charAt(0).toUpperCase() }}</div>
               <div class="hg__card-body">
+                <!-- Der Name steht in einem eigenen <span>: Kürzen mit "…"
+                     wirkt nur auf einem Element, nicht auf blankem Text in
+                     einem Flex-Container. Ohne das Element schob der Name die
+                     Fahne aus der Karte, statt selbst abgeschnitten zu werden. -->
                 <div class="hg__card-name">
-                  {{ fullName(g) }}
+                  <span class="hg__card-name-text" [title]="fullName(g)">{{ fullName(g) }}</span>
                   @if (countryFlag(g.nationalityCode)) {
                     <span class="hg__flag" [title]="g.nationalityCode ?? ''">{{ countryFlag(g.nationalityCode) }}</span>
                   }
@@ -102,18 +103,28 @@
                   }
                 </div>
                 @if (g.roomNumber) {
+                  <!-- "Zimmer" und die Nummer gehören in dasselbe <span>, sonst
+                       bricht der Flex-Container zwischen beiden um und die
+                       Nummer steht unter dem Wort statt daneben. -->
                   <div class="hg__card-room">
-                    <mat-icon>door_front</mat-icon> Zimmer {{ g.roomNumber }}
+                    <mat-icon>door_front</mat-icon>
+                    <span>Zimmer {{ g.roomNumber }}</span>
                   </div>
                 }
                 @if (g.email) {
+                  <!-- Mews liefert teils sehr lange technische Adressen
+                       (smart-operator.seed.<hash>@…). Ohne eigenes Element zum
+                       Kürzen liefen sie über den Kartenrand hinaus; per title
+                       bleibt die vollständige Adresse beim Überfahren lesbar. -->
                   <div class="hg__card-meta">
-                    <mat-icon>mail_outline</mat-icon> {{ g.email }}
+                    <mat-icon>mail_outline</mat-icon>
+                    <span [title]="g.email">{{ g.email }}</span>
                   </div>
                 }
                 @if (g.phone) {
                   <div class="hg__card-meta">
-                    <mat-icon>phone</mat-icon> {{ g.phone }}
+                    <mat-icon>phone</mat-icon>
+                    <span>{{ g.phone }}</span>
                   </div>
                 }
                 <div class="hg__card-dates">
@@ -151,19 +162,26 @@
             <div class="hg__card">
               <div class="hg__card-avatar">{{ fullName(g).charAt(0).toUpperCase() }}</div>
               <div class="hg__card-body">
-                <div class="hg__card-name">{{ fullName(g) }}</div>
+                <!-- Gleiche Aufteilung wie bei den In-House-Karten, damit beide
+                     Listen dasselbe Kürzungsverhalten haben. -->
+                <div class="hg__card-name">
+                  <span class="hg__card-name-text" [title]="fullName(g)">{{ fullName(g) }}</span>
+                </div>
                 @if (g.email) {
                   <div class="hg__card-meta">
-                    <mat-icon>mail_outline</mat-icon> {{ g.email }}
+                    <mat-icon>mail_outline</mat-icon>
+                    <span [title]="g.email">{{ g.email }}</span>
                   </div>
                 }
                 @if (g.phone) {
                   <div class="hg__card-meta">
-                    <mat-icon>phone</mat-icon> {{ g.phone }}
+                    <mat-icon>phone</mat-icon>
+                    <span>{{ g.phone }}</span>
                   </div>
                 }
                 <div class="hg__card-meta hg__card-meta--muted">
-                  <mat-icon>tag</mat-icon> Gast #{{ g.number }}
+                  <mat-icon>tag</mat-icon>
+                  <span>Gast #{{ g.number }}</span>
                 </div>
               </div>
               <div class="hg__card-actions">

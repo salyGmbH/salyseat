@@ -1,16 +1,9 @@
-@use '../../../styles/variables' as *;
-
-.page-header {
-  .page-title {
-    margin: 0 0 6px;
-    font-size: 24px;
-    font-weight: 600;
-    color: $color-text-on-dark;
-  }
-
-  .page-subtitle {
-    margin: 0;
-    font-size: 14px;
-    color: $color-text-muted;
-  }
-}
+// Absichtlich leer: .page-header, .page-title und .page-subtitle stehen jetzt
+// global in styles.scss und gelten damit für alle Seiten — egal ob sie diese
+// Komponente benutzen oder ihre Kopfzeile von Hand aufbauen.
+//
+// Die Kopie, die hier stand (24px/600), war genau der Grund, warum sich das
+// nicht von aussen korrigieren liess: Angulars Emulated Encapsulation hängt an
+// Komponenten-Regeln ein [_ngcontent]-Attribut, das ihnen höhere Spezifität
+// gibt als der globalen Regel. Wer hier wieder etwas einträgt, koppelt diese
+// Seiten still vom Rest der Anwendung ab.

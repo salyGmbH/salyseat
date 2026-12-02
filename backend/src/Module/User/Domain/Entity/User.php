@@ -48,6 +48,15 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     #[ORM\Column]
     private \DateTimeImmutable $createdAt;
 
+    /**
+     * Zeitpunkt der letzten Passwortänderung durch den Nutzer (Reset-Link oder
+     * "Passwort ändern"). JWTs sind stateless und gelten bis zu 30 Tage; alle
+     * Tokens mit `iat` VOR diesem Zeitpunkt werden von PasswordChangedJwtListener
+     * abgelehnt. null = noch nie geändert → keine Einschränkung.
+     */
+    #[ORM\Column(nullable: true)]
+    private ?\DateTimeImmutable $passwordChangedAt = null;
+
     public function __construct(string $email, array $roles = ['ROLE_TENANT_ADMIN'])
     {
         $this->id = Uuid::v7();
@@ -87,9 +96,35 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
         return in_array('ROLE_SUPER_ADMIN', $this->roles, true);
     }
 
+    /**
+     * Vor- und Nachname zusammengesetzt, oder null wenn beide leer sind.
+     *
+     * Gedacht als Anzeigename dort, wo kein Staff-Datensatz zum Benutzer
+     * gehört. Vorher fiel der Notizen-Serializer in dem Fall auf die E-Mail
+     * zurück — damit stand die Adresse des Erstellers auf jeder Notizkarte.
+     */
+    public function getDisplayName(): ?string
+    {
+        $name = trim(($this->firstName ?? '') . ' ' . ($this->lastName ?? ''));
+
+        return $name === '' ? null : $name;
+    }
+
     public function setPassword(string $hashedPassword): void
     {
         $this->password = $hashedPassword;
+    }
+
+    /** Setzt das Passwort UND macht alle bisher ausgestellten JWTs ungültig. */
+    public function changePassword(string $hashedPassword, \DateTimeImmutable $now): void
+    {
+        $this->password          = $hashedPassword;
+        $this->passwordChangedAt = $now;
+    }
+
+    public function getPasswordChangedAt(): ?\DateTimeImmutable
+    {
+        return $this->passwordChangedAt;
     }
     public function setTenant(?Tenant $tenant): void
     {

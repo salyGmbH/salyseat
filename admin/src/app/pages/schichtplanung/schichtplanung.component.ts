@@ -11,6 +11,8 @@ import { ReservationsService } from '../../services/reservations.service';
 import { Reservation } from '../../services/reservation.types';
 import { SchichtplanungService } from '../../services/schichtplanung.service';
 import { TenantSettingsService, ConfigItem } from '../../services/tenant-settings.service';
+import { StaffIdCheckService, StaffIdSession } from '../../services/staff-id-check.service';
+import { AuditHistoryComponent } from '../../shared/audit-history/audit-history.component';
 import { forkJoin, of } from 'rxjs';
 import { catchError } from 'rxjs/operators';
 import jsPDF from 'jspdf';
@@ -164,7 +166,7 @@ function weekNumber(d: Date): number {
 @Component({
   selector: 'app-schichtplanung',
   standalone: true,
-  imports: [CommonModule, FormsModule, MatIconModule, TranslateModule],
+  imports: [CommonModule, FormsModule, MatIconModule, TranslateModule, AuditHistoryComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './schichtplanung.component.html',
   styleUrl: './schichtplanung.component.scss',
@@ -174,6 +176,31 @@ export class SchichtplanungComponent implements OnInit {
   private readonly reservationsApi     = inject(ReservationsService);
   private readonly spService           = inject(SchichtplanungService);
   private readonly tenantSettings      = inject(TenantSettingsService);
+  private readonly staffIdCheck        = inject(StaffIdCheckService);
+
+  /**
+   * Mitarbeiter-ID nur einmal pro Seitenbesuch abfragen — beim Planen einer Woche
+   * wären es sonst Dutzende Abfragen. Lebt mit der Komponente: Seite verlassen
+   * und zurückkehren fragt erneut. Sichtbar oben als "Bearbeitet als … · Wechseln".
+   */
+  readonly staffSession = new StaffIdSession();
+
+  /**
+   * Zeitraum für "Aktivität": nur Änderungen an Schichten der angezeigten Woche
+   * bzw. des angezeigten Tages (Bezugsdatum der Schicht, nicht Änderungszeitpunkt).
+   */
+  readonly activityRange = computed(() => {
+    if (this.viewMode() === 'day') {
+      const d = this.selectedDayIso();
+      return { from: d, to: d, heading: 'Aktivität an diesem Tag', scope: 'diesem Tag' };
+    }
+    const days = this.weekDays();
+    return { from: isoDate(days[0]), to: isoDate(days[days.length - 1]), heading: 'Aktivität dieser Woche', scope: 'dieser Woche' };
+  });
+
+  /** "Letzte Aktivität" (Audit-Trail) nach jeder protokollierten Aktion neu laden. */
+  readonly historyReload = signal(0);
+  private bumpHistory(): void { this.historyReload.update(n => n + 1); }
 
   // ── Basis-State ──────────────────────────────────────────────────────────
   readonly employees  = signal<StaffMember[]>([]);
@@ -644,6 +671,10 @@ export class SchichtplanungComponent implements OnInit {
     const map: Record<string, string> = { preferred: 'star', available: 'check_circle', unavailable: 'cancel' };
     return type ? (map[type] ?? '') : '';
   }
+  /** Tooltip für das Verfügbarkeits-Icon in leeren Zellen (ersetzt die frühere Legende). */
+  availLabel(type: AvailType | null): string {
+    return this.availTypes.find(a => a.key === type)?.label ?? '';
+  }
   availColor(type: AvailType | null): string {
     const map: Record<string, string> = { preferred: '#22c55e', available: '#94a3b8', unavailable: '#ef4444' };
     return type ? (map[type] ?? 'transparent') : 'transparent';
@@ -734,12 +765,20 @@ export class SchichtplanungComponent implements OnInit {
         startTime: e.startTime, endTime: e.endTime, note: e.note,
       }));
     if (!newShifts.length) return;
+    this.staffIdCheck.run('shift_edit', performedBy => this.saveBulk(newShifts, 'template', performedBy?.employeeNumber), undefined, this.staffSession);
+  }
+
+  /** Optimistisch einfügen, dann gesammelt speichern (Vorlage / Vorwoche). */
+  private saveBulk(newShifts: Shift[], source: 'copy_week' | 'template', performedBy?: number): void {
     this.shifts.update(list => [...list, ...newShifts]);
-    this.spService.bulkUpsertShifts(newShifts).subscribe({
-      next: saved => this.shifts.update(list => {
-        const tempIds = new Set(newShifts.map(s => s.id));
-        return [...list.filter(s => !tempIds.has(s.id)), ...saved];
-      }),
+    this.spService.bulkUpsertShifts(newShifts, source, performedBy).subscribe({
+      next: saved => {
+        this.shifts.update(list => {
+          const tempIds = new Set(newShifts.map(s => s.id));
+          return [...list.filter(s => !tempIds.has(s.id)), ...saved];
+        });
+        this.bumpHistory();
+      },
     });
   }
 
@@ -760,13 +799,7 @@ export class SchichtplanungComponent implements OnInit {
       }
     }
     if (!newShifts.length) return;
-    this.shifts.update(list => [...list, ...newShifts]);
-    this.spService.bulkUpsertShifts(newShifts).subscribe({
-      next: saved => this.shifts.update(list => {
-        const tempIds = new Set(newShifts.map(s => s.id));
-        return [...list.filter(s => !tempIds.has(s.id)), ...saved];
-      }),
-    });
+    this.staffIdCheck.run('shift_edit', performedBy => this.saveBulk(newShifts, 'copy_week', performedBy?.employeeNumber), undefined, this.staffSession);
   }
 
   // ── Tausch-Anfragen ───────────────────────────────────────────────────────
@@ -797,6 +830,10 @@ export class SchichtplanungComponent implements OnInit {
   }
 
   resolveSwap(id: string, accept: boolean): void {
+    this.staffIdCheck.run('shift_swap', performedBy => this.doResolveSwap(id, accept, performedBy?.employeeNumber), undefined, this.staffSession);
+  }
+
+  private doResolveSwap(id: string, accept: boolean, performedBy?: number): void {
     const req = this.swapRequests().find(s => s.id === id);
     if (req && accept) {
       const shiftA = this.getShift(req.fromEmployeeId, req.date);
@@ -807,19 +844,21 @@ export class SchichtplanungComponent implements OnInit {
           if (s.id === shiftB.id) return { ...s, employeeId: req.fromEmployeeId };
           return s;
         }));
-        this.spService.reassignShift(shiftA.id, req.toEmployeeId).subscribe();
-        this.spService.reassignShift(shiftB.id, req.fromEmployeeId).subscribe();
+        this.spService.reassignShift(shiftA.id, req.toEmployeeId, 'swap').subscribe();
+        this.spService.reassignShift(shiftB.id, req.fromEmployeeId, 'swap').subscribe();
       } else if (shiftA && !shiftB) {
         this.shifts.update(list => list.map(s =>
           s.id === shiftA.id ? { ...s, employeeId: req.toEmployeeId } : s
         ));
-        this.spService.reassignShift(shiftA.id, req.toEmployeeId).subscribe();
+        this.spService.reassignShift(shiftA.id, req.toEmployeeId, 'swap').subscribe();
       }
     }
     this.swapRequests.update(list => list.map(s =>
       s.id === id ? { ...s, status: accept ? 'accepted' : 'rejected' } : s
     ));
-    this.spService.updateSwapStatus(id, accept ? 'accepted' : 'rejected').subscribe();
+    this.spService.updateSwapStatus(id, accept ? 'accepted' : 'rejected', performedBy).subscribe({
+      next: () => this.bumpHistory(),
+    });
   }
 
   deleteSwap(id: string): void {
@@ -851,6 +890,12 @@ export class SchichtplanungComponent implements OnInit {
   }
 
   savePopup(): void {
+    if (!this.popup()) return;
+    // Popup bleibt offen, bis die Mitarbeiter-ID bestätigt ist (falls aktiviert).
+    this.staffIdCheck.run('shift_edit', performedBy => this.doSavePopup(performedBy?.employeeNumber), undefined, this.staffSession);
+  }
+
+  private doSavePopup(performedBy?: number): void {
     const p = this.popup();
     if (!p) return;
     const shift: Shift = {
@@ -862,10 +907,13 @@ export class SchichtplanungComponent implements OnInit {
       const without = list.filter(s => !(s.employeeId === shift.employeeId && s.date === shift.date));
       return [...without, shift];
     });
-    this.spService.upsertShift(shift).subscribe({
-      next: saved => this.shifts.update(list =>
-        list.map(s => s.employeeId === saved.employeeId && s.date === saved.date ? saved : s)
-      ),
+    this.spService.upsertShift(shift, performedBy).subscribe({
+      next: saved => {
+        this.shifts.update(list =>
+          list.map(s => s.employeeId === saved.employeeId && s.date === saved.date ? saved : s)
+        );
+        this.bumpHistory();
+      },
     });
     this.popup.set(null);
     // Tagesansicht zeigt immer nur einen Tag — nach dem Speichern direkt dorthin
@@ -875,11 +923,16 @@ export class SchichtplanungComponent implements OnInit {
   }
 
   deleteShift(): void {
+    if (!this.popup()?.shift) return;
+    this.staffIdCheck.run('shift_edit', performedBy => this.doDeleteShift(performedBy?.employeeNumber), undefined, this.staffSession);
+  }
+
+  private doDeleteShift(performedBy?: number): void {
     const p = this.popup();
     if (!p?.shift) return;
     const shiftId = p.shift.id;
     this.shifts.update(list => list.filter(s => s.id !== shiftId));
-    this.spService.deleteShift(shiftId).subscribe();
+    this.spService.deleteShift(shiftId, performedBy).subscribe({ next: () => this.bumpHistory() });
     this.popup.set(null);
     this.syncSelectedDayTo(p.date);
   }

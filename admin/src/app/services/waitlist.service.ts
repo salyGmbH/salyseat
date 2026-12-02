@@ -17,6 +17,15 @@ export interface WaitlistEntry {
   party_size: number;
   requested_at: string;
   created_at: string;
+  /**
+   * 'widget' = echter Warteliste-Eintrag aus dem Buchungswidget (ausgebuchter
+   * Slot). 'reservation' = synthetisch aus einer normal angelegten
+   * Reservierung OHNE Tisch gebildet (z. B. manuell im Raum erstellt) — nur
+   * im tenant-weiten Aufruf (include_reservations) enthalten. Fehlt das Feld
+   * (ältere Backend-Antwort), als 'widget' behandeln.
+   */
+  source?: 'widget' | 'reservation';
+  reservation_id?: string | null;
 }
 
 export interface WaitlistListResponse {
@@ -31,10 +40,13 @@ export class WaitlistService {
   private readonly http = inject(HttpClient);
   private readonly base = '/api/v1/admin/waitlist';
 
-  list(status?: WaitlistEntryStatus, venueId?: string): Observable<WaitlistListResponse> {
+  list(status?: WaitlistEntryStatus, venueId?: string, includeReservations = false): Observable<WaitlistListResponse> {
     const params = new URLSearchParams();
     if (status) params.set('status', status);
     if (venueId) params.set('venue_id', venueId);
+    // Nur beim tenant-weiten Aufruf (kein venueId) sinnvoll — mischt manuell
+    // angelegte Reservierungen ohne Tisch mit ein (s. WaitlistEntry.source).
+    if (includeReservations) params.set('include_reservations', '1');
     const qs = params.toString();
     return this.http.get<WaitlistListResponse>(`${this.base}${qs ? '?' + qs : ''}`);
   }

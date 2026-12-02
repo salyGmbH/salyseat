@@ -41,7 +41,7 @@
   }
 
   &__title {
-    font-size: 13px;
+    font-size: calc(13px * var(--fs-scale));
     font-weight: 700;
     color: #d97706;
     text-transform: uppercase;
@@ -54,7 +54,7 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 4px 6px;
-    font-size: 14px;
+    font-size: calc(14px * var(--fs-scale));
     color: $color-text;
 
     strong {
@@ -64,13 +64,13 @@
   }
 
   &__sep {
-    font-size: 12px;
+    font-size: calc(12px * var(--fs-scale));
     color: $color-text-muted;
     padding: 0 2px;
   }
 
   &__sub {
-    font-size: 13px;
+    font-size: calc(13px * var(--fs-scale));
     color: $color-text-muted;
   }
 
@@ -78,7 +78,7 @@
     display: inline-flex;
     align-items: center;
     gap: 5px;
-    font-size: 12px;
+    font-size: calc(12px * var(--fs-scale));
     font-weight: 600;
     color: #d97706;
     text-decoration: none;
@@ -89,7 +89,7 @@
     flex-shrink: 0;
     transition: background .15s, border-color .15s;
 
-    mat-icon { font-size: 15px; }
+    mat-icon { font-size: calc(15px * var(--fs-scale)); }
 
     &:hover {
       background: rgba(251,191,36,.12);
@@ -124,26 +124,9 @@
 }
 
 // ─── Header ───────────────────────────────────────────────────────────────────
-.page-header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-
-  .page-title {
-    margin: 0 0 4px;
-    font-size: 24px;
-    font-weight: 700;
-    color: $color-text-on-dark;
-    letter-spacing: -0.3px;
-  }
-
-  .page-subtitle {
-    margin: 0;
-    font-size: 13px;
-    color: $color-text-muted;
-    text-transform: capitalize;
-  }
-}
+// .page-header, .page-title und .page-subtitle stehen jetzt global in
+// styles.scss — diese Werte waren die Vorlage dafür. Lokal bleibt nur, was
+// wirklich nur diese Seite betrifft.
 
 .header-right {
   display: flex;
@@ -155,11 +138,11 @@
   display: flex;
   align-items: center;
   gap: 5px;
-  font-size: 11.5px;
+  font-size: calc(11.5px * var(--fs-scale));
   color: $color-text-muted;
   opacity: 0.7;
 
-  mat-icon { font-size: 13px; width: 13px; height: 13px; }
+  mat-icon { font-size: calc(13px * var(--fs-scale)); width: calc(13px * var(--fs-scale)); height: calc(13px * var(--fs-scale)); }
 }
 
 .btn-refresh {
@@ -180,7 +163,7 @@
 
   &:disabled { opacity: 0.4; cursor: default; }
 
-  mat-icon { font-size: 18px; width: 18px; height: 18px; }
+  mat-icon { font-size: calc(18px * var(--fs-scale)); width: calc(18px * var(--fs-scale)); height: calc(18px * var(--fs-scale)); }
 }
 
 // ─── Loading / Error ─────────────────────────────────────────────────────────
@@ -189,7 +172,7 @@
   align-items: center;
   gap: 12px;
   color: $color-text-muted;
-  font-size: 14px;
+  font-size: calc(14px * var(--fs-scale));
 }
 
 .spinner {
@@ -212,7 +195,7 @@
   border: 1px solid rgba(239, 68, 68, 0.2);
   border-radius: 10px;
   color: #ef4444;
-  font-size: 14px;
+  font-size: calc(14px * var(--fs-scale));
 }
 
 // ─── Dash-Section ─────────────────────────────────────────────────────────────
@@ -224,7 +207,7 @@
 
 .section-label {
   margin: 0;
-  font-size: 12px;
+  font-size: calc(12px * var(--fs-scale));
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.07em;
@@ -233,7 +216,7 @@
   align-items: center;
   gap: 6px;
 
-  mat-icon { font-size: 15px; width: 15px; height: 15px; }
+  mat-icon { font-size: calc(15px * var(--fs-scale)); width: calc(15px * var(--fs-scale)); height: calc(15px * var(--fs-scale)); }
 }
 
 .section-label-row {
@@ -246,13 +229,13 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 12px;
+  font-size: calc(12px * var(--fs-scale));
   font-weight: 500;
   color: $color-primary;
   text-decoration: none;
   transition: opacity 0.15s;
 
-  mat-icon { font-size: 14px; width: 14px; height: 14px; }
+  mat-icon { font-size: calc(14px * var(--fs-scale)); width: calc(14px * var(--fs-scale)); height: calc(14px * var(--fs-scale)); }
 
   &:hover { opacity: 0.75; }
 }
@@ -261,7 +244,9 @@
 .hero-grid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 14px;
+  // 12px statt 14px — muss mit dem Gap von .quick-grid/.main-layout identisch
+  // sein, sonst verschieben sich die Kartenkanten von Zeile zu Zeile.
+  gap: 12px;
 
   @media (max-width: 900px) { grid-template-columns: repeat(2, 1fr); }
   @media (max-width: 480px) { grid-template-columns: 1fr; }
@@ -290,9 +275,9 @@
     margin-bottom: 4px;
 
     mat-icon {
-      font-size: 20px;
-      width: 20px;
-      height: 20px;
+      font-size: calc(20px * var(--fs-scale));
+      width: calc(20px * var(--fs-scale));
+      height: calc(20px * var(--fs-scale));
       color: $color-primary;
     }
   }
@@ -303,8 +288,13 @@
     gap: 1px;
   }
 
+  // 30px statt 38px. Die Kachel zeigt fast immer eine ein- bis dreistellige
+  // Zahl — die ist auch bei 30px aus zwei Metern lesbar, und mit dem Faktor 1,20
+  // auf dem Desktop landet sie ohnehin wieder bei 36px. Bei 38px mal 1,20 sass
+  // die Zahl so dominant in der Kachel, dass die Beschriftung darunter, die
+  // erst sagt *was* gezählt wird, daneben zur Fussnote wurde.
   &__value {
-    font-size: 38px;
+    font-size: calc(30px * var(--fs-scale));
     font-weight: 700;
     color: $color-text-on-dark;
     line-height: 1;
@@ -313,13 +303,13 @@
   }
 
   &__label {
-    font-size: 14px;
+    font-size: calc(14px * var(--fs-scale));
     color: $color-text-muted;
     font-weight: 500;
   }
 
   &__sub {
-    font-size: 13px;
+    font-size: calc(13px * var(--fs-scale));
     color: $color-text-muted;
 
     &--warn { color: #f97316; font-weight: 500; }
@@ -372,11 +362,11 @@
   gap: 5px;
   padding: 5px 12px;
   border-radius: 999px;
-  font-size: 12px;
+  font-size: calc(12px * var(--fs-scale));
   font-weight: 500;
   border: 1px solid transparent;
 
-  mat-icon { font-size: 14px; width: 14px; height: 14px; }
+  mat-icon { font-size: calc(14px * var(--fs-scale)); width: calc(14px * var(--fs-scale)); height: calc(14px * var(--fs-scale)); }
 
   &--confirmed {
     background: rgba(var(--color-primary-rgb), 0.10);
@@ -418,9 +408,23 @@
   border: 1px dashed $color-border;
   border-radius: 12px;
   color: $color-text-muted;
-  font-size: 13px;
+  font-size: calc(13px * var(--fs-scale));
 
-  mat-icon { font-size: 20px; opacity: 0.5; }
+  mat-icon {
+    font-size: calc(20px * var(--fs-scale));
+    width: calc(30px * var(--fs-scale));
+    height: calc(20px * var(--fs-scale));
+    opacity: 0.5;
+  }
+}
+
+// Leerer Zustand im Reservierungs-Panel: Das Panel ist auf Desktop jetzt so
+// hoch wie die linke Spalte. Der gestrichelte Hinweis-Kasten füllt diese Höhe
+// mit und zentriert seinen Text — sonst klebte er oben und darunter blieb eine
+// große leere Fläche im Panel.
+.res-panel .empty-state {
+  flex: 1;
+  justify-content: center;
 }
 
 .res-list {
@@ -445,7 +449,7 @@
   &:hover { background: rgba(var(--color-text-rgb), 0.025); }
 
   &__time {
-    font-size: 14px;
+    font-size: calc(14px * var(--fs-scale));
     font-weight: 700;
     color: $color-text-on-dark;
     font-variant-numeric: tabular-nums;
@@ -462,7 +466,7 @@
   }
 
   &__name {
-    font-size: 14px;
+    font-size: calc(14px * var(--fs-scale));
     font-weight: 500;
     color: $color-text-on-dark;
     white-space: nowrap;
@@ -474,10 +478,10 @@
     display: flex;
     align-items: center;
     gap: 6px;
-    font-size: 11.5px;
+    font-size: calc(11.5px * var(--fs-scale));
     color: $color-text-muted;
 
-    mat-icon { font-size: 13px; width: 13px; height: 13px; }
+    mat-icon { font-size: calc(13px * var(--fs-scale)); width: calc(13px * var(--fs-scale)); height: calc(13px * var(--fs-scale)); }
   }
 
   &__right {
@@ -488,7 +492,7 @@
   }
 
   &__table {
-    font-size: 11px;
+    font-size: calc(11px * var(--fs-scale));
     color: $color-text-muted;
     background: rgba(var(--color-text-rgb), 0.06);
     padding: 3px 8px;
@@ -503,7 +507,7 @@
   align-items: center;
   padding: 3px 10px;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: calc(11px * var(--fs-scale));
   font-weight: 600;
   white-space: nowrap;
 
@@ -542,7 +546,7 @@
 .preview-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
-  gap: 14px;
+  gap: 12px;   // einheitlicher Gap über alle Dashboard-Raster
 
   @media (max-width: 600px) { grid-template-columns: 1fr; }
 }
@@ -560,17 +564,21 @@
     display: flex;
     align-items: center;
     gap: 7px;
-    font-size: 12px;
+    font-size: calc(12px * var(--fs-scale));
     font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.06em;
     color: $color-text-muted;
 
-    mat-icon { font-size: 15px; width: 15px; height: 15px; color: $color-primary; }
+    mat-icon { font-size: calc(15px * var(--fs-scale)); width: calc(15px * var(--fs-scale)); height: calc(15px * var(--fs-scale)); color: $color-primary; }
   }
 
+  // Zwei Stufen unter der Heute-Kachel oben (30px): "Morgen" und "Diese Woche"
+  // sind ein Ausblick, keine Kennzahl, die man im Betrieb im Blick behält. Die
+  // Grössenstaffel soll das auch zeigen — vorher standen beide praktisch gleich
+  // gross da.
   &__value {
-    font-size: 36px;
+    font-size: calc(26px * var(--fs-scale));
     font-weight: 700;
     color: $color-text-on-dark;
     line-height: 1;
@@ -587,10 +595,10 @@
       display: inline-flex;
       align-items: center;
       gap: 5px;
-      font-size: 12px;
+      font-size: calc(12px * var(--fs-scale));
       color: $color-text-muted;
 
-      mat-icon { font-size: 13px; width: 13px; height: 13px; }
+      mat-icon { font-size: calc(13px * var(--fs-scale)); width: calc(13px * var(--fs-scale)); height: calc(13px * var(--fs-scale)); }
     }
   }
 
@@ -638,13 +646,13 @@
   gap: 7px;
   padding: 8px 14px;
   border-radius: 10px;
-  font-size: 13px;
+  font-size: calc(13px * var(--fs-scale));
   font-weight: 500;
   color: $color-text-muted;
   background: rgba(var(--color-text-rgb), 0.04);
   border: 1px solid $color-border;
 
-  mat-icon { font-size: 16px; width: 16px; height: 16px; color: $color-primary; }
+  mat-icon { font-size: calc(16px * var(--fs-scale)); width: calc(16px * var(--fs-scale)); height: calc(16px * var(--fs-scale)); color: $color-primary; }
 
   &--info {
     background: rgba(99, 102, 241, 0.07);
@@ -671,8 +679,21 @@
 // ─── 2-Spalten Haupt-Layout ───────────────────────────────────────────────────
 .main-layout {
   display: grid;
-  grid-template-columns: 1fr 340px;
-  gap: 24px;
+  // Dasselbe Spaltenraster wie .quick-grid (Schnellzugriff) darüber: 4 gleich
+  // breite Spalten mit 12px Gap. Die linke Spalte belegt davon 3, das
+  // Reservierungs-Panel rechts genau 1.
+  //
+  // Vorher: `1fr 340px` mit 24px Gap. Das Panel hatte damit eine feste Breite,
+  // die mit keiner Karte darüber korrespondierte — seine linke Kante lag je
+  // nach Fensterbreite irgendwo mitten unter der vierten Schnellzugriff-Karte.
+  // Genau das wirkte unstimmig. Mit identischem Raster fluchten jetzt alle
+  // Kartenkanten über alle Zeilen hinweg (Schnellzugriff → Heute → Panel).
+  //
+  // Voraussetzung dafür: .hero-grid (3 Spalten in der linken Region) nutzt
+  // denselben 12px-Gap — nur dann ist eine hero-Spalte exakt so breit wie eine
+  // quick-card-Spalte.
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
   // WICHTIG: NICHT "stretch" — das würde die linke Spalte künstlich auf die
   // (potenziell höhere) rechte Spalte strecken. Da die rechte Spalte ihre
   // max-height per ResizeObserver von der GERENDERTEN Höhe der linken Spalte
@@ -682,16 +703,31 @@
   // eigene, echte Inhaltshöhe behalten.
   align-items: start;
 
-  @media (max-width: 1000px) { grid-template-columns: 1fr; }
+  // Unter 1000px stapeln sich beide Spalten. Dann müssen auch die span-Werte
+  // zurückgesetzt werden, sonst legt der Grid-Algorithmus implizite Spalten an
+  // und das Layout bricht auseinander.
+  @media (max-width: 1000px) {
+    grid-template-columns: 1fr;
+
+    .main-layout__left,
+    .main-layout__right { grid-column: auto; }
+
+    // Gestapelte Spalten: die im Template gesetzte min-height (= Höhe der
+    // linken Spalte) würde das Panel hier sinnlos in die Länge ziehen.
+    // !important ist nötig, weil es sich um einen Inline-Style handelt.
+    .main-layout__right { min-height: 0 !important; }
+  }
 }
 
 .main-layout__left {
+  grid-column: span 3;
   display: flex;
   flex-direction: column;
   gap: 24px;
 }
 
 .main-layout__right {
+  grid-column: span 1;
   margin-top: 27px;
   display: flex;
   flex-direction: column;
@@ -740,7 +776,7 @@
     justify-content: center;
     flex-shrink: 0;
 
-    mat-icon { font-size: 19px; width: 19px; height: 19px; }
+    mat-icon { font-size: calc(19px * var(--fs-scale)); width: calc(19px * var(--fs-scale)); height: calc(19px * var(--fs-scale)); }
   }
 
   &__body {
@@ -750,7 +786,7 @@
   }
 
   &__value {
-    font-size: 22px;
+    font-size: calc(22px * var(--fs-scale));
     font-weight: 700;
     color: $color-text-on-dark;
     line-height: 1;
@@ -758,7 +794,7 @@
   }
 
   &__label {
-    font-size: 11px;
+    font-size: calc(11px * var(--fs-scale));
     color: $color-text-muted;
     font-weight: 500;
   }
@@ -797,7 +833,7 @@
   justify-content: center;
   background: rgba(var(--color-primary-rgb), 0.14);
   color: $color-primary;
-  font-size: 10px;
+  font-size: calc(10px * var(--fs-scale));
   font-weight: 700;
   padding: 1px 6px;
   border-radius: 999px;
@@ -852,7 +888,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 11px;
+    font-size: calc(11px * var(--fs-scale));
     font-weight: 700;
     color: $color-text-muted;
     flex-shrink: 0;
@@ -868,7 +904,7 @@
   }
 
   &__name {
-    font-size: 13px;
+    font-size: calc(13px * var(--fs-scale));
     font-weight: 600;
     color: $color-text-on-dark;
     white-space: nowrap;
@@ -877,7 +913,7 @@
   }
 
   &__meta {
-    font-size: 11px;
+    font-size: calc(11px * var(--fs-scale));
     color: $color-text-muted;
     display: flex;
     align-items: center;
@@ -964,7 +1000,7 @@
     justify-content: center;
     flex-shrink: 0;
 
-    mat-icon { font-size: 19px; width: 19px; height: 19px; }
+    mat-icon { font-size: calc(19px * var(--fs-scale)); width: calc(19px * var(--fs-scale)); height: calc(19px * var(--fs-scale)); }
 
     &--primary { background: rgba(var(--color-primary-rgb), 0.12); mat-icon { color: $color-primary; } }
     &--accent  { background: var(--accent-soft-bg);  mat-icon { color: $color-accent-text;  } }
@@ -974,13 +1010,13 @@
 
   &__label {
     flex: 1;
-    font-size: 13px;
+    font-size: calc(13px * var(--fs-scale));
     font-weight: 500;
     color: $color-text-on-dark;
   }
 
   &__arrow {
-    font-size: 16px;
+    font-size: calc(16px * var(--fs-scale));
     width: 16px;
     height: 16px;
     color: $color-text-muted;
@@ -1036,12 +1072,12 @@
     color: #f0f0f0;
     flex-shrink: 0;
 
-    mat-icon { font-size: 20px; width: 20px; height: 20px; }
+    mat-icon { font-size: calc(20px * var(--fs-scale)); width: calc(20px * var(--fs-scale)); height: calc(20px * var(--fs-scale)); }
   }
 
   &__title {
     flex: 1;
-    font-size: 15px;
+    font-size: calc(15px * var(--fs-scale));
     font-weight: 700;
     color: $color-text;
     display: flex;
@@ -1059,7 +1095,7 @@
     border-radius: 99px;
     background: var(--color-primary);
     color: #f0f0f0;
-    font-size: 12px;
+    font-size: calc(12px * var(--fs-scale));
     font-weight: 700;
   }
 
@@ -1067,14 +1103,14 @@
     display: flex;
     align-items: center;
     gap: 4px;
-    font-size: 12.5px;
+    font-size: calc(12.5px * var(--fs-scale));
     font-weight: 600;
     color: var(--color-primary);
     text-decoration: none;
     opacity: .85;
     transition: opacity .15s;
 
-    mat-icon { font-size: 15px; width: 15px; height: 15px; }
+    mat-icon { font-size: calc(15px * var(--fs-scale)); width: calc(15px * var(--fs-scale)); height: calc(15px * var(--fs-scale)); }
 
     &:hover { opacity: 1; }
   }
@@ -1112,7 +1148,7 @@
     background: rgba(var(--color-primary-rgb), 0.14);
     color: var(--color-primary);
 
-    mat-icon { font-size: 22px; width: 22px; height: 22px; }
+    mat-icon { font-size: calc(22px * var(--fs-scale)); width: calc(22px * var(--fs-scale)); height: calc(22px * var(--fs-scale)); }
   }
 
   &__body {
@@ -1124,7 +1160,7 @@
   }
 
   &__guest {
-    font-size: 13px;
+    font-size: calc(13px * var(--fs-scale));
     font-weight: 700;
     color: var(--color-primary);
     letter-spacing: .2px;
@@ -1132,7 +1168,7 @@
 
   &__note {
     margin: 0;
-    font-size: 13.5px;
+    font-size: calc(13.5px * var(--fs-scale));
     color: $color-text;
     line-height: 1.45;
     word-break: break-word;
@@ -1142,11 +1178,11 @@
     display: flex;
     align-items: center;
     gap: 4px;
-    font-size: 12px;
+    font-size: calc(12px * var(--fs-scale));
     color: $color-text-muted;
     margin-top: 2px;
 
-    mat-icon { font-size: 14px; width: 14px; height: 14px; }
+    mat-icon { font-size: calc(14px * var(--fs-scale)); width: calc(14px * var(--fs-scale)); height: calc(14px * var(--fs-scale)); }
   }
 
   &__dismiss {
@@ -1164,7 +1200,7 @@
     transition: background .15s, border-color .15s, transform .1s;
     align-self: center;
 
-    mat-icon { font-size: 20px; width: 20px; height: 20px; }
+    mat-icon { font-size: calc(20px * var(--fs-scale)); width: calc(20px * var(--fs-scale)); height: calc(20px * var(--fs-scale)); }
 
     &:hover {
       background: var(--color-primary);
@@ -1190,4 +1226,69 @@ body:not(.dim-theme):not(.dark-theme) {
     border-color: rgba(var(--color-primary-rgb), 0.15);
     box-shadow: 0 1px 4px rgba(0,0,0,0.06);
   }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  DUNKELMODUS — Umrisse und Überfahr-Zustand
+//
+//  Gemessen liegt hier fast alles am unteren Rand: Panel zu Seitenhintergrund
+//  1,15:1, die Reservierungszeile zu ihrem Panel 1,08:1, der Rahmen aus
+//  $color-border (8 % Weiß) 1,22:1. Die Schrift dagegen steht bei 8,3–14,4:1.
+//  Das heißt: lesen kann man alles, aber *sehen*, wo ein Kasten anfängt und
+//  aufhört, kaum. Auf dem Bürobildschirm geht das noch durch; auf einem Tablet
+//  am Pass, schräg im Blickwinkel und mit Licht im Raum, sind 8 % Weiß das
+//  Erste, was in der Spiegelung verschwindet.
+//
+//  Deshalb der Rahmen und nicht die Fläche: Die Karten *sollen* sich flächig
+//  wenig vom Panel unterscheiden, sonst gäbe es im Dunkeln nur noch
+//  unterschiedliche Grautöne und die Gliederung Seite → Panel → Karte wäre weg.
+//  Der Umriss trennt, ohne diese Ordnung einzuebnen — 20 % Weiß bringt ihn von
+//  1,22 auf 1,74:1, also gut das Doppelte an Trennschärfe bei null Verlust an
+//  Hierarchie.
+//
+//  Absichtlich hier statt an der globalen Variable: die hängt an allen 33
+//  Komponenten, und was das Dashboard braucht, ist nicht automatisch für den
+//  Tischplan richtig.
+// ─────────────────────────────────────────────────────────────────────────────
+:host-context(body.dark-theme),
+:host-context(body.dim-theme) {
+
+  // Flächen ohne eigene Farbvariante. Hero- und Source-Cards sind hier bewusst
+  // nicht dabei: die tragen über ihre Modifier schon 25–30 % Farbe im Rahmen
+  // und sind damit ohnehin deutlich.
+  .preview-card,
+  .res-panel {
+    border-color: rgba(var(--color-border-rgb), 0.20);
+  }
+
+  // `:not(:hover)` ist Pflicht, kein Stilmittel: `body.dark-theme .rcr` ist
+  // spezifischer als `.rcr:hover` und hätte den Überfahr-Rahmen sonst
+  // plattgemacht — die Karte hätte auf den Zeiger nicht mehr reagiert.
+  .rcr:not(:hover),
+  .quick-card:not(:hover),
+  .btn-refresh:not(:hover) {
+    border-color: rgba(var(--color-border-rgb), 0.20);
+  }
+
+  // Dasselbe Muster: `.insight-chip--info` & Co. sind einklassige Modifier und
+  // stünden gegen diesen Selektor chancenlos da.
+  .insight-chip:not([class*='--']) { border-color: rgba(var(--color-border-rgb), 0.20); }
+
+  // Der Farbstreifen links und der Statuspunkt fallen auf die 8-%-Grundfarbe
+  // zurück, wenn eine Reservierung keinen Status trägt. Bei 3px Breite bzw. 7px
+  // Durchmesser ist das nichts mehr — ein Punkt, den man nicht sieht, ist kein
+  // Statusanzeiger.
+  .rcr__accent,
+  .rcr__status-dot { background: rgba(var(--color-border-rgb), 0.28); }
+
+  // Ein Rollbalken bei 8 % Weiß zeigt nicht an, dass es weitergeht.
+  .res-compact-list::-webkit-scrollbar-thumb { background: rgba(var(--color-border-rgb), 0.25); }
+
+  // ── Überfahr-Zustand ──────────────────────────────────────────────────────
+  // Die Zeile stand bei 6 % Weiß über 3 % Grundfläche — das sind 1,09:1
+  // Unterschied, ein Wert, der rechnerisch existiert und optisch nicht. Wer mit
+  // dem Zeiger über eine Liste fährt, will wissen, in welcher Zeile er steht;
+  // das ist bei 40 Namen untereinander die eigentliche Orientierungshilfe. Ein
+  // Überfahr-Zustand ist flüchtig, er darf deutlich sein.
+  .rcr:hover { background: rgba(var(--color-text-rgb), 0.09); }
 }

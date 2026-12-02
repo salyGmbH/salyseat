@@ -1,4 +1,4 @@
-import { Component, OnInit, AfterViewInit, OnDestroy, inject, signal, computed, ElementRef, ViewChild } from '@angular/core';
+import { Component, OnInit, AfterViewInit, AfterViewChecked, OnDestroy, inject, signal, computed, ElementRef, ViewChild } from '@angular/core';
 import { NgClass, DecimalPipe } from '@angular/common';
 import { MatIconModule } from '@angular/material/icon';
 import { RouterLink } from '@angular/router';
@@ -21,7 +21,7 @@ const REFRESH_INTERVAL_MS = 60_000; // 60 Sekunden
   templateUrl: './dashboard.component.html',
   styleUrl: './dashboard.component.scss',
 })
-export class DashboardComponent implements OnInit, AfterViewInit, OnDestroy {
+export class DashboardComponent implements OnInit, AfterViewInit, AfterViewChecked, OnDestroy {
   private readonly svc         = inject(DashboardService);
   private readonly resSvc      = inject(ReservationsService);
   private readonly guestsSvc   = inject(GuestsService);
@@ -286,8 +286,27 @@ export class DashboardComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   ngAfterViewInit(): void {
+    this.observeLeftColumn();
+  }
+
+  ngAfterViewChecked(): void {
+    this.observeLeftColumn();
+  }
+
+  /**
+   * Hängt den ResizeObserver an die linke Spalte — sobald sie im DOM ist.
+   *
+   * Wichtig: #leftCol liegt innerhalb von `@if (stats(); as s)`. Beim ersten
+   * ngAfterViewInit sind die Stats in aller Regel noch nicht geladen, die
+   * ViewChild-Referenz ist also leer und der Observer wurde nie gesetzt —
+   * damit blieb leftColHeight für immer null und die Höhenkopplung der
+   * rechten Spalte war faktisch wirkungslos. Deshalb wird bei jedem
+   * View-Check erneut geprüft; der Guard auf leftColObserver sorgt dafür,
+   * dass genau einmal beobachtet wird.
+   */
+  private observeLeftColumn(): void {
     const el = this.leftColRef?.nativeElement;
-    if (!el) return;
+    if (!el || this.leftColObserver) return;
     this.leftColObserver = new ResizeObserver(entries => {
       const h = entries[0]?.contentRect.height;
       if (h) this.leftColHeight.set(Math.round(h));

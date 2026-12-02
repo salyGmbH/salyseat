@@ -3,9 +3,8 @@
 
   <!-- Hero -->
   <div class="page-hero">
-    <div class="page-hero__icon"><mat-icon>inventory_2</mat-icon></div>
     <div class="page-hero__text">
-      <h2 class="page-hero__title">{{ 'packages.title' | translate }}</h2>
+      <h2 class="page-hero__title"><mat-icon>inventory_2</mat-icon> {{ 'packages.title' | translate }}</h2>
       <p class="page-hero__sub">{{ 'packages.subtitle' | translate }}</p>
     </div>
     <div class="page-hero__actions">
@@ -26,6 +25,11 @@
   <div class="info-box" [class.open]="infoOpen">
     {{ 'packages.info_text' | translate }}
   </div>
+
+  <!-- Letzte Aktivität (Audit-Trail) — gleiche Darstellung wie auf der Gutschein-Seite -->
+  <app-audit-history entityType="packages" variant="panel" heading="Letzte Aktivität"
+                     emptyHint="Noch keine Aktivität. Gespeichert wird nur, wenn die Mitarbeiter-ID-Abfrage für Packages aktiv ist (Einstellungen → Rechte)."
+                     [reloadKey]="historyReload" />
 
   <!-- Kategorie-Filter -->
   @if (packages.length) {

@@ -7,26 +7,22 @@
 // aber dem Full-Bleed-Editor (.room-editor, 100vh). Die Liste hier hat davon
 // nur die Nebenwirkung geerbt und klebte oben und an beiden Rändern.
 // overflow-y hier lokal, damit die Liste bei vielen Räumen trotzdem scrollt.
+// Diese Seite ist der einzige Ort, an dem das Padding lokal stehen MUSS: das
+// Layout setzt für :has(app-restaurant-plan) bewusst "padding: 0" — das gilt
+// dem Full-Bleed-Editor (.room-editor, 100vh), die Raum-Übersicht hier hat
+// davon nur die Nebenwirkung geerbt. Die Werte sind deshalb von Hand auf die
+// des Layouts gezogen (25px oben, 24px links, 10px rechts), sonst stünde die
+// Überschrift hier als einzige an einer anderen Position als überall sonst.
+// overflow-y lokal, damit die Liste bei vielen Räumen trotzdem scrollt.
 .restaurant-plan {
   height: 100%;
   box-sizing: border-box;
-  padding: 20px 15px 40px;
+  padding: 25px 10px 40px 24px;
   overflow-y: auto;
 }
 
-.page-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 32px;
-}
-
-.page-title {
-  margin: 0;
-  font-size: 24px;
-  font-weight: 600;
-  color: $color-text-on-dark;
-}
+// Aussehen und Schriftgröße kommen aus styles.scss.
+.page-header { margin-bottom: 32px; }
 
 .empty-state {
   display: flex;
@@ -699,6 +695,54 @@
 
   .label-edit-input {
     color: #000;
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  HELLMODUS — Tische, Wände und Dekor aufhellen
+//
+//  Die SVGs im Editor tragen ihre Farben als Präsentations-Attribute direkt im
+//  Markup (fill="#1a1f2e" usw.). Die Werte stammen aus dem Dark-Theme: auf dem
+//  hellen Canvas (#e8eaee) wirkten die Tische dadurch wie schwarze Blöcke.
+//
+//  Statt 96 Attribute im Template gegen CSS-Variablen zu tauschen — die in
+//  Präsentations-Attributen gar nicht ausgewertet würden, `fill="var(--x)"`
+//  ist ungültig — greifen hier Attribut-Selektoren. Eine CSS-Deklaration
+//  schlägt jedes Präsentations-Attribut, egal wie niedrig ihre Spezifität ist;
+//  die Attribute wirken nur als Rückfallwert für Dim/Dark, wo sie passen.
+//
+//  Farbwahl: Mittelgrau für die Möbelfläche (setzt sich klar vom Canvas ab und
+//  trägt die blaue Kontur weiter), dunkles Gold statt Signalgelb für die
+//  Akzente (Eingangspfeil, WC, Türgriff) — reines #ffb700 verschwindet auf
+//  hellem Grund fast.
+// ═══════════════════════════════════════════════════════════════════════════
+:host-context(body:not(.dim-theme):not(.dark-theme)) {
+  // Möbel-/Dekor-Körper: war fast schwarz
+  svg [fill="#1a1f2e"] {
+    fill: #c8d0dc;
+  }
+
+  // Akzente auf dem Möbelkörper (Eingangspfeil, Kassen-Display, WC, Türgriff)
+  svg [fill="#ffb700"]   { fill: #b45309; }
+  svg [stroke="#ffb700"] { stroke: #b45309; }
+
+  // "Textfeld"-Vorschau in der Palette: heller Text lag auf hellem Grund
+  svg [fill="#e1e1e1"] {
+    fill: #334155;
+    opacity: 1;
+  }
+
+  // Zusammengestellte Tische werden per CSS (nicht per Attribut) gelb umrandet
+  // — derselbe Grund, dieselbe dunklere Goldstufe.
+  .placed-table.is-merged svg rect:last-child,
+  .placed-table.is-merged svg circle:last-child {
+    stroke: #b45309;
+  }
+
+  // Mini-Tisch in der Hilfe-Legende: gleiche Fläche wie im echten Editor,
+  // sonst erklärt die Legende etwas, das anders aussieht als das Original.
+  .help-diagram__table {
+    background: #c8d0dc;
   }
 }
 
@@ -1420,6 +1464,54 @@
     &:hover { background: rgba(124, 77, 255, 0.22); }
 
     .btn-header__badge { background: rgba(124, 77, 255, 0.3); color: #f0f0f0; }
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  HELLMODUS — Kopfzeilen-Buttons: Beschriftung schwarz
+//
+//  "Raum / Tisch sperren" (gelb), "Raum löschen" (rot) und "Kombinationen"
+//  (violett) trugen ihre Zustandsfarbe auch im Text: #ffb700, #ef5350 und
+//  #b39dff sind für Dunkelflächen abgestimmt und liefen auf der hellen
+//  Kopfleiste (#f6f6f6) in den Untergrund — die Zahl im Abzeichen am
+//  stärksten, weil sie nur 11px groß ist.
+//
+//  Die Farbe bleibt trotzdem erhalten: sie sitzt weiterhin in Fläche und
+//  Rahmen, die Beschriftung und die Zahl übernehmen Schwarz. Rahmen und
+//  Abzeichen sind dafür etwas kräftiger, damit sich die drei Zustände ohne
+//  farbigen Text weiterhin klar unterscheiden.
+// ═══════════════════════════════════════════════════════════════════════════
+:host-context(body:not(.dim-theme):not(.dark-theme)) {
+  .btn-header--active,
+  .btn-header--danger,
+  .btn-header--combine {
+    color: #000;
+
+    mat-icon { color: inherit; }
+
+    .btn-header__badge { color: #000; }
+  }
+
+  .btn-header--active {
+    background: rgba(255, 183, 0, 0.22);
+    border-color: rgba(180, 83, 9, 0.5);
+    &:hover { background: rgba(255, 183, 0, 0.32); }
+
+    .btn-header__badge { background: rgba(255, 183, 0, 0.55); }
+  }
+
+  .btn-header--danger {
+    background: rgba(229, 57, 53, 0.14);
+    border-color: rgba(229, 57, 53, 0.45);
+    &:hover { background: rgba(229, 57, 53, 0.24); }
+  }
+
+  .btn-header--combine {
+    background: rgba(124, 77, 255, 0.16);
+    border-color: rgba(124, 77, 255, 0.5);
+    &:hover { background: rgba(124, 77, 255, 0.26); }
+
+    .btn-header__badge { background: rgba(124, 77, 255, 0.35); }
   }
 }
 

@@ -712,9 +712,49 @@
       width: 90%;
     }
 
+    // Nutzer laden Fotos, Logos und Hochkant-Bilder in beliebigen Formaten
+    // hoch. `cover` in einer festen 4:3-Box schneidet davon zwangsläufig etwas
+    // ab (Logos werden angeschnitten, Köpfe fehlen). Deshalb folgt die Box
+    // dem Bildformat (Höhe = 42 %…83 % der Breite, ≈ 2.4:1 … 1.2:1) und das
+    // <img> wird komplett gezeigt (`contain`). Nur bei Extremformaten bleiben
+    // Ränder, die eine unscharfe Kopie desselben Bildes füllt
+    // (`background: inherit` übernimmt das per [style.background-image]
+    // gesetzte Bild).
     &.has-image {
+      position: relative;
+      overflow: hidden;
+      isolation: isolate;
+      container-type: inline-size;
+      aspect-ratio: auto;
+      justify-content: flex-start;
       background-color: var(--preview-soft);
+      // Ohne das kachelt das Bild unter dem halbtransparenten Rahmen und ein
+      // Streifen der nächsten Kachel blitzt am Rand auf.
+      background-repeat: no-repeat;
+      background-clip: padding-box;
+
+      &::before {
+        content: '';
+        position: absolute;
+        inset: -24px;
+        background: inherit;
+        background-color: transparent;
+        background-size: cover;
+        background-position: center;
+        filter: blur(28px) saturate(1.1) brightness(0.72);
+        pointer-events: none;
+        z-index: -1;
+      }
     }
+  }
+
+  &__hero-img {
+    display: block;
+    width: 100%;
+    height: auto;
+    min-height: 42cqw;
+    max-height: min(83cqw, 40dvh);
+    object-fit: contain;
   }
 
   &__hero-hint {

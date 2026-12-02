@@ -9,13 +9,15 @@ import { GutscheineService, Voucher, VoucherStatus, CreateVoucherDto, VoucherIma
 import { GuestsService, Guest } from '../../services/guests.service';
 import { TenantSettingsService } from '../../services/tenant-settings.service';
 import { OpenDatePickerDirective } from '../../shared/directives/open-date-picker.directive';
+import { StaffIdCheckService } from '../../services/staff-id-check.service';
+import { AuditHistoryComponent } from '../../shared/audit-history/audit-history.component';
 
 type FilterTab = 'all' | 'active' | 'redeemed' | 'expired';
 
 @Component({
   selector: 'app-gutscheine',
   standalone: true,
-  imports: [FormsModule, DecimalPipe, MatIconModule, TranslateModule, OpenDatePickerDirective],
+  imports: [FormsModule, DecimalPipe, MatIconModule, TranslateModule, OpenDatePickerDirective, AuditHistoryComponent],
   templateUrl: './gutscheine.component.html',
   styleUrl: './gutscheine.component.scss',
 })
@@ -24,6 +26,12 @@ export class GutscheineComponent implements OnInit {
   private readonly guests         = inject(GuestsService);
   private readonly translate      = inject(TranslateService);
   private readonly tenantSettings = inject(TenantSettingsService);
+  private readonly staffIdCheck   = inject(StaffIdCheckService);
+
+  /** Gutschein, dessen Verlauf (Audit-Trail) aufgeklappt ist. */
+  readonly historyOpenId = signal<string | null>(null);
+  /** Hochzählen nach Erstellen/Einlösen/Löschen → Aktivität + Verlauf neu laden. */
+  readonly historyReload = signal(0);
 
   readonly vouchers = signal<Voucher[]>([]);
   readonly loading  = signal(true);
@@ -129,13 +137,20 @@ export class GutscheineComponent implements OnInit {
     if (!this.draft.recipientName.trim() || !this.draft.amount) return;
     this.creating = true;
 
+    // Mitarbeiter-ID-Abfrage (falls in Einstellungen → Rechte aktiviert);
+    // Abbruch gibt den Button wieder frei.
+    this.staffIdCheck.run('voucher_create', performedBy => this.doCreate(performedBy?.employeeNumber), () => this.creating = false);
+  }
+
+  private doCreate(performedByEmployeeNumber?: number): void {
     const emailTo: ('recipient' | 'admin')[] = [
       ...(this.emailToRecipient ? ['recipient' as const] : []),
       ...(this.emailToBuyer     ? ['admin'     as const] : []),
     ];
 
-    this.svc.create({ ...this.draft, emailTo } as CreateVoucherDto).subscribe(v => {
+    this.svc.create({ ...this.draft, emailTo } as CreateVoucherDto, performedByEmployeeNumber).subscribe(v => {
       this.vouchers.update(list => [v, ...list]);
+      this.historyReload.update(n => n + 1);
       this.showCreateModal = false;
       this.creating = false;
     });
@@ -199,11 +214,21 @@ export class GutscheineComponent implements OnInit {
       this.redeemError = this.translate.instant('gutscheine.redeem_amount_invalid');
       return;
     }
+    const target = this.redeemTarget;
     this.redeeming = true;
     this.redeemError = null;
-    this.svc.redeem(this.redeemTarget.id, this.redeemAmount).subscribe({
+    this.staffIdCheck.run(
+      'voucher_redeem',
+      performedBy => this.doRedeem(target, performedBy?.employeeNumber),
+      () => this.redeeming = false,
+    );
+  }
+
+  private doRedeem(target: Voucher, performedByEmployeeNumber?: number): void {
+    this.svc.redeem(target.id, this.redeemAmount, performedByEmployeeNumber).subscribe({
       next: updated => {
         this.vouchers.update(list => list.map(x => x.id === updated.id ? updated : x));
+        this.historyReload.update(n => n + 1);
         this.redeeming = false;
         this.showRedeemModal = false;
       },
@@ -250,8 +275,11 @@ export class GutscheineComponent implements OnInit {
   // ── Löschen ───────────────────────────────────────────────────────────────
   remove(v: Voucher): void {
     if (!confirm(this.translate.instant('gutscheine.btn_delete') + ': ' + v.code + '?')) return;
-    this.svc.delete(v.id).subscribe(() => {
-      this.vouchers.update(list => list.filter(x => x.id !== v.id));
+    this.staffIdCheck.run('voucher_delete', performedBy => {
+      this.svc.delete(v.id, performedBy?.employeeNumber).subscribe(() => {
+        this.vouchers.update(list => list.filter(x => x.id !== v.id));
+        this.historyReload.update(n => n + 1);
+      });
     });
   }
 

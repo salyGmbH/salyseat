@@ -180,6 +180,15 @@ export interface WidgetFunctionalConfig {
   wartelisteAntwortStunden?:   number;
   wartelisteHinweis?:          string;
   packageBuchung?:             boolean;
+  /** Essenswünsche (unverbindliche Vorauswahl aus der Speisekarte) aktiv? */
+  essenswuensche?:             boolean;
+}
+
+/** Speisekarte für die Essenswünsche — nur Rubriken mit Gerichten. */
+export interface PreorderMenuSection {
+  id:     string;
+  title:  string;
+  dishes: { id: string; name: string; description: string; price: string; allergene: string[] }[];
 }
 
 export type WidgetLang = 'de' | 'en';
@@ -195,6 +204,7 @@ export interface WidgetConfig {
   specialClosedRanges?: { date_from: string; date_to: string }[];
   allergene?:           WidgetAllergen[];
   packages?:            WidgetPackage[];
+  preorderMenu?:        PreorderMenuSection[];
   stripePublishableKey?: string | null;
   /** Automatische Rückgewinnungs-Mail aktiv? Steuert den Hinweis-Text beim Kontaktformular (§7 Abs. 3 UWG). */
   winbackEnabled?: boolean;
@@ -214,6 +224,8 @@ export interface CreateReservationPayload {
   duration_minutes?: number;
   packages?:         { package_id: string; quantity: number }[];
   kinder_stuehle?:   number;
+  /** Unverbindliche Essenswünsche — Name/Preis bestimmt der Server aus der Speisekarte. */
+  preorder_items?:   { dish_id: string; quantity: number }[];
 }
 
 export interface CreateReservationResponse {

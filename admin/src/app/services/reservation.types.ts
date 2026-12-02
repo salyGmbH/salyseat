@@ -18,6 +18,8 @@ export interface Reservation {
   ends_at: string;
   admin_notes: string | null;
   created_at: string;
+  /** ISO-Zeitpunkt des Wechsels in "cleanup" (null = nie/zurückgesetzt). */
+  checked_out_at?: string | null;
   guest_gasttypen: string[];
   guest_hinweise: string[];
   guest_id: string | null;
@@ -29,8 +31,10 @@ export interface Reservation {
   source?: 'online' | 'admin' | 'walk_in';
   // Gebuchte Packages mit Menge (falls im Widget ausgewählt) — Name/Preis als Snapshot zum Buchungszeitpunkt
   packages?: ReservationPackage[];
-  // Anzahl reservierter Kinderstühle
+  // Anzahl gebuchter Kinderstühle
   kinder_stuehle?: number;
+  // Unverbindliche Essenswünsche aus dem Widget (Snapshot zum Buchungszeitpunkt)
+  preorder_items?: { dish_id: string; dish_name: string; section_title: string | null; price: string | null; quantity: number }[];
 }
 
 export interface ReservationPackage {

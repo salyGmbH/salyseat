@@ -11,6 +11,7 @@ use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
+use Symfony\Bridge\Doctrine\Types\UuidType;
 use Symfony\Component\Console\Style\SymfonyStyle;
 
 /**
@@ -62,7 +63,12 @@ final class AutoCheckoutCommand extends Command
                    AND r.startsAt <  :dayEnd
                    AND r.status IN (:statuses)',
             )
-                ->setParameter('tenant', $tenant)
+                // Die UUID einzeln und mit Typ, nicht das Tenant-Objekt: bei
+                // einem Entity-Parameter bindet Doctrine dessen Uuid als Text
+                // gegen die BINARY(16)-Spalte. Das wirft keinen Fehler,
+                // sondern findet still nichts — der automatische Checkout
+                // hätte hier nie eine Reservierung gefunden.
+                ->setParameter('tenant', $tenant->getId(), UuidType::NAME)
                 ->setParameter('dayStart', $dayStart)
                 ->setParameter('dayEnd', $dayEnd)
                 ->setParameter('statuses', self::OPEN_STATUSES)

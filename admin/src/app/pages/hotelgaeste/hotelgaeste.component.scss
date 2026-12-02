@@ -11,12 +11,8 @@
 .hg__header {
   margin-bottom: 24px;
 }
-.hg__title {
-  display: flex; align-items: center; gap: 10px;
-  margin: 0 0 4px; font-size: 24px; font-weight: 700; color: $color-text-on-dark;
-  mat-icon { color: $color-accent-text; font-size: 28px; width: 28px; height: 28px; }
-}
-.hg__subtitle { margin: 0; font-size: 14px; color: $color-text-muted; }
+// .hg__title und .hg__subtitle sind entfallen — dieselben Werte stehen jetzt
+// global in .page-title / .page-subtitle.
 
 // ── Suche ───────────────────────────────────────────────────────────────────
 .hg__search-wrap {
@@ -79,10 +75,26 @@
   100% { box-shadow: 0 0 0 0   rgba(249, 115, 22, 0); }
 }
 
+// Zwei Spalten, zwei Zeilen: oben das Bildzeichen neben den Gastdaten, darunter
+// der Knopf über die volle Breite.
+//
+// Vorher standen Bildzeichen, Daten und Knopf nebeneinander in einer Reihe. Bei
+// 320px Kartenbreite blieben für die Daten nach Bildzeichen (42px), Knopf
+// (~180px) und Abständen nur rund 70px übrig — Name und E-Mail liefen deshalb
+// sichtbar über den Kartenrand hinaus. Der Knopf braucht seine Breite unteilbar
+// (white-space: nowrap), die Gastdaten sind das Nachgiebige; also wandert der
+// Knopf in eine eigene Zeile und die Daten bekommen die ganze Karte.
+//
+// `minmax(0, 1fr)` statt `1fr` für die Datenspalte: eine Rasterspalte ist von
+// sich aus mindestens so breit wie ihr Inhalt, eine lange E-Mail ohne
+// Trennstellen hätte die Spalte sonst wieder aufgespreizt und das Kürzen
+// weiter unten wirkungslos gemacht.
 .hg__card {
   background: $color-surface; border: 1px solid $color-border;
   border-radius: 12px; padding: 18px;
-  display: flex; gap: 14px; align-items: flex-start;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 12px 14px; align-items: start;
   transition: border-color .15s;
   &:hover { border-color: $color-accent-text; }
 
@@ -99,11 +111,17 @@
   font-size: 18px; font-weight: 700; flex-shrink: 0;
 }
 .hg__card-body {
-  flex: 1; min-width: 0;
+  min-width: 0;
 }
 .hg__card-name {
   font-size: 15px; font-weight: 600; color: $color-text-on-dark;
   margin-bottom: 6px; display: flex; align-items: center; gap: 6px;
+  min-width: 0;
+}
+// Gekürzt wird der Name selbst, nicht die Zeile: so bleibt die Landesfahne
+// dahinter immer sichtbar, statt mit aus der Karte geschoben zu werden.
+.hg__card-name-text {
+  min-width: 0;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .hg__flag { font-size: 16px; flex-shrink: 0; }
@@ -125,14 +143,34 @@
     color: #66bb6a;
   }
 }
-.hg__card-room {
+// Zimmernummer und Kontaktzeilen folgen demselben Bauplan: Symbol fest, Text
+// einzeilig und bei Bedarf mit "…" gekürzt.
+//
+// `flex-shrink: 0` am Symbol ist der entscheidende Teil — Flex-Elemente geben
+// sonst zuerst ihre Breite ab, und das Türsymbol wurde zum Strich gequetscht,
+// während der Text daneben weiterlief. `white-space: nowrap` am Text sorgt für
+// die eigentliche Bitte: "Zimmer" und die Nummer stehen nebeneinander statt
+// untereinander. `min-width: 0` hebt die Vorgabe auf, dass ein Flex-Element
+// nie schmaler als sein Inhalt wird — ohne sie greift das Kürzen nie.
+.hg__card-room,
+.hg__card-meta {
   display: flex; align-items: center; gap: 4px;
+  min-width: 0;
+
+  mat-icon { flex-shrink: 0; }
+
+  > span {
+    min-width: 0;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+}
+
+.hg__card-room {
   font-size: 13px; font-weight: 600; color: $color-accent-text;
   margin-bottom: 4px;
   mat-icon { font-size: 14px; width: 14px; height: 14px; }
 }
 .hg__card-meta {
-  display: flex; align-items: center; gap: 4px;
   font-size: 12px; color: $color-text-muted; margin-bottom: 3px;
   mat-icon { font-size: 13px; width: 13px; height: 13px; }
   &--muted { opacity: .6; }
@@ -145,8 +183,15 @@
     mat-icon { font-size: 13px; width: 13px; height: 13px; }
   }
 }
+// Volle Kartenbreite in der zweiten Rasterzeile — siehe Begründung an .hg__card.
 .hg__card-actions {
-  flex-shrink: 0; display: flex; flex-direction: column; gap: 6px;
+  grid-column: 1 / -1;
+  display: flex; gap: 6px;
+
+  // Der Knopf füllt die Zeile aus. Ein linksbündiger Knopf unter einem
+  // Bildzeichen wirkt wie vergessen; über die volle Breite liest er sich als
+  // die Handlung, um die es bei der Karte geht.
+  .hg__btn { flex: 1; justify-content: center; }
 }
 
 // ── Buttons ──────────────────────────────────────────────────────────────────

@@ -4,10 +4,17 @@ declare(strict_types=1);
 
 namespace App\Api\Controller\Admin;
 
+use App\Module\Audit\Application\AuditActor;
+use App\Module\Audit\Application\AuditActorResolver;
+use App\Module\Audit\Application\AuditLogger;
+use App\Module\Audit\Application\StaffIdCheckPolicy;
+use App\Module\Audit\Domain\Entity\AuditLogEntry;
+use App\Module\Reservation\Application\Audit\ReservationAuditSnapshot;
 use App\Module\Reservation\Application\Command\AdminCancelReservation\AdminCancelReservationCommand;
 use App\Module\Reservation\Application\Command\AdminCancelReservation\AdminCancelReservationHandler;
 use App\Module\Reservation\Application\Command\CompleteReservation\CompleteReservationCommand;
 use App\Module\Reservation\Application\Command\CompleteReservation\CompleteReservationHandler;
+use App\Module\Reservation\Domain\Exception\TableUnavailableException;
 use App\Module\Reservation\Application\Command\ConfirmReservation\ConfirmReservationCommand;
 use App\Module\Reservation\Application\Command\ConfirmReservation\ConfirmReservationHandler;
 use App\Module\Reservation\Application\Command\CreateReservation\CreateReservationCommand;
@@ -23,8 +30,8 @@ use App\Module\Reservation\Application\Query\GetReservation\GetReservationHandle
 use App\Module\Reservation\Application\Query\GetReservation\GetReservationQuery;
 use App\Module\Reservation\Application\Query\ListReservations\ListReservationsHandler;
 use App\Module\Reservation\Application\Query\ListReservations\ListReservationsQuery;
+use App\Module\Reservation\Domain\Entity\Reservation;
 use App\Module\Reservation\Domain\Repository\ReservationRepositoryInterface;
-use App\Module\Staff\Infrastructure\Persistence\DoctrineStaffRepository;
 use App\Module\Tenant\Domain\Entity\Tenant;
 use App\Module\User\Domain\Entity\User;
 use App\Module\Venue\Domain\Entity\Venue;
@@ -52,25 +59,56 @@ class ReservationController extends AbstractController
         private readonly ReopenReservationHandler $reopenHandler,
         private readonly ReservationRepositoryInterface $reservationRepo,
         private readonly EntityManagerInterface $em,
-        private readonly DoctrineStaffRepository $staffRepo,
+        private readonly AuditActorResolver $actorResolver,
+        private readonly AuditLogger $auditLogger,
     ) {}
 
-    /**
-     * Löst die optional mitgeschickte Mitarbeiter-Nummer (Audit-Trail, "Mitarbeiter-ID-Abfrage")
-     * auf einen Namen auf. Reiner Protokollierungszweck, keine Autorisierung — ist die Nummer
-     * ungültig/unbekannt, wird einfach nichts protokolliert statt die Aktion abzulehnen.
-     *
-     * @return array{0: ?int, 1: ?string}
-     */
-    private function resolvePerformedBy(array $data, Tenant $tenant): array
-    {
-        $number = (int) ($data['performed_by_employee_number'] ?? 0);
-        if ($number <= 0) {
-            return [null, null];
-        }
 
-        $staff = $this->staffRepo->findActiveByTenantAndNumber($tenant, $number);
-        return $staff !== null ? [$number, $staff->getName()] : [null, null];
+    /**
+     * Audit-Trail (zentrale audit_log-Tabelle): wer hat wann was an der Reservierung gemacht.
+     * Wird erst nach erfolgreicher Aktion aufgerufen — abgelehnte Versuche landen
+     * weiterhin nur im Structured Log der Handler.
+     */
+    private function audit(Reservation $reservation, Tenant $tenant, string $action, AuditActor $actor, ?array $changes = null): void
+    {
+        // Nur Aktionen mit eigener Mitarbeiter-ID-Abfrage werden protokolliert —
+        // Einchecken, Abschließen, Reinigung, Wieder öffnen haben keine Abfrage
+        // (würde den Service ausbremsen) und damit auch keinen Verlaufseintrag.
+        $check = self::STAFF_ID_CHECKS[$action] ?? null;
+        if ($check === null) {
+            return;
+        }
+        $this->auditLogger->record($check, $tenant, AuditLogEntry::ENTITY_RESERVATION, $reservation->getId(), $action, $actor, $changes);
+    }
+
+    /** Audit-Aktion → zugehörige Mitarbeiter-ID-Abfrage (Einstellungen → Rechte). */
+    private const STAFF_ID_CHECKS = [
+        'created'   => StaffIdCheckPolicy::RESERVATION_CREATE,
+        'updated'   => StaffIdCheckPolicy::RESERVATION_EDIT,
+        'cancelled' => StaffIdCheckPolicy::RESERVATION_CANCEL,
+        'no_show'   => StaffIdCheckPolicy::RESERVATION_NO_SHOW,
+    ];
+
+    /**
+     * Statuswechsel nur protokollieren, wenn sich der Status wirklich geändert hat.
+     * Mehrere Handler sind idempotent (z. B. No-Show: Doppelklick/Retry liefert die
+     * unveränderte Reservierung zurück) — ohne diese Prüfung stünde die Aktion
+     * doppelt im Verlauf.
+     */
+    private function auditStatusChange(Reservation $reservation, Tenant $tenant, string $action, AuditActor $actor, ?string $statusBefore): void
+    {
+        if ($statusBefore !== null && $statusBefore === $reservation->getStatus()) {
+            return;
+        }
+        $this->audit($reservation, $tenant, $action, $actor, $statusBefore !== null
+            ? ['status' => ['from' => $statusBefore, 'to' => $reservation->getStatus()]]
+            : null);
+    }
+
+    /** Status vor der Aktion (für auditStatusChange). Identity Map: der Handler lädt danach dieselbe Instanz ohne zweite Query. */
+    private function statusBefore(string $id): ?string
+    {
+        return Uuid::isValid($id) ? $this->reservationRepo->findById(Uuid::fromString($id))?->getStatus() : null;
     }
 
     /**
@@ -119,7 +157,7 @@ class ReservationController extends AbstractController
             return $this->json(['error' => 'Ungültiges Datum für starts_at.'], Response::HTTP_UNPROCESSABLE_ENTITY);
         }
 
-        [$performedByNumber, $performedByName] = $this->resolvePerformedBy($data, $tenant);
+        $actor = $this->actorResolver->resolve($user, $tenant, $data);
 
         try {
             $reservation = ($this->createHandler)(new CreateReservationCommand(
@@ -138,13 +176,13 @@ class ReservationController extends AbstractController
                 adminOverride:   true,
                 source:          in_array($data['source'] ?? '', ['admin', 'walk_in', 'pms'], true) ? $data['source'] : 'admin',
                 hotelRoomNumber: ($data['room_number'] ?? '') !== '' ? (string) $data['room_number'] : null,
-                performedByEmployeeNumber: $performedByNumber,
-                performedByName:           $performedByName,
                 kinderStuehle:   max(0, (int) ($data['kinder_stuehle'] ?? 0)),
             ));
         } catch (\DomainException $e) {
             return $this->json(['error' => $e->getMessage()], Response::HTTP_UNPROCESSABLE_ENTITY);
         }
+
+        $this->audit($reservation, $tenant, 'created', $actor);
 
         return $this->json(ReservationDto::fromEntity($reservation)->toArray(), Response::HTTP_CREATED);
     }
@@ -236,6 +274,13 @@ class ReservationController extends AbstractController
         $venueId = isset($data['venue_id']) ? trim((string) $data['venue_id']) : null;
         if ($venueId === '') $venueId = null;
 
+        // Vorher-Stand für den Audit-Diff festhalten, bevor der Handler die
+        // (identische) Entity-Instanz verändert. Tenant-Prüfung macht der Handler;
+        // der Snapshot wird nur bei Erfolg verwendet und nie ausgegeben.
+        $existing = Uuid::isValid($id) ? $this->reservationRepo->findById(Uuid::fromString($id)) : null;
+        $before   = $existing !== null ? ReservationAuditSnapshot::of($existing) : null;
+        $actor    = $this->actorResolver->resolve($user, $tenant, $data);
+
         try {
             $reservation = ($this->updateHandler)(new UpdateReservationCommand(
                 reservationId:   $id,
@@ -252,8 +297,17 @@ class ReservationController extends AbstractController
                 tableIds:        $tableIds,
                 venueId:         $venueId,
             ));
+        } catch (TableUnavailableException $e) {
+            return $this->json(['error' => $e->getMessage()], Response::HTTP_CONFLICT);
         } catch (\DomainException $e) {
             return $this->json(['error' => $e->getMessage()], Response::HTTP_NOT_FOUND);
+        }
+
+        // Nur protokollieren, wenn sich wirklich etwas geändert hat — das Frontend
+        // schickt beim Speichern des Dialogs immer alle Felder mit.
+        $changes = $before !== null ? ReservationAuditSnapshot::diff($before, ReservationAuditSnapshot::of($reservation)) : [];
+        if ($changes !== []) {
+            $this->audit($reservation, $tenant, 'updated', $actor, $changes);
         }
 
         return $this->json(ReservationDto::fromEntity($reservation)->toArray());
@@ -263,21 +317,29 @@ class ReservationController extends AbstractController
      * PATCH /api/v1/admin/reservations/{id}/confirm
      */
     #[Route('/{id}/confirm', name: 'admin_reservation_confirm', methods: ['PATCH'])]
-    public function confirm(string $id, #[CurrentUser] User $user): JsonResponse
+    public function confirm(string $id, Request $request, #[CurrentUser] User $user): JsonResponse
     {
         $tenant = $user->getTenant();
         if ($tenant === null) {
             return $this->json(['error' => 'Kein Tenant zugewiesen.'], Response::HTTP_FORBIDDEN);
         }
 
+        $data         = json_decode($request->getContent(), true) ?? [];
+        $actor        = $this->actorResolver->resolve($user, $tenant, $data);
+        $statusBefore = $this->statusBefore($id);
+
         try {
             $reservation = ($this->confirmHandler)(new ConfirmReservationCommand(
                 reservationId: $id,
                 tenantId:      $tenant->getId()->toRfc4122(),
             ));
+        } catch (TableUnavailableException $e) {
+            return $this->json(['error' => $e->getMessage()], Response::HTTP_CONFLICT);
         } catch (\DomainException $e) {
             return $this->json(['error' => $e->getMessage()], Response::HTTP_UNPROCESSABLE_ENTITY);
         }
+
+        $this->auditStatusChange($reservation, $tenant, 'confirmed', $actor, $statusBefore);
 
         return $this->json(ReservationDto::fromEntity($reservation)->toArray());
     }
@@ -293,19 +355,20 @@ class ReservationController extends AbstractController
             return $this->json(['error' => 'Kein Tenant zugewiesen.'], Response::HTTP_FORBIDDEN);
         }
 
-        $data = json_decode($request->getContent(), true) ?? [];
-        [$performedByNumber, $performedByName] = $this->resolvePerformedBy($data, $tenant);
+        $data         = json_decode($request->getContent(), true) ?? [];
+        $actor        = $this->actorResolver->resolve($user, $tenant, $data);
+        $statusBefore = $this->statusBefore($id);
 
         try {
             $reservation = ($this->noShowHandler)(new MarkNoShowCommand(
                 reservationId: $id,
                 tenantId:      $tenant->getId()->toRfc4122(),
-                performedByEmployeeNumber: $performedByNumber,
-                performedByName:           $performedByName,
             ));
         } catch (\DomainException $e) {
             return $this->json(['error' => $e->getMessage()], Response::HTTP_UNPROCESSABLE_ENTITY);
         }
+
+        $this->auditStatusChange($reservation, $tenant, 'no_show', $actor, $statusBefore);
 
         return $this->json(ReservationDto::fromEntity($reservation)->toArray());
     }
@@ -321,19 +384,20 @@ class ReservationController extends AbstractController
             return $this->json(['error' => 'Kein Tenant zugewiesen.'], Response::HTTP_FORBIDDEN);
         }
 
-        $data = json_decode($request->getContent(), true) ?? [];
-        [$performedByNumber, $performedByName] = $this->resolvePerformedBy($data, $tenant);
+        $data         = json_decode($request->getContent(), true) ?? [];
+        $actor        = $this->actorResolver->resolve($user, $tenant, $data);
+        $statusBefore = $this->statusBefore($id);
 
         try {
             $reservation = ($this->cancelHandler)(new AdminCancelReservationCommand(
                 reservationId: $id,
                 tenantId:      $tenant->getId()->toRfc4122(),
-                performedByEmployeeNumber: $performedByNumber,
-                performedByName:           $performedByName,
             ));
         } catch (\DomainException $e) {
             return $this->json(['error' => $e->getMessage()], Response::HTTP_UNPROCESSABLE_ENTITY);
         }
+
+        $this->auditStatusChange($reservation, $tenant, 'cancelled', $actor, $statusBefore);
 
         return $this->json(ReservationDto::fromEntity($reservation)->toArray());
     }
@@ -342,12 +406,16 @@ class ReservationController extends AbstractController
      * PATCH /api/v1/admin/reservations/{id}/complete
      */
     #[Route('/{id}/complete', name: 'admin_reservation_complete', methods: ['PATCH'])]
-    public function complete(string $id, #[CurrentUser] User $user): JsonResponse
+    public function complete(string $id, Request $request, #[CurrentUser] User $user): JsonResponse
     {
         $tenant = $user->getTenant();
         if ($tenant === null) {
             return $this->json(['error' => 'Kein Tenant zugewiesen.'], Response::HTTP_FORBIDDEN);
         }
+
+        $data         = json_decode($request->getContent(), true) ?? [];
+        $actor        = $this->actorResolver->resolve($user, $tenant, $data);
+        $statusBefore = $this->statusBefore($id);
 
         try {
             $reservation = ($this->completeHandler)(new CompleteReservationCommand(
@@ -358,6 +426,8 @@ class ReservationController extends AbstractController
             return $this->json(['error' => $e->getMessage()], Response::HTTP_UNPROCESSABLE_ENTITY);
         }
 
+        $this->auditStatusChange($reservation, $tenant, 'completed', $actor, $statusBefore);
+
         return $this->json(ReservationDto::fromEntity($reservation)->toArray());
     }
 
@@ -365,21 +435,29 @@ class ReservationController extends AbstractController
      * PATCH /api/v1/admin/reservations/{id}/reopen
      */
     #[Route('/{id}/reopen', name: 'admin_reservation_reopen', methods: ['PATCH'])]
-    public function reopen(string $id, #[CurrentUser] User $user): JsonResponse
+    public function reopen(string $id, Request $request, #[CurrentUser] User $user): JsonResponse
     {
         $tenant = $user->getTenant();
         if ($tenant === null) {
             return $this->json(['error' => 'Kein Tenant zugewiesen.'], Response::HTTP_FORBIDDEN);
         }
 
+        $data         = json_decode($request->getContent(), true) ?? [];
+        $actor        = $this->actorResolver->resolve($user, $tenant, $data);
+        $statusBefore = $this->statusBefore($id);
+
         try {
             $reservation = ($this->reopenHandler)(new ReopenReservationCommand(
                 reservationId: $id,
                 tenantId:      $tenant->getId()->toRfc4122(),
             ));
+        } catch (TableUnavailableException $e) {
+            return $this->json(['error' => $e->getMessage()], Response::HTTP_CONFLICT);
         } catch (\DomainException $e) {
             return $this->json(['error' => $e->getMessage()], Response::HTTP_UNPROCESSABLE_ENTITY);
         }
+
+        $this->auditStatusChange($reservation, $tenant, 'reopened', $actor, $statusBefore);
 
         return $this->json(ReservationDto::fromEntity($reservation)->toArray());
     }
@@ -389,12 +467,16 @@ class ReservationController extends AbstractController
      * Gast ist eingecheckt / sitzt am Tisch.
      */
     #[Route('/{id}/seat', name: 'admin_reservation_seat', methods: ['PATCH'])]
-    public function seat(string $id, #[CurrentUser] User $user): JsonResponse
+    public function seat(string $id, Request $request, #[CurrentUser] User $user): JsonResponse
     {
         $tenant = $user->getTenant();
         if ($tenant === null) {
             return $this->json(['error' => 'Kein Tenant zugewiesen.'], Response::HTTP_FORBIDDEN);
         }
+
+        $data         = json_decode($request->getContent(), true) ?? [];
+        $actor        = $this->actorResolver->resolve($user, $tenant, $data);
+        $statusBefore = $this->statusBefore($id);
 
         $reservation = $this->reservationRepo->findById(Uuid::fromString($id));
         if ($reservation === null || $reservation->getVenue()->getTenant()->getId()->toRfc4122() !== $tenant->getId()->toRfc4122()) {
@@ -404,6 +486,8 @@ class ReservationController extends AbstractController
         $reservation->seat();
         $this->reservationRepo->save($reservation);
 
+        $this->auditStatusChange($reservation, $tenant, 'seated', $actor, $statusBefore);
+
         return $this->json(ReservationDto::fromEntity($reservation)->toArray());
     }
 
@@ -412,12 +496,16 @@ class ReservationController extends AbstractController
      * Besuch beendet, Tisch wird gerade gereinigt.
      */
     #[Route('/{id}/cleanup', name: 'admin_reservation_cleanup', methods: ['PATCH'])]
-    public function cleanup(string $id, #[CurrentUser] User $user): JsonResponse
+    public function cleanup(string $id, Request $request, #[CurrentUser] User $user): JsonResponse
     {
         $tenant = $user->getTenant();
         if ($tenant === null) {
             return $this->json(['error' => 'Kein Tenant zugewiesen.'], Response::HTTP_FORBIDDEN);
         }
+
+        $data         = json_decode($request->getContent(), true) ?? [];
+        $actor        = $this->actorResolver->resolve($user, $tenant, $data);
+        $statusBefore = $this->statusBefore($id);
 
         $reservation = $this->reservationRepo->findById(Uuid::fromString($id));
         if ($reservation === null || $reservation->getVenue()->getTenant()->getId()->toRfc4122() !== $tenant->getId()->toRfc4122()) {
@@ -426,6 +514,8 @@ class ReservationController extends AbstractController
 
         $reservation->startCleanup();
         $this->reservationRepo->save($reservation);
+
+        $this->auditStatusChange($reservation, $tenant, 'cleanup_started', $actor, $statusBefore);
 
         return $this->json(ReservationDto::fromEntity($reservation)->toArray());
     }

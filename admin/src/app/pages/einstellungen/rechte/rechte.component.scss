@@ -222,6 +222,135 @@
   }
 }
 
+// ── Mitarbeiter-ID-Abfrage: Auswahl der Aktionen ───────────────────────────
+.staff-id {
+  margin-bottom: 18px;
+
+  .staff-id-toggle { margin-bottom: 0; border-radius: 11px 11px 0 0; }
+
+  &__count {
+    margin-left: 8px;
+    padding: 1px 8px;
+    border-radius: 99px;
+    background: rgba(var(--color-accent-rgb), 0.14);
+    color: var(--color-accent);
+    font-size: 11px;
+    font-weight: 600;
+  }
+
+  &__saved {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    margin-left: 8px;
+    font-size: 11px;
+    font-weight: 500;
+    color: #2ea043;
+
+    mat-icon { font-size: 14px; width: 14px; height: 14px; }
+  }
+
+  &__groups {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 12px 20px;
+    padding: 12px 14px 14px;
+    border: 1px solid $color-border;
+    border-top: 0;
+    border-radius: 0; // unten schließt die Speichern-Leiste ab
+    transition: opacity 0.2s;
+
+    &--off { opacity: 0.45; }
+  }
+
+  &__group-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 6px;
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: $color-text-muted;
+
+    mat-icon { font-size: 16px; width: 16px; height: 16px; }
+  }
+
+  &__row {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 6px 0;
+    cursor: pointer;
+  }
+
+  &__check {
+    flex-shrink: 0;
+    width: 16px;
+    height: 16px;
+    margin-top: 2px;
+    accent-color: var(--color-accent);
+    cursor: inherit;
+  }
+
+  &__row-text { display: flex; flex-direction: column; min-width: 0; }
+
+  &__row-label { font-size: 13px; color: $color-text; }
+
+  &__row-desc { font-size: 11.5px; color: $color-text-muted; }
+
+  &__footer {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 14px;
+    border: 1px solid $color-border;
+    border-top: 0;
+    border-radius: 0 0 11px 11px;
+    background: rgba(var(--color-text-rgb), 0.02);
+  }
+
+  &__status { flex: 1; min-width: 0; font-size: 12px; }
+
+  &__error,
+  &__hint,
+  &__dirty {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+
+    mat-icon { font-size: 16px; width: 16px; height: 16px; }
+  }
+
+  &__error { color: $color-danger; }
+  &__hint  { color: $color-text-muted; }
+  &__dirty { color: var(--color-accent); font-weight: 600; }
+
+  &__dirty-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--color-accent);
+    box-shadow: 0 0 0 3px rgba(var(--color-accent-rgb), 0.2);
+  }
+
+  &__discard { width: auto; padding: 0 14px; border-radius: 999px; font-size: 13px; }
+
+  .save-button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+  @media (max-width: 600px) {
+    &__footer { flex-wrap: wrap; }
+    &__status { flex-basis: 100%; }
+  }
+
+  // Gesperrt (nicht als Admin entsperrt): sichtbar, Klick öffnet die Admin-Abfrage.
+  &--locked &__groups,
+  &--locked .toggle { opacity: 0.6; }
+}
+
+.toggle--disabled { cursor: wait; }
+
 // ── Toggle Switch (identisch mit widget-einstellungen / reservierungen) ────
 .toggle {
   position: relative;

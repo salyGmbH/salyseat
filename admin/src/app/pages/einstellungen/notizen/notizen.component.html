@@ -1,28 +1,36 @@
 <div class="notizen-page">
 
-  <!-- ── Page Hero ─────────────────────────────────────────────────────── -->
-  <div class="settings-block">
-    <div class="page-hero">
-      <div class="page-hero__icon">
-        <mat-icon>sticky_note_2</mat-icon>
-      </div>
-      <div>
-        <h2 class="page-hero__title">{{ 'notizen.title' | translate }}</h2>
-        <p class="page-hero__sub">
-          {{ 'notizen.subtitle' | translate }}
-        </p>
-      </div>
-      <button class="btn-primary btn--add" (click)="openNew()">
-        <mat-icon>add</mat-icon>
-        {{ 'notizen.new_note' | translate }}
-      </button>
+  <!-- ── Seitenkopf ────────────────────────────────────────────────────── -->
+  <!-- Vorher war das ein .page-hero in einer .settings-block-Karte — das ist
+       das Muster für Unterseiten *innerhalb* der Einstellungen, die über sich
+       schon die Überschrift "Einstellungen" stehen hatten. Notizen steht seit
+       dem Routen-Umbau direkt in der Hauptnavigation und ist damit eine Seite
+       wie Dashboard oder Raum: eigener Titel in .page-title, eigene Unterzeile,
+       keine Karte drumherum. <h2> wurde zu <h1>, weil es jetzt die einzige
+       Hauptüberschrift der Seite ist.
+       Der Info-Knopf bleibt, wo er war. Der "Neue Notiz"-Button sitzt weiterhin
+       direkt über der Liste, wo die Notizen entstehen. -->
+  <div class="page-header">
+    <div>
+      <!-- Das Symbol steht im Titel selbst und nicht mehr daneben in einem
+           eingefärbten 42px-Kasten: der Kasten baute links vom Text eine zweite
+           Spalte auf, an der die Unterzeile eingerückt hing, statt bündig unter
+           dem Titel zu stehen. -->
+      <h1 class="page-title"><mat-icon>sticky_note_2</mat-icon> {{ 'notizen.title' | translate }}</h1>
+      <p class="page-subtitle">{{ 'notizen.subtitle' | translate }}</p>
     </div>
+    <button class="info-button" [class.active]="infoHeader()" (click)="infoHeader.set(!infoHeader())">
+      <mat-icon class="icon-info">info</mat-icon>
+    </button>
+  </div>
+  <div class="info-box" [class.open]="infoHeader()">
+    {{ 'notizen.info_header' | translate }}
   </div>
 
   <!-- ── Haupt-Layout ───────────────────────────────────────────────────── -->
   <div class="nz-layout">
 
-    <!-- Linke Spalte: Kalender + Alle Notizen -->
+    <!-- Linke Spalte: Kalender -->
     <div class="nz-left">
 
       <!-- Kalender -->
@@ -31,14 +39,14 @@
           <button class="cal-arrow" (click)="prevMonth()">
             <mat-icon>chevron_left</mat-icon>
           </button>
-          <span class="cal-label">{{ calLabel() }}</span>
+          <span class="cal-label">{{ ('common.months.' + calMonth()) | translate }} {{ calYear() }}</span>
           <button class="cal-arrow" (click)="nextMonth()">
             <mat-icon>chevron_right</mat-icon>
           </button>
         </div>
 
         <div class="cal-grid">
-          <span class="cal-wd" *ngFor="let w of weekdaysShort">{{ w }}</span>
+          <span class="cal-wd" *ngFor="let w of weekdayKeys">{{ w | translate }}</span>
 
           <button
             class="cal-day"
@@ -47,6 +55,8 @@
             [class.cal-day--today]="isToday(cell.date)"
             [class.cal-day--selected]="isSelected(cell.date)"
             [class.cal-day--marked]="cell.hasMark && !isSelected(cell.date)"
+            [class.cal-day--overdue]="cell.overdue"
+            [title]="cell.overdue ? ('notizen.overdue_hint' | translate) : null"
             (click)="selectDay(cell.date)"
             [disabled]="!cell.cur">
             <span>{{ cell.cur ? cell.day : '' }}</span>
@@ -55,33 +65,165 @@
         </div>
       </div>
 
-      <!-- Alle Notizen -->
+    </div>
+
+    <!-- Rechte Spalte: Formular / Detail-View + Notizen-Übersicht -->
+    <div class="nz-right">
+
+      <!-- ── Formular ─────────────────────────────────────────────────────
+           Nur für "Neue Notiz". Beim Bearbeiten klappt dasselbe Formular
+           unten in der jeweiligen Karte auf (siehe #noteForm) — dort steht
+           es im Zusammenhang mit der Notiz, statt am anderen Seitenende. -->
+      <div class="settings-block nz-form" *ngIf="showForm() && !editId()">
+        <h3 class="nz-form__title">
+          <mat-icon>add_circle</mat-icon>
+          {{ 'notizen.create_title' | translate }}
+        </h3>
+        <ng-container *ngTemplateOutlet="noteForm"></ng-container>
+      </div>
+
+      <!-- ── Detail-View ───────────────────────────────────────────────── -->
+      <div class="settings-block nz-view" *ngIf="viewNotiz() && !showForm()">
+        <div class="nz-view__header">
+          <span class="nz-badge" [class]="'nz-badge--' + viewNotiz()!.color">
+            {{ ('notizen.color_' + viewNotiz()!.color) | translate }}
+          </span>
+          <div class="nz-view__acts">
+            <button class="btn-icon btn-icon--sm" (click)="openEdit(viewNotiz()!)">
+              <mat-icon>edit</mat-icon>
+            </button>
+            <button class="btn-icon btn-icon--sm" (click)="closeView()">
+              <mat-icon>close</mat-icon>
+            </button>
+          </div>
+        </div>
+
+        <div class="nz-view__date">
+          <mat-icon>calendar_today</mat-icon>
+          {{ formatDate(viewNotiz()!.date) }}
+          <span *ngIf="viewNotiz()!.time" class="nz-view__time">
+            <mat-icon>access_time</mat-icon>{{ 'notizen.time_at' | translate:{ time: viewNotiz()!.time } }}
+          </span>
+        </div>
+
+        <h3 class="nz-view__title">{{ viewNotiz()!.title }}</h3>
+        <p class="nz-view__text" *ngIf="viewNotiz()!.text">{{ viewNotiz()!.text }}</p>
+        <div class="nz-view__creator" *ngIf="viewNotiz()!.createdBy">
+          <mat-icon>person</mat-icon>
+          <span>{{ creatorLabel(viewNotiz()!.createdBy) }}</span>
+        </div>
+      </div>
+
+      <!-- ── Alle Notizen ─────────────────────────────────────────────────
+           Ersetzt die frühere Tagesliste: die zeigte nur den im Kalender
+           gewählten Tag und wiederholte damit, was der Filter "Heute" hier
+           ohnehin leistet. Bleibt bewusst auch bei geöffnetem Formular
+           stehen — beim Anlegen einer Notiz will man sehen, was schon da
+           ist. -->
       <div class="settings-block nz-all">
         <div class="nz-all__header">
           <span class="section-title">{{ 'notizen.all_notes' | translate }}</span>
-          <span class="nz-count">{{ allNotizen().length }}</span>
+          <span class="nz-count">{{ filteredNotizen().length }}</span>
+          <!-- Nur ausblenden, wenn oben tatsächlich das "Neue Notiz"-Formular
+               steht. Beim Inline-Bearbeiten ist showForm() zwar ebenfalls true,
+               der Kopfbereich aber leer — dort fehlte der Knopf sonst grundlos. -->
+          <button class="btn-primary btn--add" (click)="openNew()" *ngIf="!showForm() || !!editId()">
+            <mat-icon>add</mat-icon>
+            {{ 'notizen.new_note' | translate }}
+          </button>
+        </div>
+
+        <!-- Zeitraum-Filter. Heute/Woche/Monat/Alle hier, ein einzelner Tag
+             über den Kalender links — beide schreiben in dasselbe Signal. -->
+        <div class="nz-filter">
+          <div class="nz-filter__seg">
+            <button
+              type="button"
+              class="nz-filter__opt"
+              *ngFor="let opt of rangeOptions"
+              [class.is-active]="rangeFilter() === opt.key"
+              (click)="rangeFilter.set(opt.key)">
+              <mat-icon>{{ opt.icon }}</mat-icon>
+              <span>{{ opt.label | translate }}</span>
+            </button>
+          </div>
+
+        </div>
+
+        <!-- Status- und Kategorie-Chips. Mehrfach wählbar: innerhalb einer
+             Gruppe ODER, zwischen den Gruppen UND — "Offen" + "Warnung" zeigt
+             also die offenen Warnungen, "Positiv" + "Warnung" beide
+             Kategorien. Kein Chip aktiv = keine Einschränkung. -->
+        <div class="nz-chips">
+          <button
+            type="button"
+            class="nz-chip"
+            *ngFor="let chip of chipOptions"
+            [ngClass]="'nz-chip--' + chip.key"
+            [class.is-active]="isChipActive(chip.key)"
+            [attr.aria-pressed]="isChipActive(chip.key)"
+            (click)="toggleChip(chip.key)">
+            <mat-icon>{{ chip.icon }}</mat-icon>
+            <span>{{ chip.label | translate }}</span>
+          </button>
+
+          <button
+            type="button"
+            class="nz-chips__clear"
+            *ngIf="chipFilterActive()"
+            (click)="clearChips()">
+            <mat-icon>close</mat-icon>
+            {{ 'notizen.filter_reset' | translate }}
+          </button>
+        </div>
+
+        <!-- Tages-Chip: erscheint nur nach einem Klick in den Kalender. Im
+             Segment-Toggle ist dann keiner der vier Knöpfe aktiv — ohne diesen
+             Hinweis wäre nicht erkennbar, warum die Liste so kurz ist. -->
+        <div class="nz-daychip" *ngIf="dayFilterActive()">
+          <mat-icon>event</mat-icon>
+          <span>{{ formatDate(selected()) }}</span>
+          <button type="button" class="nz-daychip__clear" (click)="clearDayFilter()"
+                  [title]="'notizen.day_filter_clear' | translate">
+            <mat-icon>close</mat-icon>
+          </button>
+        </div>
+
+        <!-- Fehlerbanner über der Liste: dieselbe Optik wie in der
+             Reservierungsliste, damit Fehler überall gleich aussehen. -->
+        <div class="error-banner" *ngIf="actionError()">
+          <mat-icon>error_outline</mat-icon>
+          {{ actionError() }}
         </div>
 
         <div class="nz-loading" *ngIf="loading()">
           <div class="spinner"></div> {{ 'common.loading' | translate }}
         </div>
 
-        <div class="nz-empty nz-empty--lg" *ngIf="!loading() && allNotizen().length === 0">
+        <!-- `datesLoaded()` mit in der Bedingung: erst dann steht fest, ob es
+             überhaupt Notizen gibt — davon hängt ab, welcher der drei Texte
+             unten der richtige ist. -->
+        <div class="nz-empty nz-empty--lg" *ngIf="!loading() && datesLoaded() && filteredNotizen().length === 0">
           <mat-icon>sticky_note_2</mat-icon>
-          <span>{{ 'notizen.empty' | translate }}<br/>{{ 'notizen.empty_hint' | translate }}</span>
+          <span *ngIf="hasNotizenButFiltered() && dayFilterActive()">{{ 'notizen.empty_day' | translate }}</span>
+          <span *ngIf="hasNotizenButFiltered() && !dayFilterActive()">{{ 'notizen.empty_filter' | translate }}</span>
+          <span *ngIf="!hasNotizenButFiltered()">{{ 'notizen.empty' | translate }}<br/>{{ 'notizen.empty_hint' | translate }}</span>
         </div>
 
-        <div class="nz-all__list" *ngIf="!loading() && allNotizen().length > 0">
+        <!-- Kein eigener (scroll)-Handler mehr nötig: die Komponente hört in
+             der Capture-Phase am document mit und bekommt damit auch das
+             Scrollen dieses Containers mit. -->
+        <div class="nz-all__list" *ngIf="!loading() && filteredNotizen().length > 0">
           <div
             class="nz-card"
-            *ngFor="let n of allNotizen(); trackBy: trackById"
+            *ngFor="let n of filteredNotizen(); trackBy: trackById"
             [class]="'nz-card nz-card--' + n.color"
             [class.nz-card--done]="n.done"
-            (click)="openView(n); selectDay(n.date); calYear.set(+n.date.slice(0,4)); calMonth.set(+n.date.slice(5,7)-1)">
+            (click)="focusNotiz(n)">
             <!-- Zeile 1: Datum + Zeit + Actions -->
             <div class="nz-card__top">
               <span class="nz-card__date">{{ formatDate(n.date) }}</span>
-              <span class="nz-card__time" *ngIf="n.time">· {{ n.time }} Uhr</span>
+              <span class="nz-card__time" *ngIf="n.time">· {{ 'notizen.time_at' | translate:{ time: n.time } }}</span>
               <span class="nz-card__time nz-card__time--day" *ngIf="!n.time">· {{ 'notizen.all_day' | translate }}</span>
               <div class="nz-card__actions" (click)="$event.stopPropagation()">
                 <button class="btn-icon btn-icon--sm" (click)="openEdit(n)">
@@ -94,7 +236,10 @@
             </div>
             <!-- Zeile 2: Titel -->
             <div class="nz-card__title">{{ n.title }}</div>
-            <!-- Zeile 3: Creator + Status -->
+            <!-- Zeile 3: Notiztext — in der breiten Spalte ist Platz dafür,
+                 vorher war er nur in der Tagesliste sichtbar. -->
+            <div class="nz-card__text" *ngIf="n.text">{{ n.text }}</div>
+            <!-- Zeile 4: Creator + Status -->
             <div class="nz-card__bottom">
               <span class="nz-creator" *ngIf="n.createdBy">
                 <mat-icon>person</mat-icon>{{ creatorLabel(n.createdBy) }}
@@ -106,67 +251,62 @@
                 {{ n.done ? ('notizen.status_done' | translate) : ('notizen.status_open' | translate) }}
               </button>
             </div>
+
+            <!-- Bearbeiten klappt hier auf, statt oben im Seitenkopf: das
+                 Formular steht damit direkt bei der Notiz, um die es geht. -->
+            <div class="nz-card__edit"
+                 *ngIf="editId() === n.id"
+                 [class.is-opening]="editOpening()"
+                 (animationend)="editOpening.set(false)"
+                 (click)="$event.stopPropagation()">
+              <!-- Der .nz-form-Rahmen ist hier Pflicht, nicht Kosmetik: er
+                   liefert die Feldabstände (der Block oben hat die Klasse
+                   ohnehin), und er macht die Felder zu *einem* Grid-Kind.
+                   Die Aufklapp-Animation fährt grid-template-rows von 0fr auf
+                   1fr — mit mehreren Kindern betrifft das nur die erste Zeile,
+                   der Rest springt ungefedert auf. -->
+              <div class="nz-form">
+                <ng-container *ngTemplateOutlet="noteForm"></ng-container>
+              </div>
+            </div>
           </div>
         </div>
       </div>
 
     </div>
+  </div>
 
-    <!-- Rechte Spalte: Tages-Einträge + Formular / Detail-View -->
-    <div class="nz-right">
-
-      <!-- Notizen für ausgewählten Tag (immer sichtbar) -->
-      <div class="settings-block nz-day-list" *ngIf="!showForm()"
-           [class.nz-day-list--today]="selected() === todayStr">
-        <div class="nz-day-header">
-          <span class="nz-day-title">{{ formatDate(selected()) }}</span>
-          <button class="btn-icon" (click)="openNew()">
-            <mat-icon>add</mat-icon>
-          </button>
-        </div>
-
-        <div class="nz-empty" *ngIf="notizenForDay().length === 0">
-          <mat-icon>event_note</mat-icon>
-          <span>{{ 'notizen.empty' | translate }}</span>
-        </div>
-
-        <div
-          class="nz-item"
-          *ngFor="let n of notizenForDay(); trackBy: trackById"
-          [class]="'nz-item--' + n.color"
-          [class.nz-item--done]="n.done"
-          (click)="openView(n)">
-          <div class="nz-item__time">
-            <mat-icon *ngIf="!n.time">wb_sunny</mat-icon>
-            <span *ngIf="n.time">{{ n.time }}</span>
-          </div>
-          <div class="nz-item__body">
-            <span class="nz-item__title">{{ n.title }}</span>
-            <span class="nz-item__text" *ngIf="n.text">{{ n.text }}</span>
-          </div>
-          <button class="nz-status-badge"
-                  [class.nz-status-badge--done]="n.done"
-                  (click)="toggleDone(n, $event)"
-                  [title]="n.done ? ('notizen.mark_open' | translate) : ('notizen.mark_done' | translate)">
-            {{ n.done ? ('notizen.status_done' | translate) : ('notizen.status_open' | translate) }}
-          </button>
-          <div class="nz-item__actions" (click)="$event.stopPropagation()">
-            <button class="btn-icon btn-icon--sm" (click)="openEdit(n)">
-              <mat-icon>edit</mat-icon>
-            </button>
-            <button class="btn-icon btn-icon--sm btn-icon--danger" (click)="askDelete(n)">
-              <mat-icon>delete</mat-icon>
-            </button>
-          </div>
-        </div>
+  <!-- ── Löschen-Bestätigung ───────────────────────────────────────────── -->
+  <ng-container *ngIf="confirmDeleteNotiz() as delNotiz">
+    <div class="confirm-backdrop" (click)="cancelDelete()"></div>
+    <div class="confirm-modal" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
+      <div class="confirm-modal__icon">
+        <mat-icon>delete</mat-icon>
       </div>
+      <h3 class="confirm-modal__title">{{ 'notizen.delete_title' | translate }}</h3>
+      <p class="confirm-modal__text">{{ 'notizen.delete_text' | translate:{ title: delNotiz.title } }}</p>
+      <div class="confirm-modal__actions">
+        <button type="button" class="confirm-modal__cancel" (click)="cancelDelete()">
+          {{ 'common.cancel' | translate }}
+        </button>
+        <button type="button" class="confirm-modal__confirm" (click)="confirmDelete()">
+          <mat-icon>delete</mat-icon> {{ 'notizen.delete_confirm' | translate }}
+        </button>
+      </div>
+    </div>
+  </ng-container>
 
-      <!-- ── Formular ─────────────────────────────────────────────────── -->
-      <div class="settings-block nz-form" *ngIf="showForm()">
-        <h3 class="nz-form__title">
-          <mat-icon>{{ editId() ? 'edit' : 'add_circle' }}</mat-icon>
-          {{ editId() ? ('notizen.edit_title' | translate) : ('notizen.create_title' | translate) }}
-        </h3>
+</div>
+
+
+<!-- ── Formularrumpf ───────────────────────────────────────────────────────
+     Eine Quelle für beide Einsatzorte: den "Neue Notiz"-Block oben und das
+     aufklappende Bearbeiten-Formular in der Karte. Als ng-template, damit die
+     Felder nicht doppelt gepflegt werden müssen. -->
+<ng-template #noteForm>
+      <!-- Datum und Uhrzeit nebeneinander — beide sind schmal und sparen in
+           einer Zeile spürbar Höhe im Formular. -->
+      <div class="nz-row">
 
         <!-- Datum mit Kalender-Dropdown -->
         <div class="nz-field">
@@ -174,23 +314,30 @@
           <div class="nz-datepicker-wrap">
             <button class="nz-datepicker-trigger" type="button" (click)="openDatePicker($event)">
               <mat-icon>calendar_today</mat-icon>
-              <span>{{ formDateDisplay }}</span>
+              <!-- Ohne Fallback-Text: form.date ist immer gesetzt (emptyForm()
+                   legt heute vor, openEdit() das Datum der Notiz). -->
+              <span>{{ formatDate(form.date) }}</span>
               <mat-icon class="nz-datepicker-trigger__chevron">expand_more</mat-icon>
             </button>
 
-            <div class="nz-datepicker-panel" *ngIf="dpOpen()" (click)="$event.stopPropagation()">
+            <!-- position: fixed — Koordinaten kommen aus positionDatePicker(),
+                 damit der Scroll-Container der Liste das Panel nicht clippt. -->
+            <div class="nz-datepicker-panel" *ngIf="dpOpen()"
+                 [style.top.px]="dpPos()?.top"
+                 [style.left.px]="dpPos()?.left"
+                 (click)="$event.stopPropagation()">
               <div class="dp-nav">
                 <button class="dp-arrow" type="button" (click)="dpPrevMonth()">
                   <mat-icon>chevron_left</mat-icon>
                 </button>
-                <span class="dp-label">{{ dpLabel() }}</span>
+                <span class="dp-label">{{ ('common.months.' + dpMonth()) | translate }} {{ dpYear() }}</span>
                 <button class="dp-arrow" type="button" (click)="dpNextMonth()">
                   <mat-icon>chevron_right</mat-icon>
                 </button>
               </div>
 
               <div class="dp-grid">
-                <span class="dp-wd" *ngFor="let w of weekdaysShort">{{ w }}</span>
+                <span class="dp-wd" *ngFor="let w of weekdayKeys">{{ w | translate }}</span>
                 <button
                   class="dp-day"
                   type="button"
@@ -219,119 +366,70 @@
             <button type="button" class="nz-time-seg__opt" [class.is-active]="!form.allDay"
                     (click)="form.allDay = false">
               <mat-icon>access_time</mat-icon>
-              Uhrzeit wählen
+              {{ 'notizen.pick_time' | translate }}
             </button>
           </div>
+          <!-- Klick irgendwo ins Feld öffnet die Auswahl, nicht nur auf dem
+               Uhr-Symbol rechts — siehe openTimePicker(). -->
           <input *ngIf="!form.allDay"
             class="nz-field__input nz-field__input--time-inline"
             type="time"
+            (click)="openTimePicker($event)"
             [(ngModel)]="form.time" />
+          <span class="nz-field__hint" *ngIf="timeMissing">
+            {{ 'notizen.time_required' | translate }}
+          </span>
         </div>
 
-        <!-- Titel -->
-        <div class="nz-field">
-          <label class="nz-field__label">{{ 'notizen.title_label' | translate }} <span class="req">*</span></label>
-          <input
-            class="nz-field__input"
-            type="text"
-            [placeholder]="'notizen.title_ph' | translate"
-            [(ngModel)]="form.title"
-            maxlength="120" />
-        </div>
+      </div>
 
-        <!-- Notiztext -->
-        <div class="nz-field nz-field--grow">
-          <label class="nz-field__label">{{ 'notizen.note' | translate }}</label>
-          <textarea
-            class="nz-field__input nz-field__input--ta"
-            [placeholder]="'notizen.note_ph' | translate"
-            [(ngModel)]="form.text"
-            rows="4"></textarea>
-        </div>
+      <!-- Titel -->
+      <div class="nz-field">
+        <label class="nz-field__label">{{ 'notizen.title_label' | translate }} <span class="req">*</span></label>
+        <input
+          class="nz-field__input"
+          type="text"
+          [placeholder]="'notizen.title_ph' | translate"
+          [(ngModel)]="form.title"
+          maxlength="255" />
+      </div>
 
-        <!-- Farbe -->
-        <div class="nz-field">
-          <label class="nz-field__label">{{ 'notizen.color' | translate }}</label>
-          <div class="nz-colors">
-            <button
-              *ngFor="let c of colorKeys"
-              class="nz-color-btn"
-              [class]="'nz-color-btn--' + c"
-              [class.active]="form.color === c"
-              (click)="form.color = c">
-              {{ colorLabel(c) }}
-            </button>
-          </div>
-        </div>
+      <!-- Notiztext -->
+      <div class="nz-field nz-field--grow">
+        <label class="nz-field__label">{{ 'notizen.note' | translate }}</label>
+        <textarea
+          class="nz-field__input nz-field__input--ta"
+          [placeholder]="'notizen.note_ph' | translate"
+          [(ngModel)]="form.text"
+          rows="4"></textarea>
+      </div>
 
-        <!-- Actions -->
-        <div class="nz-form__actions">
-          <button class="btn-ghost" (click)="cancelForm()">{{ 'common.close' | translate }}</button>
+      <!-- Farbe -->
+      <div class="nz-field">
+        <label class="nz-field__label">{{ 'notizen.color' | translate }}</label>
+        <div class="nz-colors">
           <button
-            class="btn-save"
-            [disabled]="saving() || !form.title.trim()"
-            (click)="save()">
-            <mat-icon *ngIf="saving()">hourglass_empty</mat-icon>
-            <mat-icon *ngIf="saved() && !saving()">check</mat-icon>
-            <mat-icon *ngIf="!saving() && !saved()">save</mat-icon>
-            {{ saving() ? ('common.saving' | translate) : (saved() ? ('common.saved' | translate) : ('common.save' | translate)) }}
+            *ngFor="let c of colorKeys"
+            class="nz-color-btn"
+            [class]="'nz-color-btn--' + c"
+            [class.active]="form.color === c"
+            (click)="form.color = c">
+            {{ ('notizen.color_' + c) | translate }}
           </button>
         </div>
       </div>
 
-      <!-- ── Detail-View ───────────────────────────────────────────────── -->
-      <div class="settings-block nz-view" *ngIf="viewNotiz() && !showForm()">
-        <div class="nz-view__header">
-          <span class="nz-badge" [class]="'nz-badge--' + viewNotiz()!.color">
-            {{ colorLabel(viewNotiz()!.color) }}
-          </span>
-          <div class="nz-view__acts">
-            <button class="btn-icon btn-icon--sm" (click)="openEdit(viewNotiz()!)">
-              <mat-icon>edit</mat-icon>
-            </button>
-            <button class="btn-icon btn-icon--sm" (click)="closeView()">
-              <mat-icon>close</mat-icon>
-            </button>
-          </div>
-        </div>
-
-        <div class="nz-view__date">
-          <mat-icon>calendar_today</mat-icon>
-          {{ formatDate(viewNotiz()!.date) }}
-          <span *ngIf="viewNotiz()!.time" class="nz-view__time">
-            <mat-icon>access_time</mat-icon>{{ viewNotiz()!.time }} Uhr
-          </span>
-        </div>
-
-        <h3 class="nz-view__title">{{ viewNotiz()!.title }}</h3>
-        <p class="nz-view__text" *ngIf="viewNotiz()!.text">{{ viewNotiz()!.text }}</p>
-        <div class="nz-view__creator" *ngIf="viewNotiz()!.createdBy">
-          <mat-icon>person</mat-icon>
-          <span>{{ creatorLabel(viewNotiz()!.createdBy) }}</span>
-        </div>
-      </div>
-
-    </div>
-  </div>
-
-  <!-- ── Löschen-Bestätigung ───────────────────────────────────────────── -->
-  <ng-container *ngIf="confirmDeleteNotiz() as delNotiz">
-    <div class="confirm-backdrop" (click)="cancelDelete()"></div>
-    <div class="confirm-modal" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
-      <div class="confirm-modal__icon">
-        <mat-icon>delete</mat-icon>
-      </div>
-      <h3 class="confirm-modal__title">Notiz löschen?</h3>
-      <p class="confirm-modal__text">"{{ delNotiz.title }}" wird dauerhaft entfernt.</p>
-      <div class="confirm-modal__actions">
-        <button type="button" class="confirm-modal__cancel" (click)="cancelDelete()">
-          Abbrechen
-        </button>
-        <button type="button" class="confirm-modal__confirm" (click)="confirmDelete()">
-          <mat-icon>delete</mat-icon> Ja, löschen
+      <!-- Actions -->
+      <div class="nz-form__actions">
+        <button class="btn-ghost" (click)="cancelForm()">{{ 'common.close' | translate }}</button>
+        <button
+          class="btn-save"
+          [disabled]="saving() || !form.title.trim() || timeMissing"
+          (click)="save()">
+          <mat-icon *ngIf="saving()">hourglass_empty</mat-icon>
+          <mat-icon *ngIf="saved() && !saving()">check</mat-icon>
+          <mat-icon *ngIf="!saving() && !saved()">save</mat-icon>
+          {{ saving() ? ('common.saving' | translate) : (saved() ? ('common.saved' | translate) : ('common.save' | translate)) }}
         </button>
       </div>
-    </div>
-  </ng-container>
-
-</div>
+</ng-template>

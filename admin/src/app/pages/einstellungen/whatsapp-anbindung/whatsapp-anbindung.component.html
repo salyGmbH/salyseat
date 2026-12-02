@@ -1,10 +1,18 @@
-<div class="wa">
+<!-- .settings-block ist die Karte, auf der jede Einstellungs-Unterseite steht
+     (Fläche, Rahmen, 14px Radius, 20px Innenabstand — siehe _placeholder.scss).
+     Sie fehlte hier, die Seite stand ohne eigenen Hintergrund direkt auf dem
+     Seitenhintergrund. Gleiche Umstellung wie bei pms-anbindung. -->
+<div class="wa settings-block">
 
-  <div class="wa__header">
-    <div class="wa__header-icon"><mat-icon>chat</mat-icon></div>
+  <!-- Symbol im Titel statt daneben im eingefärbten 48px-Kasten — siehe
+       kalender-sync.component.html, gleiche Umstellung.
+       .page-hero liefert zusätzlich die Trennlinie unter dem Kopf; das eigene
+       .wa__header ist damit entfallen. Das Status-Abzeichen rechts hängt
+       weiterhin über margin-left:auto am rechten Rand. -->
+  <div class="page-hero">
     <div>
-      <h2 class="wa__title">{{ 'whatsapp.title' | translate }}</h2>
-      <p class="wa__subtitle">{{ 'whatsapp.subtitle' | translate }}</p>
+      <h2 class="page-hero__title"><mat-icon>chat</mat-icon> {{ 'whatsapp.title' | translate }}</h2>
+      <p class="page-hero__sub">{{ 'whatsapp.subtitle' | translate }}</p>
     </div>
     <span class="wa__status" [class.wa__status--on]="connected()">
       <mat-icon>{{ connected() ? 'check_circle' : 'radio_button_unchecked' }}</mat-icon>

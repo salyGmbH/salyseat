@@ -162,7 +162,7 @@
                 <span>{{ 'widget.uploading' | translate }}</span>
               </div>
             } @else if (imageUrl()) {
-              <div class="image-upload__preview">
+              <div class="image-upload__preview" [style.background-image]="'url(' + imageUrl()! + ')'">
                 <img [src]="imageUrl()!" alt="Hero-Foto der Buchungskarte im Karten-Stil">
                 <button type="button" class="image-upload__remove" (click)="clearImage()">
                   <mat-icon>close</mat-icon>
@@ -198,7 +198,7 @@
                 <span>{{ 'widget.uploading' | translate }}</span>
               </div>
             } @else if (sidebarImageUrl()) {
-              <div class="image-upload__preview">
+              <div class="image-upload__preview" [style.background-image]="'url(' + sidebarImageUrl()! + ')'">
                 <img [src]="sidebarImageUrl()!" alt="Hintergrundbild hinter der Buchungskarte im Hotel-Stil">
                 <button type="button" class="image-upload__remove" (click)="clearSidebarImage()">
                   <mat-icon>close</mat-icon>
@@ -234,7 +234,7 @@
                   <span>{{ 'widget.uploading' | translate }}</span>
                 </div>
               } @else if (cardBgImageUrl()) {
-                <div class="image-upload__preview">
+                <div class="image-upload__preview" [style.background-image]="'url(' + cardBgImageUrl()! + ')'">
                   <img [src]="cardBgImageUrl()!" alt="Kartenhintergrund Vorschau">
                   <button type="button" class="image-upload__remove" (click)="clearCardBgImage()">
                     <mat-icon>close</mat-icon>
@@ -275,7 +275,7 @@
                   <span>{{ 'widget.uploading' | translate }}</span>
                 </div>
               } @else if (sidebarBgImageUrl()) {
-                <div class="image-upload__preview">
+                <div class="image-upload__preview" [style.background-image]="'url(' + sidebarBgImageUrl()! + ')'">
                   <img [src]="sidebarBgImageUrl()!" alt="Seitenhintergrund hinter dem Widget im Hotel-Stil">
                   <button type="button" class="image-upload__remove" (click)="clearSidebarBgImage()">
                     <mat-icon>close</mat-icon>
@@ -311,7 +311,7 @@
                   <span>{{ 'widget.uploading' | translate }}</span>
                 </div>
               } @else if (stackedBgImageUrl()) {
-                <div class="image-upload__preview">
+                <div class="image-upload__preview" [style.background-image]="'url(' + stackedBgImageUrl()! + ')'">
                   <img [src]="stackedBgImageUrl()!" alt="Stacked Hintergrund Vorschau">
                   <button type="button" class="image-upload__remove" (click)="clearStackedBgImage()">
                     <mat-icon>close</mat-icon>
@@ -347,7 +347,7 @@
                   <span>{{ 'widget.uploading' | translate }}</span>
                 </div>
               } @else if (plannerBgImageUrl()) {
-                <div class="image-upload__preview">
+                <div class="image-upload__preview" [style.background-image]="'url(' + plannerBgImageUrl()! + ')'">
                   <img [src]="plannerBgImageUrl()!" alt="Planner Hintergrund Vorschau">
                   <button type="button" class="image-upload__remove" (click)="clearPlannerBgImage()">
                     <mat-icon>close</mat-icon>
@@ -762,7 +762,7 @@
                 <span>{{ 'widget.uploading' | translate }}</span>
               </div>
             } @else if (pageBackground().value) {
-              <div class="page-bg-image__preview">
+              <div class="page-bg-image__preview" [style.background-image]="'url(' + pageBackground().value + ')'">
                 <img [src]="pageBackground().value" alt="Seitenhintergrund">
                 <button type="button" class="page-bg-image__remove" (click)="clearPageBgImage()">
                   <mat-icon>close</mat-icon> {{ 'widget.remove' | translate }}
@@ -933,7 +933,9 @@
                 <div class="preview-card__hero"
                      [class.has-image]="!!imageUrl()"
                      [style.background-image]="imageUrl() ? 'url(' + imageUrl() + ')' : null">
-                  @if (!imageUrl()) {
+                  @if (imageUrl()) {
+                    <img class="preview-card__hero-img" [src]="imageUrl()" alt="">
+                  } @else {
                     <mat-icon>restaurant</mat-icon>
                     <span class="preview-card__hero-hint">Bild hier oben einfügen</span>
                   }

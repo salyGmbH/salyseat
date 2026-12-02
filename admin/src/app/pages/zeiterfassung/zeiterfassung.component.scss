@@ -8,13 +8,10 @@
 }
 
 // ── Header ──────────────────────────────────────────────────────────────
-.page-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
+// .page-header und .page-title kommen aus styles.scss. Hier standen 20px/700 —
+// die kleinste der vier Varianten, die es quer durch die Anwendung gab.
 
+// Titel und Zähler-Abzeichen stehen in einer Zeile, deshalb mittig statt oben.
 .page-header__left {
   display: flex;
   align-items: center;
@@ -25,12 +22,6 @@
   display: flex;
   align-items: center;
   gap: 8px;
-}
-
-.page-title {
-  font-size: 20px;
-  font-weight: 700;
-  margin: 0;
 }
 
 .total-badge {
@@ -61,6 +52,7 @@
   span { line-height: 1; }
 
   &--pdf:hover { border-color: #e53935; color: #e53935; background: rgba(229, 57, 53, 0.07); }
+  &--datev:hover { border-color: $color-accent; color: $color-accent-text; background: var(--accent-soft-bg); }
 }
 
 .info-button {
@@ -204,6 +196,33 @@
   &--error { color: var(--color-danger); }
 }
 
+.ze-action-choice {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 14px;
+  border-radius: 12px;
+  border: 1px solid $color-border;
+  background: $color-surface;
+}
+
+.ze-action-choice__name {
+  margin: 0 0 2px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.ze-kiosk__btn--pause,
+.ze-kiosk__btn--checkout {
+  padding: 10px 22px;
+  font-size: 13px;
+}
+
+.ze-kiosk__btn--pause { background: transparent; border: 1px solid $color-accent; color: $color-accent; }
+.ze-kiosk__btn--checkout { background: transparent; border: 1px solid var(--color-danger); color: var(--color-danger); }
+.ze-kiosk__btn--ghost { background: transparent; border: 1px solid $color-border; color: $color-text-muted; }
+
 // ── Sections ────────────────────────────────────────────────────────────
 .ze-section {
   background: $color-surface;
@@ -240,6 +259,10 @@
     background: var(--accent-soft-bg);
     box-shadow: inset 0 0 0 1px rgba(var(--color-accent-rgb), .35);
   }
+
+  &--pause {
+    background: var(--accent-soft-bg);
+  }
 }
 
 .ze-live-dot {
@@ -260,8 +283,10 @@
 
 .ze-live-row__name { font-size: 13px; font-weight: 600; }
 .ze-live-row__time  { font-size: 11.5px; color: $color-text-muted; margin-left: auto; margin-right: 6px; }
+.ze-live-row__time--pause { color: $color-accent; font-weight: 600; }
 
-.ze-live-row__checkout {
+.ze-live-row__checkout,
+.ze-live-row__pause {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -274,8 +299,11 @@
   cursor: pointer;
 
   mat-icon { font-size: 17px; width: 17px; height: 17px; }
-  &:hover { background: rgba(var(--color-danger-rgb, 239 68 68), .15); color: var(--color-danger); }
+  &:disabled { opacity: .5; cursor: default; }
 }
+
+.ze-live-row__checkout:hover { background: rgba(var(--color-danger-rgb, 239 68 68), .15); color: var(--color-danger); }
+.ze-live-row__pause:hover { background: rgba(var(--color-accent-rgb), .15); color: $color-accent; }
 
 // ── Auswertung ──────────────────────────────────────────────────────────
 .ze-report__filters {
@@ -620,6 +648,17 @@
   mat-icon { font-size: 14px; width: 14px; height: 14px; flex-shrink: 0; }
 }
 
+.ze-shift-row__pause {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: $color-accent;
+  font-size: 11.5px;
+  font-weight: 600;
+
+  mat-icon { font-size: 14px; width: 14px; height: 14px; flex-shrink: 0; }
+}
+
 // ── Arbeitszeitgesetz-Warnungen (§3/§4/§5 ArbZG) — nur Hinweis, keine Blockade ──
 .ze-law-banner {
   display: flex;
@@ -675,6 +714,18 @@
   resize: vertical;
 
   &:focus { outline: 2px solid $color-accent; outline-offset: 1px; }
+}
+
+.ze-modal__privacy {
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+  margin: 6px 0 0;
+  font-size: 11px;
+  line-height: 1.4;
+  color: $color-text-muted;
+
+  mat-icon { font-size: 13px; width: 13px; height: 13px; flex-shrink: 0; margin-top: 1px; }
 }
 
 .ze-modal__actions {

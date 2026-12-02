@@ -188,6 +188,8 @@
   grid-template-columns: repeat(2, 1fr);
   gap: 8px;
   margin-top: 4px;
+
+  &--plans { grid-template-columns: repeat(3, 1fr); }
 }
 
 .addon-btn {
@@ -221,6 +223,62 @@
     background: #f0fdf4;
     color: #15803d;
     mat-icon:first-child { color: #22c55e; }
+  }
+}
+
+// Kundenstatus (aktivieren / deaktivieren)
+.status-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  background: #f0fdf4;
+  border: 1px solid #86efac;
+  border-radius: 10px;
+
+  &--inactive {
+    background: #fef2f2;
+    border-color: #fca5a5;
+  }
+
+  &__info {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    flex: 1 1 260px;
+
+    > mat-icon { color: #22c55e; flex-shrink: 0; }
+  }
+  &--inactive &__info > mat-icon { color: #ef4444; }
+
+  &__title { font-size: 14px; font-weight: 700; color: #0f172a; }
+  &__text  { font-size: 12.5px; color: #64748b; margin-top: 2px; }
+
+  &__btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 14px;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    color: #374151;
+    cursor: pointer;
+    transition: background .15s;
+
+    mat-icon { font-size: 16px; width: 16px; height: 16px; }
+    &:hover:not(:disabled) { background: #f1f5f9; }
+    &:disabled { opacity: .6; cursor: not-allowed; }
+
+    &--danger {
+      color: #b91c1c;
+      border-color: #fca5a5;
+      &:hover:not(:disabled) { background: #fef2f2; }
+    }
   }
 }
 
@@ -419,6 +477,7 @@
   &--tisch  { background: #f1f5f9; color: #475569; }
   &--menu   { background: #eff6ff; color: #2563eb; }
   &--maitre { background: #faf5ff; color: #7c3aed; }
+  &--inactive { background: #fee2e2; color: #b91c1c; }
 }
 
 .spinner {

@@ -174,7 +174,9 @@
           <div class="preview-card__hero"
                [class.has-image]="!!imageUrl()"
                [style.background-image]="imageUrl() ? 'url(' + imageUrl() + ')' : null">
-            @if (!imageUrl()) {
+            @if (imageUrl()) {
+              <img class="preview-card__hero-img" [src]="imageUrl()" alt="">
+            } @else {
               <span class="preview-card__hero-hint">🍽 Restaurant</span>
             }
           </div>
@@ -563,6 +565,11 @@
                        [attr.placeholder]="t().phonePlaceholder" autocomplete="tel" name="cardPhone">
               </div>
 
+              @if (preorderVisible()) {
+                <wdg-preorder-picker [menu]="preorderMenu()" [quantities]="preorderQuantities()" [people]="people()"
+                                     [allergens]="verfuegbareAllergene()" [labels]="t()"
+                                     (quantitiesChange)="preorderQuantities.set($event)" />
+              }
               @if (packageBuchungAktiv() && packagesForSelectedDate().length > 0) {
                 <div class="package-picker">
                   <span class="package-picker__label">{{ t().packagesLabel }} ({{ totalSelectedPackages() }}/{{ people() }})</span>
@@ -810,14 +817,14 @@
                 }
               </div>
 
-              @if ((kinderStuehleAktiv() && kinderStuehle() > 0) || (rollstuhlAktiv() && rollstuhl()) || (hundAktiv() && hund()) || (allergeneAktiv() && selectedAllergeneLabels()) || (tischartenAktiv() && tischartenModus() === 'liste' && selectedTischartenLabel()) || (packageBuchungAktiv() && selectedPackages().length > 0)) {
+              @if ((kinderStuehleAktiv() && kinderStuehle() > 0) || (rollstuhlAktiv() && rollstuhl()) || (hundAktiv() && hund()) || (allergeneAktiv() && selectedAllergeneLabels()) || (tischartenAktiv() && tischartenModus() === 'liste' && selectedTischartenLabel()) || (packageBuchungAktiv() && selectedPackages().length > 0) || (preorderVisible() && preorderTotal() > 0)) {
                 <div class="widget-summary__extras">
                   @if (kinderStuehleAktiv() && kinderStuehle() > 0) { <span class="widget-summary__extra-tag">{{ kinderStuehle() }}× {{ t().childChairs }}</span> }
                   @if (rollstuhlAktiv() && rollstuhl()) { <span class="widget-summary__extra-tag">{{ t().wheelchair }}</span> }
                   @if (hundAktiv() && hund()) { <span class="widget-summary__extra-tag">{{ t().dogLabel }}</span> }
                   @if (allergeneAktiv() && selectedAllergeneLabels()) { <span class="widget-summary__extra-tag">{{ selectedAllergeneLabels() }}</span> }
                   @if (tischartenAktiv() && tischartenModus() === 'liste' && selectedTischartenLabel()) { <span class="widget-summary__extra-tag">{{ selectedTischartenLabel() }}</span> }
-                  @if (packageBuchungAktiv()) { @for (sel of selectedPackages(); track sel.pkg.id) { <span class="widget-summary__extra-tag">{{ sel.quantity }}× {{ sel.pkg.name }}</span> } }
+                  @if (packageBuchungAktiv()) { @for (sel of selectedPackages(); track sel.pkg.id) { <span class="widget-summary__extra-tag">{{ sel.quantity }}× {{ sel.pkg.name }}</span> } } @if (preorderVisible() && preorderTotal() > 0) { <span class="widget-summary__extra-tag">🍽 {{ preorderTotal() }} {{ t().preorderSummary }}</span> }
                 </div>
               }
             </div>
@@ -1126,6 +1133,11 @@
                        [attr.placeholder]="t().phonePlaceholder" autocomplete="tel" name="sbPhone">
               </div>
 
+              @if (preorderVisible()) {
+                <wdg-preorder-picker [menu]="preorderMenu()" [quantities]="preorderQuantities()" [people]="people()"
+                                     [allergens]="verfuegbareAllergene()" [labels]="t()"
+                                     (quantitiesChange)="preorderQuantities.set($event)" />
+              }
               @if (packageBuchungAktiv() && packagesForSelectedDate().length > 0) {
                 <div class="package-picker">
                   <span class="package-picker__label">{{ t().packagesLabel }} ({{ totalSelectedPackages() }}/{{ people() }})</span>
@@ -1378,14 +1390,14 @@
                   }
                 </div>
 
-                @if ((kinderStuehleAktiv() && kinderStuehle() > 0) || (rollstuhlAktiv() && rollstuhl()) || (hundAktiv() && hund()) || (allergeneAktiv() && selectedAllergeneLabels()) || (tischartenAktiv() && tischartenModus() === 'liste' && selectedTischartenLabel()) || (packageBuchungAktiv() && selectedPackages().length > 0)) {
+                @if ((kinderStuehleAktiv() && kinderStuehle() > 0) || (rollstuhlAktiv() && rollstuhl()) || (hundAktiv() && hund()) || (allergeneAktiv() && selectedAllergeneLabels()) || (tischartenAktiv() && tischartenModus() === 'liste' && selectedTischartenLabel()) || (packageBuchungAktiv() && selectedPackages().length > 0) || (preorderVisible() && preorderTotal() > 0)) {
                   <div class="widget-summary__extras">
                     @if (kinderStuehleAktiv() && kinderStuehle() > 0) { <span class="widget-summary__extra-tag">{{ kinderStuehle() }}× {{ t().childChairs }}</span> }
                     @if (rollstuhlAktiv() && rollstuhl()) { <span class="widget-summary__extra-tag">{{ t().wheelchair }}</span> }
                     @if (hundAktiv() && hund()) { <span class="widget-summary__extra-tag">{{ t().dogLabel }}</span> }
                     @if (allergeneAktiv() && selectedAllergeneLabels()) { <span class="widget-summary__extra-tag">{{ selectedAllergeneLabels() }}</span> }
                     @if (tischartenAktiv() && tischartenModus() === 'liste' && selectedTischartenLabel()) { <span class="widget-summary__extra-tag">{{ selectedTischartenLabel() }}</span> }
-                    @if (packageBuchungAktiv()) { @for (sel of selectedPackages(); track sel.pkg.id) { <span class="widget-summary__extra-tag">{{ sel.quantity }}× {{ sel.pkg.name }}</span> } }
+                    @if (packageBuchungAktiv()) { @for (sel of selectedPackages(); track sel.pkg.id) { <span class="widget-summary__extra-tag">{{ sel.quantity }}× {{ sel.pkg.name }}</span> } } @if (preorderVisible() && preorderTotal() > 0) { <span class="widget-summary__extra-tag">🍽 {{ preorderTotal() }} {{ t().preorderSummary }}</span> }
                   </div>
                 }
               </div>
@@ -2028,6 +2040,11 @@
                        [attr.placeholder]="t().phonePlaceholder" autocomplete="tel" name="stPhone">
               </div>
 
+              @if (preorderVisible()) {
+                <wdg-preorder-picker [menu]="preorderMenu()" [quantities]="preorderQuantities()" [people]="people()"
+                                     [allergens]="verfuegbareAllergene()" [labels]="t()"
+                                     (quantitiesChange)="preorderQuantities.set($event)" />
+              }
               @if (packageBuchungAktiv() && packagesForSelectedDate().length > 0) {
                 <div class="package-picker">
                   <span class="package-picker__label">{{ t().packagesLabel }} ({{ totalSelectedPackages() }}/{{ people() }})</span>
@@ -2285,14 +2302,14 @@
                 }
               </div>
 
-              @if ((kinderStuehleAktiv() && kinderStuehle() > 0) || (rollstuhlAktiv() && rollstuhl()) || (hundAktiv() && hund()) || (allergeneAktiv() && selectedAllergeneLabels()) || (tischartenAktiv() && tischartenModus() === 'liste' && selectedTischartenLabel()) || (packageBuchungAktiv() && selectedPackages().length > 0)) {
+              @if ((kinderStuehleAktiv() && kinderStuehle() > 0) || (rollstuhlAktiv() && rollstuhl()) || (hundAktiv() && hund()) || (allergeneAktiv() && selectedAllergeneLabels()) || (tischartenAktiv() && tischartenModus() === 'liste' && selectedTischartenLabel()) || (packageBuchungAktiv() && selectedPackages().length > 0) || (preorderVisible() && preorderTotal() > 0)) {
                 <div class="widget-summary__extras">
                   @if (kinderStuehleAktiv() && kinderStuehle() > 0) { <span class="widget-summary__extra-tag">{{ kinderStuehle() }}× {{ t().childChairs }}</span> }
                   @if (rollstuhlAktiv() && rollstuhl()) { <span class="widget-summary__extra-tag">{{ t().wheelchair }}</span> }
                   @if (hundAktiv() && hund()) { <span class="widget-summary__extra-tag">{{ t().dogLabel }}</span> }
                   @if (allergeneAktiv() && selectedAllergeneLabels()) { <span class="widget-summary__extra-tag">{{ selectedAllergeneLabels() }}</span> }
                   @if (tischartenAktiv() && tischartenModus() === 'liste' && selectedTischartenLabel()) { <span class="widget-summary__extra-tag">{{ selectedTischartenLabel() }}</span> }
-                  @if (packageBuchungAktiv()) { @for (sel of selectedPackages(); track sel.pkg.id) { <span class="widget-summary__extra-tag">{{ sel.quantity }}× {{ sel.pkg.name }}</span> } }
+                  @if (packageBuchungAktiv()) { @for (sel of selectedPackages(); track sel.pkg.id) { <span class="widget-summary__extra-tag">{{ sel.quantity }}× {{ sel.pkg.name }}</span> } } @if (preorderVisible() && preorderTotal() > 0) { <span class="widget-summary__extra-tag">🍽 {{ preorderTotal() }} {{ t().preorderSummary }}</span> }
                 </div>
               }
             </div>
@@ -2982,6 +2999,11 @@
                           </div>
                         </div>
                       }
+                      @if (preorderVisible()) {
+                        <wdg-preorder-picker [menu]="preorderMenu()" [quantities]="preorderQuantities()" [people]="people()"
+                                             [allergens]="verfuegbareAllergene()" [labels]="t()"
+                                             (quantitiesChange)="preorderQuantities.set($event)" />
+                      }
                       @if (packageBuchungAktiv() && packagesForSelectedDate().length > 0) {
                         <div class="package-picker">
                           <span class="package-picker__label">{{ t().packagesLabel }} ({{ totalSelectedPackages() }}/{{ people() }})</span>
@@ -3131,14 +3153,14 @@
                       }
                     </div>
 
-                    @if ((kinderStuehleAktiv() && kinderStuehle() > 0) || (rollstuhlAktiv() && rollstuhl()) || (hundAktiv() && hund()) || (allergeneAktiv() && selectedAllergeneLabels()) || (tischartenAktiv() && tischartenModus() === 'liste' && selectedTischartenLabel()) || (packageBuchungAktiv() && selectedPackages().length > 0)) {
+                    @if ((kinderStuehleAktiv() && kinderStuehle() > 0) || (rollstuhlAktiv() && rollstuhl()) || (hundAktiv() && hund()) || (allergeneAktiv() && selectedAllergeneLabels()) || (tischartenAktiv() && tischartenModus() === 'liste' && selectedTischartenLabel()) || (packageBuchungAktiv() && selectedPackages().length > 0) || (preorderVisible() && preorderTotal() > 0)) {
                       <div class="widget-summary__extras">
                         @if (kinderStuehleAktiv() && kinderStuehle() > 0) { <span class="widget-summary__extra-tag">{{ kinderStuehle() }}× {{ t().childChairs }}</span> }
                         @if (rollstuhlAktiv() && rollstuhl()) { <span class="widget-summary__extra-tag">{{ t().wheelchair }}</span> }
                         @if (hundAktiv() && hund()) { <span class="widget-summary__extra-tag">{{ t().dogLabel }}</span> }
                         @if (allergeneAktiv() && selectedAllergeneLabels()) { <span class="widget-summary__extra-tag">{{ selectedAllergeneLabels() }}</span> }
                         @if (tischartenAktiv() && tischartenModus() === 'liste' && selectedTischartenLabel()) { <span class="widget-summary__extra-tag">{{ selectedTischartenLabel() }}</span> }
-                        @if (packageBuchungAktiv()) { @for (sel of selectedPackages(); track sel.pkg.id) { <span class="widget-summary__extra-tag">{{ sel.quantity }}× {{ sel.pkg.name }}</span> } }
+                        @if (packageBuchungAktiv()) { @for (sel of selectedPackages(); track sel.pkg.id) { <span class="widget-summary__extra-tag">{{ sel.quantity }}× {{ sel.pkg.name }}</span> } } @if (preorderVisible() && preorderTotal() > 0) { <span class="widget-summary__extra-tag">🍽 {{ preorderTotal() }} {{ t().preorderSummary }}</span> }
                       </div>
                     }
                   </div>

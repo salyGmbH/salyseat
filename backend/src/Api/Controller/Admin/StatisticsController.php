@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Api\Controller\Admin;
 
+use App\Api\Security\Attribute\RequiresPlanFeature;
 use App\Module\Dashboard\Application\Query\StatisticsHandler;
 use App\Module\User\Domain\Entity\User;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -13,6 +14,8 @@ use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\CurrentUser;
 
 #[Route('/stats/overview')]
+// Abo-Grenze serverseitig: Statistiken (ab Plan Menü). Ohne Berechtigung 403 (EntitlementSubscriber).
+#[RequiresPlanFeature('statistiken')]
 class StatisticsController extends AbstractController
 {
     public function __construct(

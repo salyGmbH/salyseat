@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Api\Controller\Admin;
 
+use App\Api\Security\Attribute\RequiresPlanFeature;
 use App\Module\Review\Domain\Entity\GuestReview;
 use App\Module\Review\Infrastructure\Persistence\DoctrineGuestReviewRepository;
 use App\Module\User\Domain\Entity\User;
@@ -15,6 +16,8 @@ use Symfony\Component\Security\Http\Attribute\CurrentUser;
 use Symfony\Component\Uid\Uuid;
 
 #[Route('/guest-reviews')]
+// Abo-Grenze serverseitig: Bewertungen (ab Plan Menü). Ohne Berechtigung 403 (EntitlementSubscriber).
+#[RequiresPlanFeature('bewertungen')]
 class GuestReviewController extends AbstractController
 {
     public function __construct(

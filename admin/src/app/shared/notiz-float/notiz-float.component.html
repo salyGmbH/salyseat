@@ -4,7 +4,7 @@
     class="nf-trigger"
     [class.nf-trigger--active]="state.panelOpen()"
     (click)="state.togglePanel()"
-    title="{{ state.unreadToday().length }} Notiz(en) für heute">
+    [title]="titleKey | translate:{ count: state.openCount() }">
 
     <!-- Sticky-Note SVG -->
     <svg class="nf-svg" viewBox="0 0 56 56" xmlns="http://www.w3.org/2000/svg">
@@ -75,9 +75,9 @@
           <div class="nf-note__top">
             <span class="nf-note__time">
               <mat-icon>{{ n.time ? 'access_time' : 'wb_sunny' }}</mat-icon>
-              {{ formatTime(n.time) }}
+              {{ n.time ? ('notizen.time_at' | translate:{ time: n.time }) : ('notizen.all_day' | translate) }}
             </span>
-            <button class="nf-note__read" (click)="markOne(n.id)" title="Als gelesen markieren">
+            <button class="nf-note__read" (click)="markOne(n.id)" [title]="'notizen.mark_read' | translate">
               <mat-icon>done</mat-icon>
             </button>
           </div>
@@ -93,11 +93,11 @@
     <div class="nf-panel__foot">
       <button class="nf-btn-ghost" (click)="goToNotizen()">
         <mat-icon>open_in_new</mat-icon>
-        Alle Notizen
+        {{ 'notizen.all_notes' | translate }}
       </button>
-      <button class="nf-btn-primary" (click)="markAll()">
+      <button class="nf-btn-primary" (click)="markAll()" [disabled]="markingAll()">
         <mat-icon>done_all</mat-icon>
-        Alle gelesen
+        {{ 'notizen.mark_all_read' | translate }}
       </button>
     </div>
   </div>

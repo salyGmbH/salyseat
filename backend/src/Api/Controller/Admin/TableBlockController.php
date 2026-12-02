@@ -6,6 +6,7 @@ namespace App\Api\Controller\Admin;
 
 use App\Module\Availability\Domain\Entity\TableBlock;
 use App\Module\Availability\Infrastructure\Persistence\DoctrineTableBlockRepository;
+use App\Module\User\Domain\Entity\User;
 use App\Module\Venue\Domain\Entity\Venue;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
@@ -14,6 +15,7 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Security\Http\Attribute\CurrentUser;
 use Symfony\Component\Uid\Uuid;
 
 #[Route('/venues/{venueId}/table-blocks')]
@@ -29,9 +31,9 @@ class TableBlockController extends AbstractController
      * GET /api/v1/admin/venues/{venueId}/table-blocks
      */
     #[Route('', name: 'admin_table_blocks_list', methods: ['GET'])]
-    public function list(string $venueId): JsonResponse
+    public function list(string $venueId, #[CurrentUser] User $user): JsonResponse
     {
-        $venue = $this->resolveVenue($venueId);
+        $venue = $this->resolveVenue($venueId, $user);
         if ($venue === null) {
             return $this->json(['error' => 'Venue nicht gefunden.'], Response::HTTP_NOT_FOUND);
         }
@@ -43,9 +45,9 @@ class TableBlockController extends AbstractController
      * POST /api/v1/admin/venues/{venueId}/table-blocks
      */
     #[Route('', name: 'admin_table_blocks_create', methods: ['POST'])]
-    public function create(string $venueId, Request $request): JsonResponse
+    public function create(string $venueId, Request $request, #[CurrentUser] User $user): JsonResponse
     {
-        $venue = $this->resolveVenue($venueId);
+        $venue = $this->resolveVenue($venueId, $user);
         if ($venue === null) {
             return $this->json(['error' => 'Venue nicht gefunden.'], Response::HTTP_NOT_FOUND);
         }
@@ -134,8 +136,8 @@ class TableBlockController extends AbstractController
               WHERE venue_id     = UNHEX(REPLACE(:venueId, \'-\', \'\'))
                 AND status       NOT IN (\'cancelled\', \'no_show\')
                 AND (table_number = :tableNumber OR JSON_CONTAINS(table_ids, :tableNumberJson))
-                AND DATE(starts_at) <= :dateTo
-                AND DATE(ends_at)   >= :dateFrom
+                AND starts_at < :dateToNext
+                AND ends_at  >= :dateFrom
                 AND (:fullDay = 1 OR (TIME(starts_at) < :timeTo AND TIME(ends_at) > :timeFrom))
               ORDER BY starts_at ASC
               LIMIT 50',
@@ -143,8 +145,10 @@ class TableBlockController extends AbstractController
                 'venueId'         => $venueId,
                 'tableNumber'     => $tableNumber,
                 'tableNumberJson' => (string) $tableNumber,
-                'dateFrom'        => $dateFrom->format('Y-m-d'),
-                'dateTo'          => $dateTo->format('Y-m-d'),
+                // Bereichsgrenzen statt DATE(): bleibt indexfähig (venue_id, starts_at). Gleiche Semantik:
+                // Start <= Enddatum  ⇔  Start < Folgetag 00:00;  Ende >= Startdatum 00:00.
+                'dateFrom'        => $dateFrom->setTime(0, 0)->format('Y-m-d H:i:s'),
+                'dateToNext'      => $dateTo->setTime(0, 0)->modify('+1 day')->format('Y-m-d H:i:s'),
                 'fullDay'         => $fullDay ? 1 : 0,
                 'timeFrom'        => $timeFrom ?? '00:00',
                 'timeTo'          => $timeTo   ?? '23:59',
@@ -165,9 +169,9 @@ class TableBlockController extends AbstractController
      * DELETE /api/v1/admin/venues/{venueId}/table-blocks/{blockId}
      */
     #[Route('/{blockId}', name: 'admin_table_blocks_delete', methods: ['DELETE'])]
-    public function delete(string $venueId, string $blockId): JsonResponse
+    public function delete(string $venueId, string $blockId, #[CurrentUser] User $user): JsonResponse
     {
-        $venue = $this->resolveVenue($venueId);
+        $venue = $this->resolveVenue($venueId, $user);
         if ($venue === null) {
             return $this->json(['error' => 'Venue nicht gefunden.'], Response::HTTP_NOT_FOUND);
         }
@@ -187,9 +191,26 @@ class TableBlockController extends AbstractController
         return $this->json(['ok' => true]);
     }
 
-    private function resolveVenue(string $venueId): ?Venue
+    /**
+     * Tenant-Isolation: Der Raum muss zum Tenant des eingeloggten Admins
+     * gehören. Vorher reichte irgendeine gültige Venue-UUID, um fremde
+     * Sperren zu lesen, anzulegen oder zu löschen.
+     */
+    private function resolveVenue(string $venueId, User $user): ?Venue
     {
-        return $this->em->getRepository(Venue::class)->find($venueId);
+        $tenant = $user->getTenant();
+        if ($tenant === null) {
+            return null;
+        }
+
+        $venue = $this->em->getRepository(Venue::class)->find($venueId);
+        if ($venue === null
+            || $venue->getTenant()->getId()->toRfc4122() !== $tenant->getId()->toRfc4122()
+        ) {
+            return null;
+        }
+
+        return $venue;
     }
 
     private function serialize(TableBlock $block): array

@@ -4,6 +4,12 @@
     <div class="state-box">
       <mat-icon class="state-box__icon">badge</mat-icon>
       <span>{{ 'zeiterfassung.identify_pending' | translate }}</span>
+      <!-- Ohne diesen Button wäre die Seite nach dem Abbrechen eine Sackgasse:
+           der Dialog ist zu, die Inhalte sind gesperrt, und es gäbe keinen Weg
+           zurück außer Reload. -->
+      <button class="btn-primary" (click)="identifyPromptOpen.set(true)">
+        {{ 'zeiterfassung.identify_btn' | translate }}
+      </button>
     </div>
   }
 
@@ -17,16 +23,28 @@
 
   <!-- Header -->
   <div class="page-header">
-    <div class="page-header__left">
-      <h1 class="page-title">{{ 'zeiterfassung.title' | translate }}</h1>
-      @if (!liveLoading()) {
-        <span class="total-badge">{{ liveEntries().length }} {{ 'zeiterfassung.live_count' | translate }}</span>
-      }
+    <!-- Die äussere Klammer ist nötig, weil .page-header mit `space-between`
+         verteilt: ohne sie würde die Unterzeile als drittes Flex-Kind zwischen
+         Titelzeile und Buttons rutschen. .page-header__left bleibt die Zeile
+         aus Titel + Zähler, die Unterzeile steht darunter. -->
+    <div>
+      <div class="page-header__left">
+        <h1 class="page-title"><mat-icon>schedule</mat-icon> {{ 'zeiterfassung.title' | translate }}</h1>
+        @if (!liveLoading()) {
+          <span class="total-badge">{{ liveEntries().length }} {{ 'zeiterfassung.live_count' | translate }}</span>
+        }
+      </div>
+      <p class="page-subtitle">{{ 'zeiterfassung.subtitle' | translate }}</p>
     </div>
     <div class="page-header__actions">
       <button class="action-btn action-btn--pdf" (click)="downloadPdf()">
         <mat-icon>picture_as_pdf</mat-icon><span>{{ 'zeiterfassung.download_pdf' | translate }}</span>
       </button>
+      @if (canSeeAll()) {
+        <button class="action-btn action-btn--datev" (click)="datevOpen.set(true)">
+          <mat-icon>account_balance</mat-icon><span>{{ 'zeiterfassung.datev.button' | translate }}</span>
+        </button>
+      }
       <button class="info-button" [class.active]="infoOpen" (click)="infoOpen = !infoOpen">
         <mat-icon class="icon-info">info</mat-icon>
       </button>
@@ -72,6 +90,28 @@
           <mat-icon>badge</mat-icon>
           {{ 'zeiterfassung.stamp_btn' | translate }}
         </button>
+
+        @if (pendingActionStaff(); as staff) {
+          <div class="ze-action-choice">
+            <p class="ze-action-choice__name">{{ staff.name }}</p>
+            @if (pendingActionEntry()?.onPause) {
+              <button class="ze-kiosk__btn ze-kiosk__btn--pause" [disabled]="timeClockBusy()" (click)="choosePauseEnd(staff)">
+                <mat-icon>play_arrow</mat-icon> {{ 'zeiterfassung.pause_end_btn' | translate }}
+              </button>
+            } @else {
+              <button class="ze-kiosk__btn ze-kiosk__btn--pause" [disabled]="timeClockBusy()" (click)="choosePauseStart(staff)">
+                <mat-icon>pause</mat-icon> {{ 'zeiterfassung.pause_start_btn' | translate }}
+              </button>
+              <button class="ze-kiosk__btn ze-kiosk__btn--checkout" [disabled]="timeClockBusy()" (click)="chooseCheckOut(staff)">
+                <mat-icon>logout</mat-icon> {{ 'zeiterfassung.checkout_btn' | translate }}
+              </button>
+            }
+            <button class="ze-kiosk__btn ze-kiosk__btn--ghost" (click)="cancelPendingAction()">
+              {{ 'common.cancel' | translate }}
+            </button>
+          </div>
+        }
+
         @if (timeClockMessage()) {
           <p class="ze-msg" [class.ze-msg--error]="timeClockError()">{{ timeClockMessage() }}</p>
         }
@@ -95,15 +135,26 @@
       } @else {
         <div class="ze-live-list">
           @for (e of liveEntries(); track e.id) {
-            <div class="ze-live-row" [class.ze-live-row--violation]="e.violations.length > 0">
+            <div class="ze-live-row" [class.ze-live-row--violation]="e.violations.length > 0" [class.ze-live-row--pause]="e.onPause">
               <span class="ze-live-dot"></span>
               <span class="ze-live-row__name">{{ e.employeeName }}</span>
-              <span class="ze-live-row__time">
-                {{ 'zeiterfassung.since' | translate }} {{ e.clockInAt | date:'HH:mm' }} · {{ formatDuration(e.durationMinutes) }}
-              </span>
+              @if (e.onPause) {
+                <span class="ze-live-row__time ze-live-row__time--pause">
+                  {{ 'zeiterfassung.on_pause_since' | translate }} {{ e.pauseStartedAt | date:'HH:mm' }}
+                </span>
+              } @else {
+                <span class="ze-live-row__time">
+                  {{ 'zeiterfassung.since' | translate }} {{ e.clockInAt | date:'HH:mm' }} · {{ formatDuration(e.durationMinutes) }}
+                </span>
+              }
               @if (e.violations.length > 0) {
                 <mat-icon class="ze-violation-icon" [title]="violationTooltip(e.violations)">gavel</mat-icon>
               }
+              <button class="ze-live-row__pause" [title]="(e.onPause ? 'zeiterfassung.pause_end_btn' : 'zeiterfassung.pause_start_btn') | translate"
+                      [disabled]="pauseToggleBusyId() === e.id"
+                      (click)="toggleManualPause(e)">
+                <mat-icon>{{ e.onPause ? 'play_arrow' : 'pause' }}</mat-icon>
+              </button>
               <button class="ze-live-row__checkout" [title]="'zeiterfassung.manual_checkout' | translate"
                       (click)="openManualCheckout(e)">
                 <mat-icon>logout</mat-icon>
@@ -193,11 +244,19 @@
       <h3 class="ze-modal__title">{{ 'zeiterfassung.checkout_title' | translate:{ name: target.employeeName } }}</h3>
       <textarea class="ze-modal__note" rows="3" [(ngModel)]="checkOutNoteInput"
                 [placeholder]="'zeiterfassung.checkout_note_placeholder' | translate"></textarea>
+      <!-- Datenschutz: Krankheitsgründe o. Ä. sind Gesundheitsdaten (Art. 9 DSGVO)
+           und gehören nicht in die Zeiterfassung. -->
+      <p class="ze-modal__privacy">
+        <mat-icon>shield</mat-icon>{{ 'zeiterfassung.checkout_note_privacy' | translate }}
+      </p>
+      @if (checkOutError()) {
+        <p class="ze-msg ze-msg--error">{{ checkOutError() }}</p>
+      }
       <div class="ze-modal__actions">
-        <button class="ze-modal__btn ze-modal__btn--ghost" (click)="cancelManualCheckout()">
+        <button class="ze-modal__btn ze-modal__btn--ghost" (click)="cancelManualCheckout()" [disabled]="checkOutSaving()">
           {{ 'common.cancel' | translate }}
         </button>
-        <button class="ze-modal__btn ze-modal__btn--save" (click)="confirmManualCheckout()">
+        <button class="ze-modal__btn ze-modal__btn--save" (click)="confirmManualCheckout()" [disabled]="checkOutSaving()">
           <mat-icon>logout</mat-icon> {{ 'zeiterfassung.manual_checkout' | translate }}
         </button>
       </div>
@@ -244,6 +303,11 @@
               @if (e.note) {
                 <div class="ze-shift-row__note"><mat-icon>sticky_note_2</mat-icon>{{ e.note }}</div>
               }
+              @if (e.pauseMinutes > 0) {
+                <div class="ze-shift-row__pause">
+                  <mat-icon>pause</mat-icon>{{ 'zeiterfassung.pause_label' | translate }}: {{ formatDuration(e.pauseMinutes) }}
+                </div>
+              }
               @if (e.violations.length > 0) {
                 <div class="ze-shift-row__violation" [title]="violationTooltip(e.violations)">
                   <mat-icon>gavel</mat-icon>{{ violationTooltip(e.violations) }}
@@ -262,6 +326,10 @@
     </div>
   }
 
+  @if (datevOpen() && identifiedStaff(); as staff) {
+    <app-datev-export-dialog [employeeNumber]="staff.employeeNumber" (closed)="datevOpen.set(false)"></app-datev-export-dialog>
+  }
+
   <app-staff-id-prompt
     [open]="stempelPromptOpen()"
     [title]="'zeiterfassung.stamp_title' | translate"
@@ -277,7 +345,7 @@
     [title]="'zeiterfassung.identify_title' | translate"
     [message]="'zeiterfassung.identify_message' | translate"
     (confirmed)="onIdentified($event)"
-    (cancelled)="identifyPromptOpen.set(true)">
+    (cancelled)="identifyPromptOpen.set(false)">
   </app-staff-id-prompt>
 
 </div>

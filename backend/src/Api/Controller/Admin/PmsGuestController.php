@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Api\Controller\Admin;
 
+use App\Api\Security\Attribute\RequiresAddon;
 use App\Module\Pms\Application\PmsConnectorFactory;
 use App\Module\Tenant\Infrastructure\Persistence\DoctrineTenantRepository;
 use App\Module\User\Domain\Entity\User;
@@ -15,6 +16,8 @@ use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\CurrentUser;
 
 #[Route('/pms')]
+// Abo-Grenze serverseitig: Hotel-PMS (Add-on "pms"). Ohne Berechtigung 403 (EntitlementSubscriber).
+#[RequiresAddon('pms')]
 class PmsGuestController extends AbstractController
 {
     public function __construct(

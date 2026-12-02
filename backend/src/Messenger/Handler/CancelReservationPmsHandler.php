@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Messenger\Handler;
 
+use App\Module\Tenant\Application\TenantEntitlements;
 use App\Messenger\Message\CancelReservationInPms;
 use App\Module\Pms\Application\PmsConnectorFactory;
 use App\Module\Tenant\Infrastructure\Persistence\DoctrineTenantRepository;
@@ -18,12 +19,13 @@ final class CancelReservationInPmsHandler
         private readonly PmsConnectorFactory $factory,
         private readonly DoctrineTenantRepository $tenants,
         private readonly LoggerInterface $logger,
+        private readonly TenantEntitlements $entitlements,
     ) {}
 
     public function __invoke(CancelReservationInPms $message): void
     {
         $tenant = $this->tenants->findById(Uuid::fromString($message->tenantId));
-        if ($tenant === null) {
+        if ($tenant === null || !$this->entitlements->hasAddon($tenant, 'pms')) {
             return;
         }
 

@@ -18,7 +18,6 @@ import { StatistikenComponent } from './statistiken/statistiken.component';
 import { ReservierungslisteComponent } from './reservierungsliste/reservierungsliste.component';
 import { SprachenComponent } from './sprachen/sprachen.component';
 import { EmailsComponent } from './emails/emails.component';
-import { SicherheitComponent } from './sicherheit/sicherheit.component';
 import { KreditkarteComponent } from './kreditkarte/kreditkarte.component';
 import { HotelAutomatischComponent } from './hotel-automatisch/hotel-automatisch.component';
 
@@ -38,6 +37,21 @@ import { KalenderSyncComponent } from './kalender-sync/kalender-sync.component';
 import { BewertungenComponent } from './bewertungen/bewertungen.component';
 
 export const EINSTELLUNGEN_ROUTES: Routes = [
+  // ── Eigenständige Seiten ───────────────────────────────────────────────────
+  // Diese drei stehen direkt in der Hauptnavigation und sind für den Benutzer
+  // keine Einstellung mehr. Als Kinder von EinstellungenComponent haben sie
+  // deren Hülle geerbt — also die Überschrift "Einstellungen" samt Unterzeile
+  // über ihrem eigenen Inhalt. Auf gleicher Ebene gerendert bringen sie ihren
+  // eigenen Kopf mit, so wie Dashboard oder Statistiken auch.
+  //
+  // Die Pfade bleiben bewusst unter /einstellungen/: sie stehen in
+  // Navigationslinks, Lesezeichen und Verlauf. Angular prüft die Routen der
+  // Reihe nach, diese drei greifen deshalb vor dem `path: ''` mit den Kindern
+  // weiter unten — die Reihenfolge hier ist also nicht kosmetisch.
+  { path: 'notizen',            component: NotizenComponent,     canActivate: [planGuard('notizen')] },
+  { path: 'gutschein-designer', component: GutscheinDesignerComponent, canActivate: [addonGuard('vouchers')] },
+  { path: 'bewertungen',        component: BewertungenComponent, canActivate: [planGuard('bewertungen')] },
+
   {
     path: '',
     component: EinstellungenComponent,
@@ -62,7 +76,8 @@ export const EINSTELLUNGEN_ROUTES: Routes = [
       { path: 'reservierungsliste', component: ReservierungslisteComponent },
       { path: 'sprachen',          component: SprachenComponent },
       { path: 'emails',            component: EmailsComponent,    canActivate: [planGuard('email-design')] },
-      { path: 'sicherheit',        component: SicherheitComponent },
+      // Passwort ändern ist jetzt Teil von 'Login & Sicherheit' — alte URL umleiten.
+      { path: 'sicherheit',        redirectTo: 'login', pathMatch: 'full' },
       { path: 'kreditkarte',       component: KreditkarteComponent },
       { path: 'hotel-automatisch', component: HotelAutomatischComponent },
 
@@ -71,14 +86,13 @@ export const EINSTELLUNGEN_ROUTES: Routes = [
       { path: 'integrationen',   component: IntegrationenComponent },
       { path: 'backup',          component: BackupComponent },
       { path: 'kunden',          component: KundenComponent },
-      { path: 'notizen',         component: NotizenComponent,    canActivate: [planGuard('notizen')] },
       { path: 'speisekarte',     component: SpeisekarteComponent, canActivate: [addonGuard('speisekarte')] },
-      { path: 'gutschein-designer', component: GutscheinDesignerComponent },
       { path: 'abo',                component: AboComponent },
-      { path: 'pms-anbindung',      component: PmsAnbindungComponent },
+      { path: 'pms-anbindung',      component: PmsAnbindungComponent, canActivate: [addonGuard('pms')] },
       { path: 'whatsapp-anbindung', component: WhatsappAnbindungComponent, canActivate: [addonGuard('whatsapp')] },
       { path: 'kalender-sync',      component: KalenderSyncComponent },
-      { path: 'bewertungen',        component: BewertungenComponent, canActivate: [planGuard('bewertungen')] },
+      // notizen, gutschein-designer und bewertungen stehen bewusst nicht mehr
+      // hier, sondern oben auf gleicher Ebene — siehe Kommentar dort.
     ]
   }
 ];

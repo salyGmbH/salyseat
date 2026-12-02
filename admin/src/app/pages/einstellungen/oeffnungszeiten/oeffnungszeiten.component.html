@@ -1,9 +1,8 @@
 <!-- ── Header-Block ────────────────────────────────────────────────────────── -->
 <div class="settings-block">
   <div class="page-hero">
-    <div class="page-hero__icon"><mat-icon>schedule</mat-icon></div>
     <div style="flex:1">
-      <h2 class="page-hero__title">{{ 'oeffnungszeiten.title' | translate }}</h2>
+      <h2 class="page-hero__title"><mat-icon>schedule</mat-icon> {{ 'oeffnungszeiten.title' | translate }}</h2>
       <p class="page-hero__sub">{{ 'oeffnungszeiten.subtitle' | translate }}</p>
     </div>
     <button class="info-button" [class.active]="infoOh()" (click)="infoOh.set(!infoOh())">
@@ -13,6 +12,11 @@
   <div class="info-box" [class.open]="infoOh()">
     {{ 'oeffnungszeiten.info_oh' | translate }}
   </div>
+
+  <!-- Letzte Aktivität (Audit-Trail) — gleiche Darstellung wie Packages / Gutscheine -->
+  <app-audit-history entityType="opening_hours" variant="panel" heading="Letzte Aktivität"
+                     emptyHint="Noch keine Aktivität. Gespeichert wird nur, wenn die Mitarbeiter-ID-Abfrage für Öffnungszeiten aktiv ist (Einstellungen → Rechte)."
+                     [reloadKey]="historyReload()" />
 </div>
 
 <!-- ── Öffnungszeiten-Grid ────────────────────────────────────────────────── -->

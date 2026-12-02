@@ -1,0 +1,81 @@
+@use '../../../../styles/variables' as *;
+
+.sicherheit__form {
+  max-width: 460px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.sicherheit__field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+
+  span {
+    font-size: 13px;
+    color: $color-text-muted;
+  }
+
+  input {
+    padding: 10px 12px;
+    background: $color-surface-soft;
+    border: 1px solid $color-border;
+    border-radius: 8px;
+    color: $color-text;
+    font-size: 14px;
+
+    &:focus {
+      outline: none;
+      border-color: $btn-primary-bg;
+    }
+
+    &:disabled { opacity: 0.6; }
+  }
+}
+
+.sicherheit__msg {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  font-size: 13px;
+  line-height: 1.5;
+
+  mat-icon {
+    font-size: 18px;
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+  }
+
+  &--error {
+    background: rgba(244, 67, 54, 0.10);
+    border: 1px solid rgba(244, 67, 54, 0.35);
+    color: #ff6b6b;
+  }
+
+  &--ok {
+    background: rgba(76, 175, 80, 0.10);
+    border: 1px solid rgba(76, 175, 80, 0.35);
+    color: $color-text;
+
+    mat-icon { color: #4caf50; }
+  }
+}
+
+.sicherheit__submit {
+  align-self: flex-start;
+  padding: 10px 20px;
+  background: $btn-primary-bg;
+  color: $btn-primary-fg;
+  border: none;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+
+  &:hover:not(:disabled) { background: $btn-primary-bg-hover; }
+  &:disabled { opacity: 0.55; cursor: not-allowed; }
+}

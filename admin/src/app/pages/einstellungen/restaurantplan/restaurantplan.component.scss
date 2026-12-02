@@ -12,36 +12,8 @@
   gap: 16px;
   margin-bottom: 32px;
 
-  &__icon {
-    width: 48px;
-    height: 48px;
-    border-radius: 12px;
-    background: rgba(var(--color-primary-rgb), 0.14);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-
-    mat-icon {
-      font-size: 24px;
-      width: 24px;
-      height: 24px;
-      color: $color-primary;
-    }
-  }
-
-  &__title {
-    margin: 0 0 2px;
-    font-size: 20px;
-    font-weight: 700;
-    color: $color-text-on-dark;
-  }
-
-  &__sub {
-    margin: 0;
-    font-size: 13px;
-    color: $color-text-muted;
-  }
+  // &__icon, &__title und &__sub sind entfallen — Überschrift, Unterzeile und
+  // Symbol kommen aus .page-hero__title / .page-hero__sub in styles.scss.
 
   &__link {
     margin-left: auto;

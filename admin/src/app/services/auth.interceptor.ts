@@ -15,8 +15,10 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
 
   const token = auth.token();
 
-  // Login-Request selbst natürlich ohne Bearer schicken.
-  const isAuthCall = req.url.includes('/api/v1/auth/login');
+  // Öffentliche Auth-Endpunkte ohne Bearer schicken. Ein alter/ungültiger Token
+  // im localStorage würde sonst von der Firewall mit 401 abgelehnt, bevor der
+  // Endpunkt überhaupt erreicht wird (z. B. Reset-Link nach abgelaufener Sitzung).
+  const isAuthCall = /\/api\/v1\/auth\/(login|forgot-password|reset-password)/.test(req.url);
 
   const authReq = token && !isAuthCall
     ? req.clone({ setHeaders: { Authorization: `Bearer ${token}` } })

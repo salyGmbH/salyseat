@@ -22,6 +22,7 @@ import {
   BookedPeriod,
   Break,
   toAtomDateTime,
+  PreorderMenuSection,
 } from '../../services/reservations.service';
 import { WidgetI18nService } from '../../services/widget-i18n.service';
 import { WidgetDesignApplyService } from '../../services/widget-design-apply.service';
@@ -64,10 +65,11 @@ function buildSlots(from: string, to: string, step: number, breaks: Break[] = []
   return slots;
 }
 
+import { PreorderPickerComponent } from '../../shared/components/preorder-picker/preorder-picker.component';
 @Component({
   selector: 'wdg-start',
   standalone: true,
-  imports: [FormsModule],
+  imports: [FormsModule, PreorderPickerComponent],
   templateUrl: './start.component.html',
   styleUrl: './start.component.scss',
 })
@@ -252,6 +254,18 @@ export class StartComponent implements OnInit {
   readonly hasExtrasStep = computed(() =>
     this.kinderStuehleAktiv() || this.rollstuhlAktiv() || this.hundAktiv() || this.allergeneAktiv()
   );
+
+  // ─── Essenswünsche (unverbindliche Vorauswahl aus der Speisekarte) ───────
+  // Kein Einfluss auf Dauer, Tisch oder Preis — reine Planungsinfo für die Küche.
+  // Mengen pro dish_id; Grenzen (20 pro Gericht, 4 pro Person) prüft die
+  // Picker-Komponente und verbindlich das Backend (PreorderSelection).
+  preorderAktiv      = signal<boolean>(false);
+  preorderMenu       = signal<PreorderMenuSection[]>([]);
+  preorderQuantities = signal<Record<string, number>>({});
+  readonly preorderTotal = computed(() =>
+    Object.values(this.preorderQuantities()).reduce((sum, n) => sum + n, 0)
+  );
+  readonly preorderVisible = computed(() => this.preorderAktiv() && this.preorderMenu().length > 0);
 
   // ─── Packages ────────────────────────────────────────────────────────────
   // Pro Package eine Menge wählbar; Summe aller Mengen darf die Personenzahl
@@ -2731,6 +2745,7 @@ export class StartComponent implements OnInit {
       this.applyDesignAndLanguage(config);
       if (Array.isArray(config.allergene)) this.verfuegbareAllergene.set(config.allergene);
       if (Array.isArray(config.packages)) this.verfuegbarePackages.set(config.packages);
+      if (Array.isArray(config.preorderMenu)) this.preorderMenu.set(config.preorderMenu);
       this.stripePublishableKey.set(config.stripePublishableKey ?? null);
       this.winbackNoticeVisible.set(config.winbackEnabled ?? false);
 
@@ -2884,6 +2899,7 @@ export class StartComponent implements OnInit {
     if (typeof func.hundAktiv === 'boolean')           this.hundAktiv.set(func.hundAktiv);
     if (typeof func.allergeneAktiv === 'boolean')      this.allergeneAktiv.set(func.allergeneAktiv);
     if (typeof func.packageBuchung === 'boolean')      this.packageBuchungAktiv.set(func.packageBuchung);
+    if (typeof func.essenswuensche === 'boolean')      this.preorderAktiv.set(func.essenswuensche);
     if (func.vorausbuchungEinheit)                     this.vorausbuchungEinheit.set(func.vorausbuchungEinheit);
     if (typeof func.vorausbuchungWert === 'number')    this.vorausbuchungWert.set(func.vorausbuchungWert);
     if (typeof func.mindestvorlaufMinuten === 'number')  this.mindestvorlaufMinuten.set(func.mindestvorlaufMinuten);
@@ -3058,6 +3074,9 @@ export class StartComponent implements OnInit {
         ? this.selectedPackages().map(x => ({ package_id: x.pkg.id, quantity: x.quantity }))
         : undefined,
       kinder_stuehle:    this.kinderStuehleAktiv() && this.kinderStuehle() > 0 ? this.kinderStuehle() : undefined,
+      preorder_items:    this.preorderVisible() && this.preorderTotal() > 0
+        ? Object.entries(this.preorderQuantities()).map(([dish_id, quantity]) => ({ dish_id, quantity }))
+        : undefined,
     }).subscribe({
       next: res => {
         // No-Show-Schutz hat Vorrang vor Sofortzahlung. Im Modus 'risk_based'
@@ -3128,6 +3147,7 @@ export class StartComponent implements OnInit {
     this.notes.set('');
     this.occasion.set('');
     this.packageQuantities.set({});
+    this.preorderQuantities.set({});
     this.state.set('idle');
     this.errorMessage.set('');
     this.successInfo.set(null);

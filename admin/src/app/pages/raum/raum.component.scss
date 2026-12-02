@@ -1,23 +1,18 @@
 @use '../../../styles/variables' as *;
 
 .raum-page {
-  padding: 24px;
+  // Kein eigenes Padding mehr: der Inhaltsbereich des Layouts liefert die
+  // Abstände inzwischen für alle Seiten (25px oben, 24px links). Mit den 24px
+  // hier stand diese eine Seite doppelt so tief und doppelt so weit rechts wie
+  // jede andere — genau die Uneinheitlichkeit, die weg soll. Unten übernimmt
+  // der Scroll-Puffer des Layouts.
   height: 100%;
 }
 
-.page-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 32px;
-}
-
-.page-title {
-  margin: 0;
-  font-size: 24px;
-  font-weight: 600;
-  color: $color-text-on-dark;
-}
+// Aussehen und Schriftgröße kommen aus styles.scss. Lokal bleibt nur der
+// Abstand zum Inhalt darunter — den regelt jede Seite selbst, weil die einen
+// mit `gap` am Container arbeiten und die anderen nicht.
+.page-header { margin-bottom: 32px; }
 
 // ── Buttons ────────────────────────────────────────────────────────────────
 .btn-primary {

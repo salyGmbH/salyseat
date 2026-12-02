@@ -2,11 +2,17 @@
 
   <!-- Header -->
   <div class="page-header">
-    <div class="page-header__left">
-      <h1 class="page-title">{{ 'reservierungsliste.title' | translate }}</h1>
-      @if (!loading()) {
-        <span class="total-badge">{{ total() }} {{ 'reservierungsliste.total' | translate }}</span>
-      }
+    <!-- Äussere Klammer nötig, weil .page-header mit `space-between` verteilt:
+         ohne sie stünde die Unterzeile als drittes Flex-Kind zwischen
+         Titelzeile und Info-Knopf. -->
+    <div>
+      <div class="page-header__left">
+        <h1 class="page-title"><mat-icon>list_alt</mat-icon> {{ 'reservierungsliste.title' | translate }}</h1>
+        @if (!loading()) {
+          <span class="total-badge">{{ total() }} {{ 'reservierungsliste.total' | translate }}</span>
+        }
+      </div>
+      <p class="page-subtitle">{{ 'reservierungsliste.subtitle' | translate }}</p>
     </div>
     <button class="info-button" [class.active]="infoOpen()" (click)="infoOpen.set(!infoOpen())">
       <mat-icon class="icon-info">info</mat-icon>

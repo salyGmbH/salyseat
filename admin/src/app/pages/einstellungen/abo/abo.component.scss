@@ -7,7 +7,10 @@
 // ── Header ───────────────────────────────────────────────────────────────────
 .abo__header {
   margin-bottom: 36px;
-  text-align: center;
+  // Vorher text-align: center. Die Überschrift stand damit als einzige der
+  // Unterseiten mittig — beim Wechsel von einer Nachbarseite sprang der Titel
+  // quer über den Bildschirm. position: relative bleibt: daran hängt der
+  // Info-Knopf oben rechts.
   position: relative;
 }
 
@@ -55,22 +58,15 @@
   }
 }
 
-.abo__title {
-  font-size: 26px;
-  font-weight: 700;
-  margin: 0 0 8px;
-  color: var(--color-text);
-}
-
-.abo__subtitle {
-  font-size: 15px;
-  color: var(--color-text-muted);
-  margin: 0;
-
-  strong {
-    color: var(--color-accent-text);
-    font-weight: 600;
-  }
+// .abo__title und .abo__subtitle sind entfallen — Größe, Gewicht und Farbe
+// kommen aus .page-hero__title / .page-hero__sub in styles.scss.
+//
+// Der hervorgehobene Plan-Name in der Unterzeile bleibt hier, weil ihn nur diese
+// Seite hat: global in styles.scss wäre es eine Regel für alle Unterzeilen, die
+// genau eine Seite braucht.
+.page-hero__sub strong {
+  color: var(--color-accent-text);
+  font-weight: 600;
 }
 
 // ── Kostenübersicht (tatsächlich zu zahlender Betrag) ──────────────────────────

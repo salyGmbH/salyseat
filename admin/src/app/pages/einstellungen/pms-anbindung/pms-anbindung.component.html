@@ -1,10 +1,17 @@
-<div class="pms">
+<!-- .settings-block ist die Karte, auf der jede Einstellungs-Unterseite steht
+     (Fläche, Rahmen, 14px Radius, 20px Innenabstand — siehe _placeholder.scss).
+     Diese Seite hatte sie nicht und stand deshalb ohne eigenen Hintergrund
+     direkt auf dem Seitenhintergrund. -->
+<div class="pms settings-block">
 
-  <div class="pms__header">
-    <div class="pms__header-icon"><mat-icon>hotel</mat-icon></div>
+  <!-- Symbol im Titel statt daneben im eingefärbten 48px-Kasten — siehe
+       kalender-sync.component.html, gleiche Umstellung.
+       .page-hero liefert zusätzlich die Trennlinie unter dem Kopf, wie auf den
+       übrigen Unterseiten; das eigene .pms__header ist damit entfallen. -->
+  <div class="page-hero">
     <div>
-      <h2 class="pms__title">{{ 'pms.title' | translate }}</h2>
-      <p class="pms__subtitle">{{ 'pms.subtitle' | translate }}</p>
+      <h2 class="page-hero__title"><mat-icon>hotel</mat-icon> {{ 'pms.title' | translate }}</h2>
+      <p class="page-hero__sub">{{ 'pms.subtitle' | translate }}</p>
     </div>
   </div>
 

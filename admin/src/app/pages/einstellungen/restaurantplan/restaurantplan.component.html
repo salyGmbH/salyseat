@@ -1,12 +1,14 @@
 <div class="rp-page">
 
+  <!-- Symbol im Titel statt daneben im eingefärbten 48px-Kasten — siehe
+       kalender-sync.component.html, gleiche Umstellung.
+       h2 statt h1: darüber steht die Seitenüberschrift "Einstellungen", die
+       bereits das h1 dieser Seite ist. Zwei h1 auf einer Seite ist keine
+       Gliederung mehr, auch für Screenreader nicht. -->
   <div class="rp-header">
-    <div class="rp-header__icon">
-      <mat-icon>table_restaurant</mat-icon>
-    </div>
     <div>
-      <h1 class="rp-header__title">Tischplan</h1>
-      <p class="rp-header__sub">Einzelne Tische für bestimmte Zeiträume sperren</p>
+      <h2 class="page-hero__title"><mat-icon>table_restaurant</mat-icon> Tischplan</h2>
+      <p class="page-hero__sub">Einzelne Tische für bestimmte Zeiträume sperren</p>
     </div>
     <a class="rp-header__link" routerLink="/restaurant-plan">
       <mat-icon>edit</mat-icon> Tischplan bearbeiten

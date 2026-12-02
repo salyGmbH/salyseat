@@ -8,23 +8,13 @@
 }
 
 // ── Header / Info (gleiches Muster wie reservierungsliste) ──────────────────
-.page-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
+// .page-header und .page-title kommen aus styles.scss.
 
+// Titel und Zähler-Abzeichen stehen in einer Zeile, deshalb mittig statt oben.
 .page-header__left {
   display: flex;
   align-items: center;
   gap: 10px;
-}
-
-.page-title {
-  font-size: 20px;
-  font-weight: 700;
-  margin: 0;
 }
 
 .total-badge {

@@ -1,14 +1,38 @@
 @use '../../../styles/variables' as *;
 
+// Der <app-sidebar>-Host selbst war bisher ungestylt (display: inline) und
+// damit ein Flex-Item ohne eigene Höhenvorgabe. Dadurch bekam das <aside>
+// darin nie eine feste Höhe: es wuchs mit seinem Inhalt (min-height: 100vh ist
+// eine Unter-, keine Obergrenze). Folge: bei niedrigen Fenstern oder
+// aufgeklappten Untermenüs rutschten Notiz-Button, Augen-Toggle und
+// Restaurant-Name unter den Viewport und wurden von .admin-layout
+// (overflow: hidden) abgeschnitten — scrollen ging nicht, weil .sidebar__nav
+// mangels begrenzter Elternhöhe gar nie in den Overflow kam.
+:host {
+  display: flex;
+  align-self: stretch;
+  height: 100%;
+  min-height: 0;
+  flex-shrink: 0;
+}
+
 .sidebar {
   width: $sidebar-width;
-  min-height: 100vh;
+  // Feste Höhe statt min-height: erst dadurch greift flex: 1 + overflow-y
+  // im .sidebar__nav und die Navigation scrollt in sich, während Kopf
+  // (Logo/Uhr) und Fuß (Notizen/Toggle/Restaurant) sichtbar bleiben.
+  height: 100%;
+  min-height: 0;
   background-color: $color-dark;
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
   transition: width 0.25s ease;
   overflow: hidden;
+  // Leichte Trennlinie zum Hauptinhalt: ohne die verschmilzt die Sidebar auf
+  // Seiten mit dunklem Content (z. B. Raum-Übersicht) optisch mit der Fläche
+  // dahinter, weil beide sehr ähnliche dunkle Töne haben.
+  border-right: 1px solid $color-border;
 
   &.collapsed {
     width: $sidebar-collapsed;
@@ -65,6 +89,13 @@
 // eingeklappt). Echte Telefone sind ≤640px breit — ab da (und nur da) soll
 // die Sidebar als Off-Canvas-Drawer verschwinden.
 @media (max-width: 640px) {
+  // Der Host darf hier KEINE Höhe beanspruchen: .admin-layout ist auf Mobile
+  // eine Flex-Spalte, ein Host mit height: 100% würde den Inhaltsbereich
+  // darunter auf 0 drücken. Das <aside> liegt ohnehin fixed über allem.
+  :host {
+    display: contents;
+  }
+
   .sidebar {
     position: fixed;
     top: 0;
@@ -87,6 +118,7 @@
 
 .sidebar__logo {
   border-bottom: 1px solid $color-border;
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -106,18 +138,49 @@
   display: flex;
   flex-direction: column;
   padding: 12px 0;
-  flex: 1;
+  flex: 1 1 0;
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
   -webkit-overflow-scrolling: touch;
+  // Dezenter Scrollbalken auf dunklem Grund — sonst legt der Browser eine
+  // helle Standard-Leiste über die Navigation.
+  scrollbar-width: thin;
+  scrollbar-color: rgba(225, 225, 225, 0.25) transparent;
+
+  &::-webkit-scrollbar {
+    width: 6px;
+  }
+
+  &::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  &::-webkit-scrollbar-thumb {
+    background-color: rgba(225, 225, 225, 0.2);
+    border-radius: 3px;
+  }
+
+  &:hover::-webkit-scrollbar-thumb {
+    background-color: rgba(225, 225, 225, 0.35);
+  }
 }
+
+// Gemeinsame Zeilenhöhe der Navigation. Ober- und Unterkategorie teilen sie
+// sich, damit die Einträge im selben Raster sitzen — die Schriftgröße darf
+// dabei unterschiedlich bleiben. 44px = 20px Icon + 2 × 12px Padding.
+$nav-row-height: 44px;
 
 .nav-item {
   position: relative;
   display: flex;
   align-items: center;
   gap: 14px;
+  box-sizing: border-box;
+  min-height: $nav-row-height;
+  // Kein Zusammenstauchen im scrollenden Nav-Container: die Einträge behalten
+  // ihre Zeilenhöhe, der Container scrollt stattdessen.
+  flex-shrink: 0;
   padding: 12px 20px;
   color: $color-text-muted;
   text-decoration: none;
@@ -167,6 +230,7 @@
 // ─── Gutscheine: aufklappbares Untermenü (Gutschein-Designer) ────────────────
 .nav-item-group {
   position: relative;
+  flex-shrink: 0;
 }
 
 .nav-item__expand-btn {
@@ -210,12 +274,24 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 9px 20px 9px 52px;
+    // Gleiche Zeilenhöhe wie die Oberkategorie. Deshalb kein vertikales
+    // Padding, sondern min-height — sonst müsste man die Polsterung bei jeder
+    // Icon- oder Schriftänderung neu ausrechnen.
+    box-sizing: border-box;
+    min-height: $nav-row-height;
+    // 49px statt 52px links, weil unten 3px border-left dazukommen — so bleibt
+    // die Einrückung im aktiven wie im inaktiven Zustand identisch.
+    padding: 0 20px 0 49px;
     color: $color-text-muted;
     text-decoration: none;
     font-size: 13px;
     font-weight: 500;
     white-space: nowrap;
+    border-left: 3px solid transparent;
+    // Trennlinie nach oben — zur Oberkategorie bzw. zum vorherigen Unterpunkt.
+    // Ohne sie verschmelzen aktive Ober- und Unterkategorie zu einer Fläche.
+    border-top: 1px solid $color-border;
+    transition: background 0.2s, color 0.2s;
 
     mat-icon {
       font-size: 18px;
@@ -229,8 +305,16 @@
       color: $color-text-on-dark;
     }
 
+    // Gleiche Behandlung wie ein aktives .nav-item. Die Variablen wechseln mit
+    // der Theme-Klasse am <body>, deshalb stimmt das in Hell, Dim und Dark
+    // ohne eigene Dunkelmodus-Regel.
     &.active {
+      background-color: var(--accent-soft-bg);
       color: $color-accent-text;
+      border-left-color: $color-accent-text;
+      // Zwischen zwei Akzentflächen braucht die Linie mehr Kontrast als
+      // $color-border, sonst verschwindet sie im Farbton.
+      border-top-color: var(--accent-soft-border);
     }
   }
 }
@@ -336,6 +420,7 @@
   align-items: center;
   gap: 14px;
   width: 100%;
+  flex-shrink: 0;
   margin: 0;
   padding: 12px 20px;
   border-radius: 0;
@@ -417,6 +502,9 @@
 .sidebar__footer {
   border-top: 1px solid $color-border;
   padding: 8px 0 0;
+  // Fuß bleibt immer sichtbar (Augen-Toggle, Einklappen, Restaurant-Wechsel);
+  // gescrollt wird ausschließlich im .sidebar__nav darüber.
+  flex-shrink: 0;
 }
 
 .sidebar__toggle {
@@ -513,6 +601,7 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
   padding: 14px 16px 10px;
   border-bottom: 1px solid $color-border;
   gap: 2px;
@@ -618,14 +707,71 @@
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
+//  HALBDUNKEL — "Raum Übersicht" in Weiß
+//
+//  Im Hellmodus trägt das Item sein Primärblau (#004ac6) als Text auf heller
+//  Fläche. Im Halbdunkel ist dasselbe Blau das helle #2979ff und liegt auf
+//  einer blau eingefärbten Fläche — Schrift und Untergrund sind dort
+//  derselbe Farbton, das Wichtigste in der Navigation las sich am schlechtesten.
+//
+//  Weiß löst das, ohne die Kennzeichnung aufzugeben: Farbrahmen links,
+//  Verlauf und Schlagschatten bleiben blau, nur die Beschriftung setzt sich ab.
+// ═══════════════════════════════════════════════════════════════════════════
+:host-context(body.dim-theme) {
+  .nav-item--featured {
+    &,
+    &:hover,
+    &.active {
+      color: #ffffff;
+
+      mat-icon { color: #ffffff; }
+    }
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  NIEDRIGE FENSTER — Kopfbereich kompakter
+//  Logo und Uhr sind fix (flex-shrink: 0); auf flachen Bildschirmen (13"-Laptop
+//  mit Skalierung, geteiltes Fenster) fressen sie sonst den Platz, der der
+//  scrollenden Navigation bleibt. Unter 820px Fensterhöhe rücken sie enger
+//  zusammen, unter 640px entfällt das Datum unter der Uhr.
+// ═══════════════════════════════════════════════════════════════════════════
+@media (max-height: 820px) and (min-width: 641px) {
+  .sidebar__logo {
+    padding: 10px 0 8px;
+
+    img { width: 78px; }
+  }
+
+  .sidebar__clock {
+    padding: 8px 16px 8px;
+  }
+
+  .sidebar__clock-time {
+    font-size: 18px;
+  }
+}
+
+@media (max-height: 640px) and (min-width: 641px) {
+  .sidebar__clock-date {
+    display: none;
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
 //  MOBILE — Nav-Items als Karten (Optik wie "Schnellzugriff" im Dashboard,
 //  nur niedriger). Muss ganz am Dateiende stehen: bei gleicher Spezifität
 //  ("nav-item" vs. "nav-item") gewinnt sonst die weiter oben stehende
 //  Basis-Regel per Source-Order, egal ob diese Media-Query aktiv ist.
 // ═══════════════════════════════════════════════════════════════════════════
 @media (max-width: 640px) {
+  // Eigene Zeilenhöhe, weil die Items hier Karten mit 32px-Icon-Kachel sind:
+  // 32px Icon + 2 × 10px Padding + 2 × 1px Rahmen.
+  $nav-row-height-mobile: 54px;
+
   .nav-item {
     margin: 4px 10px;
+    min-height: $nav-row-height-mobile;
     padding: 10px 12px;
     gap: 12px;
     background-color: $color-surface;
@@ -683,10 +829,18 @@
 
   .nav-submenu__item {
     margin: 3px 10px 3px 26px;
+    // Gleiche Kartenhöhe wie die Oberkategorie, analog zum Desktop.
+    min-height: $nav-row-height-mobile;
     padding: 8px 12px;
     background-color: $color-surface;
     border: 1px solid $color-border;
     border-radius: 10px;
+
+    // Mobil sind die Einträge abgerundete Kacheln — ein Balken links passt da
+    // nicht. Stattdessen umlaufender Akzent-Rahmen, wie beim Featured-Item.
+    &.active {
+      border-color: var(--accent-soft-border);
+    }
   }
 
   // Ein-/Ausklapp-Toggle (chevron_left/right) ist nur für die Desktop-

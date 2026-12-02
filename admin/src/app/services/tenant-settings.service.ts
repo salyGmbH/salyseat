@@ -189,11 +189,13 @@ export interface TenantUiSettings {
   permissions?: Record<string, Record<string, boolean>>;
 
   /**
-   * Mitarbeiter-ID-Abfrage: wenn aktiv, muss bei sensiblen Reservierungs-Aktionen
-   * (Stornieren, No-Show, Anlegen) die Mitarbeiter-Nummer angegeben werden — rein
-   * zur Nachvollziehbarkeit, keine Berechtigungsprüfung.
+   * Mitarbeiter-ID-Abfrage: wenn aktiv, muss bei den ausgewählten Aktionen die
+   * Mitarbeiter-Nummer angegeben werden — rein zur Nachvollziehbarkeit (Audit-Trail),
+   * keine Berechtigungsprüfung. `actions` fehlt bei Alt-Konfigurationen → dann gelten
+   * die bisherigen Reservierungs-Aktionen (siehe StaffIdCheckService).
+   * Änderungen erfordern serverseitig einen Admin-Mitarbeiter (actingEmployeeNumber).
    */
-  staffIdCheck?: { enabled: boolean };
+  staffIdCheck?: { enabled: boolean; actions?: Partial<Record<string, boolean>> };
 
   /** Gespeicherte Speisekarte-Konfiguration (Design + Inhalte). */
   speisekarteKonfiguration?: {
@@ -335,6 +337,12 @@ export interface WidgetFunctionalSettings {
   speisekarteType: 'url' | 'pdf';
   speisekarteUrl: string;
   speisekartePdfName: string;
+  /**
+   * Essenswünsche: Gäste können im Widget aus der digitalen Speisekarte
+   * unverbindlich Gerichte mit Menge vormerken (keine Bestellung/Zahlung) —
+   * Küchen-Übersicht im Raumplan. Benötigt das Add-on "Speisekarte".
+   */
+  essenswuensche: boolean;
   /** Package-Buchung aktivieren? */
   packageBuchung: boolean;
   /** Buchungen zunächst als „ausstehend" anlegen? */
@@ -443,6 +451,7 @@ export const DEFAULT_WIDGET_FUNCTIONAL: WidgetFunctionalSettings = {
   speisekarteType:          'url',
   speisekarteUrl:           '',
   speisekartePdfName:       '',
+  essenswuensche:           false,
   packageBuchung:           false,
   ausstehendBestaetigung:   false,
   ausstehendScope:          'immer',

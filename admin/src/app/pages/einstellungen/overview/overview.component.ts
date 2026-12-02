@@ -76,10 +76,15 @@ export class OverviewComponent {
     // Ungelesen-Zähler. Die Route /einstellungen/bewertungen bleibt bestehen.
     { label: 'settings.permissions',       route: 'rechte',                 icon: 'admin_panel_settings' },// Berechtigungen
     { label: 'settings.emails',            route: 'emails',                 icon: 'mail',          requiresFeature: 'email-design' }, // E-Mails
-    { label: 'settings.voucher_designer',  route: 'gutschein-designer',     icon: 'card_giftcard',  addonKey: 'vouchers' }, // Gutschein Designer
+    // Gutschein-Designer bewusst NICHT als Kachel — gleicher Grund wie bei den
+    // Bewertungen darüber: die Seite hängt als Unterpunkt von "Gutscheine" in
+    // der linken Navigation (sidebar.component.html, Zeile mit
+    // /einstellungen/gutschein-designer). Zwei Wege zu derselben Seite, von
+    // denen einer unter "Einstellungen" einsortiert ist, obwohl die Seite dort
+    // nicht mehr hingehört. Die Route bleibt bestehen.
     { label: 'Kalender-Sync',              route: 'kalender-sync',          icon: 'event' }, // Kalender-Sync (Google/iCal)
     { label: 'settings.customers',         route: 'kunden',                 icon: 'groups' },             // Kunden / Gäste
-    { label: 'settings.login',             route: 'login',                  icon: 'login' },              // Login / Registrierung
+    { label: 'settings.login',             route: 'login',                  icon: 'lock' },               // Login & Sicherheit (Sitzungsdauer, Passwort ändern)
     { label: 'settings.staff',             route: 'mitarbeiter',            icon: 'group' },              // Mitarbeiterverwaltung
     { label: 'settings.opening_hours',     route: 'oeffnungszeiten',        icon: 'schedule' },           // Öffnungszeiten
     { label: 'settings.packages',          route: 'packages',               icon: 'inventory_2',    addonKey: 'packages' }, // Packages

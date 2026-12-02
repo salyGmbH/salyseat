@@ -121,14 +121,20 @@ export class ReservationTimingService {
   }
 
   /**
-   * Ist die Clean-up-Phase vorbei? Maßstab ist {@link FloorReservation.updatedAt}
-   * vom Moment, wo die Reservation in den Cleanup-Status gewechselt wurde.
-   * Wenn cleanupEnabled = false ist, ist Cleanup sofort vorbei (kein Cleanup nötig).
+   * Wie viele Minuten ist die Clean-up-Zeit einer Reservierung im Status
+   * "cleanup" bereits überschritten? `null` = nicht überfällig (anderer
+   * Status, Clean-up deaktiviert oder Zeit läuft noch).
+   *
+   * Es gibt bewusst KEINEN automatischen Abschluss: "cleanup" bleibt stehen,
+   * bis das Personal den Tisch selbst freigibt. Überschrittene Clean-up-Zeit
+   * wird nur sichtbar gemacht (Blinken + "+X min" in der Reservierungsliste).
+   * Maßstab ist der reale Check-out (checkedOutAt), Fallback updatedAt für
+   * Daten nach einem Reload — dasselbe wie in raum-detail (effectiveEndEpoch).
    */
-  isCleanupDone(res: FloorReservation, now: number = Date.now()): boolean {
-    if (!this.cleanupEnabled()) return true;
-    const cleanupMs = this.cleanupMinutes() * 60_000;
-    return now >= (res.updatedAt + cleanupMs);
+  cleanupOverdueMinutes(res: FloorReservation, now: number = Date.now()): number | null {
+    if (res.status !== 'cleanup' || !this.cleanupEnabled()) return null;
+    const dueAt = (res.checkedOutAt ?? res.updatedAt) + this.cleanupMinutes() * 60_000;
+    return now >= dueAt ? Math.floor((now - dueAt) / 60_000) : null;
   }
 
   // ──────────────────────────────────────────────────────────────────────
@@ -168,8 +174,8 @@ export class ReservationTimingService {
    *   seated → 'expired':
    *     Reservierungsdauer abgelaufen (nur wenn autoExpireEnabled).
    *
-   *   cleanup → 'completed':
-   *     Cleanup-Zeit seit Statuswechsel abgelaufen.
+   *   cleanup bleibt bewusst stehen (kein Auto-Abschluss), siehe
+   *   cleanupOverdueMinutes().
    */
   private runExpiryCheck(): void {
     // Während eines Drag-Vorgangs keine Status-Übergänge auslösen —
@@ -198,11 +204,6 @@ export class ReservationTimingService {
       if ((r.status === 'confirmed' || r.status === 'upcoming') && now >= this.startMs(r)) {
         this.reservations.setStatus(r.id, 'late');
         continue;
-      }
-
-      // Cleanup beendet
-      if (this.cleanupEnabled() && r.status === 'cleanup' && this.isCleanupDone(r, now)) {
-        this.reservations.setStatus(r.id, 'completed');
       }
     }
   }

@@ -119,14 +119,24 @@ export class WidgetDesignApplyService {
       design.layout === 'planner' ? (design.plannerBackgroundImage ?? null) :
       null;
     const pb = design.pageBackground;
-    if (layoutBgImage) {
-      body.style.background = `url(${layoutBgImage}) center/cover no-repeat fixed`;
-      html.style.background = `url(${layoutBgImage}) center/cover no-repeat fixed`;
-    } else if (pb) {
-      if (pb.type === 'image' && pb.value) {
-        body.style.background = `url(${pb.value}) center/cover no-repeat fixed`;
-        html.style.background = `url(${pb.value}) center/cover no-repeat fixed`;
-      } else if (pb.type === 'color' && pb.gradient && pb.gradientColor2) {
+    // Bild-Hintergrund NICHT per `background-attachment: fixed` auf body/html:
+    // iOS Safari (und einige Android-Browser) ignorieren `fixed` bzw. skalieren
+    // `cover` gegen die gesamte Dokumenthöhe — das Bild erscheint dann riesig
+    // und stark angeschnitten. Stattdessen liegt es als `position: fixed`-Ebene
+    // (html.has-page-bg-image::before, siehe styles.scss) hinter dem Inhalt.
+    const pageBgImage = layoutBgImage || (pb?.type === 'image' && pb.value ? pb.value : null);
+    if (pageBgImage) {
+      const cssUrl = pageBgImage.replace(/["\\]/g, '\\$&');
+      html.style.setProperty('--widget-page-bg-image', `url("${cssUrl}")`);
+      html.classList.add('has-page-bg-image');
+      body.style.background = 'transparent';
+      html.style.background = '';
+    } else {
+      html.style.removeProperty('--widget-page-bg-image');
+      html.classList.remove('has-page-bg-image');
+    }
+    if (!pageBgImage && pb) {
+      if (pb.type === 'color' && pb.gradient && pb.gradientColor2) {
         const grad = `linear-gradient(135deg, ${pb.value}, ${pb.gradientColor2})`;
         body.style.background = grad;
         html.style.background = grad;

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Module\Shift\Domain\Entity;
 
+use App\Module\Shift\Domain\Datev\DatevExportSettings;
 use App\Module\Tenant\Domain\Entity\Tenant;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Bridge\Doctrine\Types\UuidType;
@@ -40,6 +41,17 @@ class ShiftSettings
     #[ORM\Column(type: 'smallint', options: ['unsigned' => true, 'default' => 8])]
     private int $guestsPerStaffPerHour = 8;
 
+    /**
+     * §5 ArbZG: ab welcher Lücke zwischen Check-out und nächstem Check-in eine
+     * Ruhezeitprüfung überhaupt erst greift. Kürzere Lücken gelten als Pause
+     * innerhalb derselben Schicht (z. B. Mittagspause), nicht als eigenständiger
+     * neuer Arbeitseinsatz — sonst würde jedes Wiedereinstempeln nach einer Pause
+     * fälschlich als Verstoß gemeldet werden. Kein Gesetzeswert, sondern eine vom
+     * Tenant einstellbare Näherung (Default 4h), s. WorkingTimeComplianceChecker.
+     */
+    #[ORM\Column(type: 'smallint', options: ['unsigned' => true, 'default' => 240])]
+    private int $breakGapThresholdMinutes = 240;
+
     /** Konfigurierbare Zeiten für die built-in Schichten (early/late/night) */
     #[ORM\Column(type: 'json', nullable: true)]
     private ?array $shiftTimes = null;
@@ -47,6 +59,15 @@ class ShiftSettings
     /** Selbst angelegte, zusätzliche Schichttypen */
     #[ORM\Column(type: 'json', nullable: true)]
     private ?array $userShifts = null;
+
+    /**
+     * Stammdaten für den DATEV-LODAS-Export der Zeiterfassung (Berater-/Mandanten-
+     * nummer, Lohnart, DATEV-Personalnummer je Mitarbeiter). Liegt hier und nicht
+     * am Staff-Datensatz, weil es reine Lohnabrechnungs-Konfiguration des
+     * Schichtplan-Add-ons ist — analog zu ShiftWage. Format: s. DatevExportSettings::toArray().
+     */
+    #[ORM\Column(type: 'json', nullable: true)]
+    private ?array $datevExport = null;
 
     public function __construct(Tenant $tenant)
     {
@@ -61,10 +82,16 @@ class ShiftSettings
     public function getShiftTimes(): ?array { return $this->shiftTimes; }
     public function getUserShifts(): ?array { return $this->userShifts; }
     public function getGuestsPerStaffPerHour(): int { return $this->guestsPerStaffPerHour; }
+    public function getBreakGapThresholdMinutes(): int { return $this->breakGapThresholdMinutes; }
+    public function getDatevExportSettings(): DatevExportSettings { return DatevExportSettings::fromArray($this->datevExport); }
 
     public function setOvertimeLimit(int $limit): void { $this->overtimeLimit = max(1, $limit); }
     public function setMinStaff(array $minStaff): void { $this->minStaff = $minStaff; }
     public function setShiftTimes(?array $shiftTimes): void { $this->shiftTimes = $shiftTimes; }
     public function setUserShifts(?array $userShifts): void { $this->userShifts = $userShifts; }
     public function setGuestsPerStaffPerHour(int $value): void { $this->guestsPerStaffPerHour = max(1, $value); }
+    public function setDatevExportSettings(DatevExportSettings $settings): void { $this->datevExport = $settings->toArray(); }
+
+    /** Geklammert auf 30 Min. bis 10 Std. — muss unter der 11h-Ruhezeit-Grenze bleiben, sonst wäre die Prüfung wirkungslos. */
+    public function setBreakGapThresholdMinutes(int $minutes): void { $this->breakGapThresholdMinutes = max(30, min(600, $minutes)); }
 }

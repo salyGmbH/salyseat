@@ -1,0 +1,60 @@
+# Missbrauchsschutz für öffentliche Endpunkte (siehe App\Api\Security\PublicRateLimitSubscriber)
+# und den Login. Speicher: cache.app (Standard) — für mehrere App-Server hinter
+# einem Load-Balancer auf einen gemeinsamen Cache (z. B. Redis) umstellen, sonst
+# zählt jeder Server für sich.
+framework:
+    rate_limiter:
+        # Login: pro IP alle Versuche, pro (E-Mail + IP) nur bis zum ersten Erfolg
+        login_ip:
+            policy: sliding_window
+            limit: 30
+            interval: '15 minutes'
+        login_account:
+            policy: sliding_window
+            limit: 5
+            interval: '15 minutes'
+
+        # Buchung & Warteliste (Gast-Formulare)
+        widget_booking:
+            policy: sliding_window
+            limit: 10
+            interval: '10 minutes'
+
+        # Gutschein-Kauf: sendet Mails an frei wählbare Adressen → besonders eng
+        widget_voucher_purchase:
+            policy: sliding_window
+            limit: 5
+            interval: '1 hour'
+        widget_voucher_buyer:
+            policy: sliding_window
+            limit: 3
+            interval: '1 hour'
+
+        # Stripe-PaymentIntents (kostet API-Aufrufe, erzeugt Objekte bei Stripe)
+        widget_payment_intent:
+            policy: sliding_window
+            limit: 20
+            interval: '1 hour'
+
+        # Passwort vergessen: pro IP gegen Mail-Bombing/Enumeration …
+        password_reset_ip:
+            policy: sliding_window
+            limit: 10
+            interval: '1 hour'
+        # … und pro Ziel-Adresse, damit ein Postfach nicht zugeschüttet wird
+        password_reset_email:
+            policy: sliding_window
+            limit: 3
+            interval: '1 hour'
+
+        # Neues Passwort mit Reset-Token setzen (Token-Raten bremsen)
+        password_reset_confirm_ip:
+            policy: sliding_window
+            limit: 10
+            interval: '15 minutes'
+
+        # Passwort ändern im eingeloggten Zustand: aktuelles Passwort nicht durchprobierbar
+        password_change_user:
+            policy: sliding_window
+            limit: 5
+            interval: '15 minutes'

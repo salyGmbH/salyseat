@@ -137,6 +137,13 @@ export class KundenComponent implements OnInit {
 
   toggleStatus(t: Tenant, event: Event): void {
     event.stopPropagation();
+
+    // Deaktivieren sperrt Login und Buchungs-Widget des Restaurants sofort — nicht per
+    // versehentlichem Klick auf ein kleines Symbol auslösen.
+    if (t.active && !confirm(`„${t.name}" wirklich deaktivieren?\n\nDas Restaurant kann sich sofort nicht mehr anmelden, das Buchungs-Widget ist offline und es werden keine Gäste-Mails mehr versendet. Die Daten bleiben erhalten.`)) {
+      return;
+    }
+
     this.svc.updateStatus(t.id, !t.active).subscribe(updated => {
       this.tenants.update(list => list.map(x => x.id === updated.id ? updated : x));
     });

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Command;
 
+use App\Module\Tenant\Application\TenantEntitlements;
 use App\Messenger\Message\SendGuestReviewEmail;
 use App\Module\Reservation\Domain\Entity\ReservationStatus;
 use App\Module\Review\Domain\Entity\GuestReview;
@@ -27,6 +28,7 @@ final class SendGuestReviewEmailsCommand extends Command
         private readonly DoctrineTenantRepository $tenants,
         private readonly EntityManagerInterface   $em,
         private readonly MessageBusInterface      $bus,
+        private readonly TenantEntitlements       $entitlements,
     ) {
         parent::__construct();
     }
@@ -38,6 +40,18 @@ final class SendGuestReviewEmailsCommand extends Command
         $sent = 0;
 
         foreach ($this->tenants->findAll() as $tenant) {
+            // Deaktivierte Kunden (z. B. gesperrt durch den Betreiber) bekommen keine
+            // automatischen Gäste-Mails mehr — sonst liefe der Versand auf Kosten der
+            // Plattform und im Namen des Restaurants weiter.
+            if (!$tenant->isActive()) {
+                continue;
+            }
+
+            // Bewertungen gibt es erst ab Plan Menü — im Plan Tisch werden keine Anfragen versendet.
+            if (!$this->entitlements->hasFeature($tenant, 'bewertungen')) {
+                continue;
+            }
+
             $settings = $tenant->getUiSettings() ?? [];
             // Eigener Top-Level-Key (nicht unter emailSettings) — die Einstellungen-Seite
             // "E-Mails" überschreibt emailSettings beim Speichern komplett (kein Deep-Merge),

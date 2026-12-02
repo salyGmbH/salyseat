@@ -1,4 +1,12 @@
+<!-- Titel und Unterzeile in einer gemeinsamen Klammer: .page-header verteilt mit
+     `space-between`, ohne sie würde die Unterzeile als eigenes Flex-Kind nach
+     rechts wandern, sobald der Kopf noch etwas anderes enthält. -->
 <div class="page-header">
-  <h1 class="page-title">{{ title }}</h1>
-  <p class="page-subtitle">{{ subtitle }}</p>
+  <div>
+    <h1 class="page-title">
+      @if (icon) { <mat-icon>{{ icon }}</mat-icon> }
+      {{ title }}
+    </h1>
+    <p class="page-subtitle">{{ subtitle }}</p>
+  </div>
 </div>

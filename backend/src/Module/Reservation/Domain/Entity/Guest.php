@@ -314,6 +314,12 @@ class Guest
         $this->noShowCount++;
     }
 
+    /** Rücknahme einer irrtümlichen No-Show-Markierung (Reservierung wird wieder geöffnet). */
+    public function decrementNoShows(): void
+    {
+        $this->noShowCount = max(0, $this->noShowCount - 1);
+    }
+
     public function getTotalRevenueCents(): int
     {
         return $this->totalRevenueCents;

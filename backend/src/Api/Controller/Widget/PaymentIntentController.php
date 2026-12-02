@@ -37,7 +37,6 @@ class PaymentIntentController extends AbstractController
     {
         $data  = json_decode($request->getContent(), true) ?? [];
         $token = $data['reservation_token'] ?? null;
-        $mode  = ($data['mode'] ?? 'charge') === 'authorize' ? 'authorize' : 'charge';
 
         if (!$token || !is_string($token)) {
             return $this->json(['error' => 'reservation_token fehlt.'], Response::HTTP_UNPROCESSABLE_ENTITY);
@@ -50,14 +49,41 @@ class PaymentIntentController extends AbstractController
             return $this->json(['error' => 'Reservierung nicht gefunden.'], Response::HTTP_NOT_FOUND);
         }
 
+        if (in_array($reservation->getStatus(), ['cancelled', 'no_show', 'completed'], true)) {
+            return $this->json(['error' => 'Diese Reservierung ist nicht mehr aktiv.'], Response::HTTP_CONFLICT);
+        }
+
         $tenant = $reservation->getVenue()->getTenant();
 
-        // Betrag: bei No-Show-Schutz aus noShowBetragCents, sonst zahlungBetragCents
-        $amountCents = $mode === 'authorize'
-            ? $this->resolveNoShowAmount($tenant)
-            : $this->resolveAmount($tenant);
+        // Zahlungsart und Betrag bestimmt der SERVER aus den Tenant-Einstellungen —
+        // nicht der Client. Früher wählte das Widget per `mode` selbst zwischen
+        // Anzahlung und No-Show-Schutz (mit unterschiedlichen Beträgen); wer die API
+        // direkt aufrief, konnte sich den günstigeren Betrag aussuchen. Die Regel
+        // spiegelt start.component.ts (needsAuthorize / needsCharge).
+        $mode = $this->resolveMode($tenant, $reservation);
+        if ($mode === null) {
+            return $this->json(['error' => 'Für diese Reservierung ist keine Zahlung erforderlich.'], Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+
+        if (in_array($reservation->getPaymentStatus(), ['paid', 'authorized', 'captured'], true)) {
+            return $this->json(['error' => 'Für diese Reservierung wurde bereits bezahlt.'], Response::HTTP_CONFLICT);
+        }
 
         $captureImmediately = $mode !== 'authorize';
+        $amountCents        = $captureImmediately ? $this->resolveAmount($tenant) : $this->resolveNoShowAmount($tenant);
+
+        // Bereits angelegten, noch offenen Intent wiederverwenden statt bei jedem
+        // Aufruf einen neuen zu erzeugen. Ein neuer Intent überschrieb die
+        // gespeicherte Intent-ID: eine schon bezahlte Zahlung wurde dann bei
+        // Capture/Refund nicht mehr gefunden, und derselbe Gast konnte doppelt
+        // zahlen.
+        $existingId = $reservation->getPaymentIntentId();
+        if ($existingId !== null) {
+            $reuse = $this->reuseOrRelease($reservation, $existingId, $captureImmediately, $amountCents);
+            if ($reuse instanceof JsonResponse) {
+                return $reuse;
+            }
+        }
 
         try {
             $result = $this->payment->createPaymentIntent(
@@ -87,8 +113,94 @@ class PaymentIntentController extends AbstractController
         $reservation->setPaymentIntent($result['intentId'], $captureImmediately ? 'automatic' : 'manual');
         $this->em->flush();
 
+        return $this->paymentResponse($result['clientSecret'], $amountCents);
+    }
+
+    /**
+     * 'authorize' (No-Show-Schutz), 'charge' (Anzahlung) oder null (keine Zahlung
+     * nötig). No-Show-Schutz hat Vorrang vor der Sofortzahlung; im Modus
+     * 'risk_based' zählt die bei der Buchung getroffene Entscheidung.
+     */
+    private function resolveMode(Tenant $tenant, Reservation $reservation): ?string
+    {
+        $settings = $tenant->getUiSettings() ?? [];
+
+        if (empty($settings['stripeSettings']['publishableKey'])) {
+            return null;
+        }
+
+        $fn = $settings['widgetFunctional'] ?? [];
+
+        $depositRequired = !empty($fn['noShowSchutzAktiv']) && (
+            ($fn['noShowMode'] ?? 'always') === 'risk_based' ? $reservation->isDepositRequired() : true
+        );
+        if ($depositRequired) {
+            return 'authorize';
+        }
+
+        if (!empty($fn['zahlungAktiv']) && !empty($fn['zahlungPflicht'])) {
+            return 'charge';
+        }
+
+        return null;
+    }
+
+    /**
+     * Prüft einen bereits gespeicherten Intent bei Stripe.
+     *  - schon bezahlt/autorisiert → Status nachziehen (Webhook evtl. verpasst), 409
+     *  - noch offen und passend    → dieselbe Antwort wie beim ersten Mal
+     *  - offen, aber unpassend     → alten Intent stornieren, neuer wird angelegt
+     *  - nicht abrufbar/storniert  → neuer wird angelegt
+     */
+    private function reuseOrRelease(Reservation $reservation, string $intentId, bool $captureImmediately, int $amountCents): ?JsonResponse
+    {
+        try {
+            $existing = $this->payment->retrievePaymentIntent($intentId);
+        } catch (\Throwable) {
+            return null;
+        }
+
+        switch ($existing['status']) {
+            case 'succeeded':
+                $reservation->markPaymentPaid();
+                $this->em->flush();
+
+                return $this->json(['error' => 'Für diese Reservierung wurde bereits bezahlt.'], Response::HTTP_CONFLICT);
+
+            case 'requires_capture':
+                $reservation->markPaymentAuthorized();
+                $this->em->flush();
+
+                return $this->json(['error' => 'Für diese Reservierung wurde bereits bezahlt.'], Response::HTTP_CONFLICT);
+
+            case 'processing':
+                return $this->json(['error' => 'Die Zahlung wird gerade verarbeitet. Bitte einen Moment warten.'], Response::HTTP_CONFLICT);
+
+            case 'requires_payment_method':
+            case 'requires_confirmation':
+            case 'requires_action':
+                $sameKind = ($existing['captureMethod'] === 'manual') === !$captureImmediately;
+                if ($sameKind && $existing['amountCents'] === $amountCents && !empty($existing['clientSecret'])) {
+                    return $this->paymentResponse($existing['clientSecret'], $amountCents);
+                }
+
+                // Betrag/Art passen nicht mehr (Einstellungen geändert): alten Intent
+                // schließen, damit er nicht parallel noch bezahlbar bleibt.
+                try {
+                    $this->payment->releasePayment($intentId);
+                } catch (\Throwable) {
+                    // bereits geschlossen — egal
+                }
+                break;
+        }
+
+        return null;
+    }
+
+    private function paymentResponse(string $clientSecret, int $amountCents): JsonResponse
+    {
         return $this->json([
-            'client_secret' => $result['clientSecret'],
+            'client_secret' => $clientSecret,
             'amount_cents'  => $amountCents,
             'currency'      => self::CURRENCY,
         ]);

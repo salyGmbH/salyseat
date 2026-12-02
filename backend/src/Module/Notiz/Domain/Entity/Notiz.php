@@ -13,6 +13,7 @@ use Symfony\Component\Uid\Uuid;
 
 #[ORM\Entity(repositoryClass: DoctrineNotizenRepository::class)]
 #[ORM\Table(name: 'notizen')]
+#[ORM\Index(name: 'IDX_notizen_tenant_date', columns: ['tenant_id', 'date'])]
 #[ORM\HasLifecycleCallbacks]
 class Notiz
 {
@@ -87,5 +88,8 @@ class Notiz
     public function setTitle(string $title): void { $this->title = $title; }
     public function setText(?string $text): void { $this->text = $text; }
     public function setColor(string $color): void { $this->color = $color; }
-    public function toggleDone(): void { $this->done = !$this->done; }
+    /** Bewusst ein Setter statt eines Toggles: der Client schickt den
+     *  Zielzustand mit, deshalb ist ein wiederholter Request folgenlos. Ein
+     *  Toggle würde bei Doppelklick oder Retry die Änderung still zurückdrehen. */
+    public function setDone(bool $done): void { $this->done = $done; }
 }

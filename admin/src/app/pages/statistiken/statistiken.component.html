@@ -3,7 +3,7 @@
   <!-- ─── Header ──────────────────────────────────────────────────────────── -->
   <div class="page-header">
     <div>
-      <h1 class="page-title">{{ 'statistiken.title' | translate }}</h1>
+      <h1 class="page-title"><mat-icon>bar_chart</mat-icon> {{ 'statistiken.title' | translate }}</h1>
       <p class="page-subtitle">{{ 'statistiken.subtitle' | translate }}</p>
     </div>
   </div>
@@ -298,6 +298,26 @@
             }
           </div>
         </div>
+
+        <!-- Essenswünsche — nur mit Add-on "Speisekarte" (Backend liefert sonst null) -->
+        @if (insights().preorders; as po) {
+          <div class="insight-card">
+            <div class="insight-card__icon"><mat-icon>restaurant_menu</mat-icon></div>
+            <div class="insight-card__body">
+              <div class="insight-card__title">{{ 'statistiken.insight_preorder_title' | translate }}</div>
+              @if (po.withPreorder === 0) {
+                <p class="insight-card__empty">{{ 'statistiken.insight_preorder_empty' | translate }}</p>
+              } @else {
+                <p class="insight-card__text">
+                  {{ 'statistiken.insight_preorder_text' | translate:{ count: po.withPreorder, total: po.total, percent: po.percent ?? 0 } }}
+                </p>
+                @if (po.topDish; as dish) {
+                  <p class="insight-card__sub">{{ 'statistiken.insight_preorder_top' | translate:{ name: dish.name, quantity: dish.quantity } }}</p>
+                }
+              }
+            </div>
+          </div>
+        }
 
         <!-- Tisch-Bedarf vs. Angebot -->
         <div class="insight-card">

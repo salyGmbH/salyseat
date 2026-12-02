@@ -4,7 +4,12 @@ declare(strict_types=1);
 
 namespace App\Api\Controller\Admin;
 
+use App\Api\Security\Attribute\RequiresAddon;
 use App\Messenger\Message\SendVoucherEmail;
+use App\Module\Audit\Application\AuditActorResolver;
+use App\Module\Audit\Application\AuditLogger;
+use App\Module\Audit\Application\StaffIdCheckPolicy;
+use App\Module\Audit\Domain\Entity\AuditLogEntry;
 use App\Module\User\Domain\Entity\User;
 use App\Module\Voucher\Domain\Entity\Voucher;
 use App\Module\Voucher\Domain\Entity\VoucherImage;
@@ -22,6 +27,8 @@ use Symfony\Component\Security\Http\Attribute\CurrentUser;
 use Symfony\Component\Uid\Uuid;
 
 #[Route('/vouchers')]
+// Abo-Grenze serverseitig: Gutscheine (Add-on "vouchers"). Ohne Berechtigung 403 (EntitlementSubscriber).
+#[RequiresAddon('vouchers')]
 class VoucherController extends AbstractController
 {
     public function __construct(
@@ -29,6 +36,8 @@ class VoucherController extends AbstractController
         private readonly DoctrineVoucherImageRepository  $imageRepo,
         private readonly DoctrineVoucherConfigRepository $configRepo,
         private readonly MessageBusInterface             $bus,
+        private readonly AuditActorResolver              $actorResolver,
+        private readonly AuditLogger                     $auditLogger,
     ) {}
 
     // ── Gutscheine ─────────────────────────────────────────────────────────────
@@ -130,6 +139,13 @@ class VoucherController extends AbstractController
             ));
         }
 
+        $this->auditLogger->record(
+            StaffIdCheckPolicy::VOUCHER_CREATE,
+            $tenant, AuditLogEntry::ENTITY_VOUCHER, $voucher->getId(), 'created',
+            $this->actorResolver->resolve($user, $tenant, $data),
+            ['code' => ['from' => null, 'to' => $voucher->getCode()], 'amount' => ['from' => null, 'to' => $voucher->getAmount()]],
+        );
+
         return $this->json($this->serializeVoucher($voucher), Response::HTTP_CREATED);
     }
 
@@ -186,6 +202,8 @@ class VoucherController extends AbstractController
             ? (float) $data['amount']
             : $voucher->getRemainingAmount();
 
+        $remainingBefore = $voucher->getRemainingAmount();
+
         try {
             $voucher->redeemPartial($amount);
         } catch (\DomainException $e) {
@@ -204,11 +222,24 @@ class VoucherController extends AbstractController
             ], Response::HTTP_CONFLICT);
         }
 
+        // Erst nach erfolgreichem Speichern protokollieren — ein am Optimistic Lock
+        // gescheiterter Versuch hat nichts eingelöst.
+        $this->auditLogger->record(
+            StaffIdCheckPolicy::VOUCHER_REDEEM,
+            $tenant, AuditLogEntry::ENTITY_VOUCHER, $voucher->getId(), 'redeemed',
+            $this->actorResolver->resolve($user, $tenant, $data),
+            [
+                'code'      => ['from' => null, 'to' => $voucher->getCode()],
+                'redeemed'  => ['from' => null, 'to' => round($remainingBefore - $voucher->getRemainingAmount(), 2)],
+                'remaining' => ['from' => $remainingBefore, 'to' => $voucher->getRemainingAmount()],
+            ],
+        );
+
         return $this->json($this->serializeVoucher($voucher));
     }
 
     #[Route('/{id}', name: 'admin_vouchers_delete', methods: ['DELETE'])]
-    public function delete(string $id, #[CurrentUser] User $user): JsonResponse
+    public function delete(string $id, Request $request, #[CurrentUser] User $user): JsonResponse
     {
         $tenant = $user->getTenant();
         if ($tenant === null) {
@@ -220,7 +251,24 @@ class VoucherController extends AbstractController
             return $this->json(['error' => 'Gutschein nicht gefunden.'], Response::HTTP_NOT_FOUND);
         }
 
+        // Code/Betrag vor dem Löschen festhalten — der Audit-Eintrag überlebt den
+        // Gutschein (keine FK auf vouchers), sonst wäre später nicht mehr
+        // erkennbar, WELCHER Gutschein gelöscht wurde.
+        $snapshot = [
+            'code'      => ['from' => $voucher->getCode(), 'to' => null],
+            'remaining' => ['from' => $voucher->getRemainingAmount(), 'to' => null],
+        ];
+        $voucherId = $voucher->getId();
+
         $this->repo->delete($voucher);
+
+        $data = json_decode($request->getContent(), true) ?? [];
+        $this->auditLogger->record(
+            StaffIdCheckPolicy::VOUCHER_DELETE,
+            $tenant, AuditLogEntry::ENTITY_VOUCHER, $voucherId, 'deleted',
+            $this->actorResolver->resolve($user, $tenant, is_array($data) ? $data : []),
+            $snapshot,
+        );
 
         return $this->json(['ok' => true]);
     }

@@ -3,10 +3,12 @@
   <!-- ══ Header ══════════════════════════════════════════════════════════ -->
   <div class="gc__header">
     <div class="gc__header-left">
-      <h1 class="gc__title">
-        <mat-icon>card_giftcard</mat-icon> {{ 'gutscheine.title' | translate }}
-      </h1>
-      <p class="gc__subtitle">{{ 'gutscheine.subtitle' | translate }}</p>
+      <!-- Diese Seite war die Vorlage für den einheitlichen Seitenkopf. Sie
+           benutzt jetzt selbst die globalen Klassen, damit es nicht zwei
+           gleichlautende Definitionen gibt, von denen eine irgendwann
+           nachgezogen wird und die andere nicht. -->
+      <h1 class="page-title"><mat-icon>card_giftcard</mat-icon> {{ 'gutscheine.title' | translate }}</h1>
+      <p class="page-subtitle">{{ 'gutscheine.subtitle' | translate }}</p>
     </div>
     <div class="gc__header-actions">
       <button class="gc__btn gc__btn--secondary" (click)="openRedeem()">
@@ -17,6 +19,11 @@
       </button>
     </div>
   </div>
+
+  <!-- ══ Letzte Aktivität (Audit-Trail, 30 Tage) — gleiche Darstellung wie Packages ══ -->
+  <app-audit-history entityType="voucher" variant="panel" [feedDays]="30" heading="Letzte Aktivität"
+                     emptyHint="Noch keine Aktivität. Gespeichert wird nur, wenn die Mitarbeiter-ID-Abfrage für Gutscheine aktiv ist (Einstellungen → Rechte)."
+                     [reloadKey]="historyReload()" />
 
   <!-- ══ Stats ═══════════════════════════════════════════════════════════ -->
   <div class="gc__stats">
@@ -264,11 +271,25 @@
                   <mat-icon>qr_code_scanner</mat-icon> {{ 'gutscheine.btn_redeem_action' | translate }}
                 </button>
               }
+              <button class="gc__action" [class.is-active]="historyOpenId() === v.id"
+                      (click)="historyOpenId.set(historyOpenId() === v.id ? null : v.id)" title="Verlauf: wer hat was gemacht">
+                <mat-icon>history</mat-icon>
+              </button>
               <button class="gc__action gc__action--delete" (click)="remove(v)" [title]="'gutscheine.btn_delete' | translate">
                 <mat-icon>delete</mat-icon>
               </button>
             </div>
           </div>
+
+          <!-- Verlauf dieses Gutscheins (volle Breite unter der Karte) -->
+          @if (historyOpenId() === v.id) {
+            <div class="gc__card-history">
+              <app-audit-history entityType="voucher" [entityId]="v.id" variant="panel"
+                                 heading="Verlauf dieses Gutscheins" [startExpanded]="true"
+                                 emptyHint="Für diesen Gutschein wurde nichts protokolliert (Mitarbeiter-ID-Abfrage war nicht aktiv)."
+                                 [reloadKey]="historyReload()" />
+            </div>
+          }
         </div>
       }
     </div>

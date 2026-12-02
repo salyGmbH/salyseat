@@ -1,5 +1,6 @@
 import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
-import { RouterLink, RouterLinkActive } from '@angular/router';
+import { NavigationEnd, RouterLink, RouterLinkActive } from '@angular/router';
+import { Subscription, filter } from 'rxjs';
 import { trigger, transition, style, animate } from '@angular/animations';
 import { MatIconModule } from '@angular/material/icon';
 import { MatMenuModule } from '@angular/material/menu';
@@ -51,12 +52,39 @@ export class SidebarComponent implements OnInit, OnDestroy {
   readonly vouchersExpanded = signal(false);
   readonly schichtplanExpanded = signal(false);
 
+  // ─── Gruppen-Markierung (Ober- + Unterkategorie) ───────────────────────────
+  // Die Unterpunkte sind eigene Top-Level-Routen, gehören inhaltlich aber zur
+  // Oberkategorie. `routerLinkActive` auf der Oberkategorie würde bei einer
+  // Unterseite deshalb nicht greifen. Also werten wir die URL selbst aus —
+  // das funktioniert auch in der eingeklappten Sidebar, wo das Untermenü gar
+  // nicht im DOM steht und ein CSS-`:has()` ins Leere liefe.
+  private static readonly SCHICHTPLAN_ROUTES = ['/schichtplanung', '/zeiterfassung'];
+  private static readonly VOUCHER_ROUTES     = ['/gutscheine', '/einstellungen/gutschein-designer'];
+
+  private readonly activeUrl = signal('/');
+
+  readonly schichtplanGroupActive = computed(
+    () => SidebarComponent.inGroup(this.activeUrl(), SidebarComponent.SCHICHTPLAN_ROUTES)
+  );
+  readonly vouchersGroupActive = computed(
+    () => SidebarComponent.inGroup(this.activeUrl(), SidebarComponent.VOUCHER_ROUTES)
+  );
+
+  /** Präfix-Match wie bei routerLinkActive ohne `exact`, aber auf Segmentgrenze:
+   *  `/gutscheine-archiv` soll `/gutscheine` nicht mit aktivieren. */
+  private static inGroup(url: string, routes: readonly string[]): boolean {
+    const path = url.split(/[?#]/)[0];
+    return routes.some(r => path === r || path.startsWith(r + '/'));
+  }
+
   // Eingeloggten User für die Sidebar zugänglich machen
   currentUserEmail = computed(() => this.auth.user()?.email ?? '');
 
   // ─── Live-Uhr ──────────────────────────────────────────────────────────────
   private readonly _now = signal(new Date());
   private readonly _clockInterval = setInterval(() => this._now.set(new Date()), 1000);
+
+  private routerSub?: Subscription;
 
   readonly timeStr = computed(() => {
     const d = this._now();
@@ -70,10 +98,30 @@ export class SidebarComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     this.roomsService.load().subscribe();
+
+    this.syncActiveRoute(this.router.url);
+    this.routerSub = this.router.events
+      .pipe(filter((e): e is NavigationEnd => e instanceof NavigationEnd))
+      .subscribe(e => this.syncActiveRoute(e.urlAfterRedirects));
+  }
+
+  /** Aktive URL merken und das passende Untermenü aufklappen — sonst landet man
+   *  per Direktlink oder Reload auf einer Unterseite, ohne sie in der Navigation
+   *  zu sehen. Bewusst nur aufklappen, nie zuklappen: ein manuell geöffnetes
+   *  Menü soll beim Weiternavigieren offen bleiben. */
+  private syncActiveRoute(url: string): void {
+    this.activeUrl.set(url);
+    if (SidebarComponent.inGroup(url, SidebarComponent.SCHICHTPLAN_ROUTES)) {
+      this.schichtplanExpanded.set(true);
+    }
+    if (SidebarComponent.inGroup(url, SidebarComponent.VOUCHER_ROUTES)) {
+      this.vouchersExpanded.set(true);
+    }
   }
 
   ngOnDestroy() {
     clearInterval(this._clockInterval);
+    this.routerSub?.unsubscribe();
   }
 
   toggle() {

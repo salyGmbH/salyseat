@@ -104,6 +104,18 @@ a {
   text-decoration: none;
 }
 
+// Seiten-Hintergrundbild als fixierte Ebene (siehe widget-design-apply.service).
+// `background-attachment: fixed` versagt auf iOS/Mobile — `position: fixed`
+// mit `cover` gegen den Viewport nicht.
+html.has-page-bg-image::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--widget-page-bg-image) center / cover no-repeat;
+}
+
 // ═══════════════════════════════════════════════════════════════════════════
 //  BARRIEREFREIHEIT — CSS-Klassen auf <body>
 // ═══════════════════════════════════════════════════════════════════════════

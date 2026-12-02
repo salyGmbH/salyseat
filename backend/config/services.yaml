@@ -2,6 +2,7 @@
 
 parameters:
     widget_base_url: '%env(WIDGET_BASE_URL)%'
+    admin_app_url: '%env(ADMIN_APP_URL)%'
     backend_public_url: '%env(BACKEND_PUBLIC_URL)%'
     mailer_sender: '%env(MAILER_SENDER)%'
 
@@ -12,6 +13,7 @@ services:
         bind:
             string $mailerSender: '%mailer_sender%'
             string $widgetBaseUrl: '%widget_base_url%'
+            string $adminAppUrl: '%admin_app_url%'
             string $uploadsDir: '%kernel.project_dir%/public/uploads'
             string $publicDir: '%kernel.project_dir%/public'
             string $defaultBaseUrl: '%env(WHATSAPP_360DIALOG_BASE_URL)%'

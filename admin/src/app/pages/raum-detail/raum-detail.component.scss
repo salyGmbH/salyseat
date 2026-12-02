@@ -981,6 +981,21 @@
     text-overflow: ellipsis;
   }
 
+  // Markiert Einträge, die aus einer manuell angelegten RV ohne Tisch stammen
+  // (nicht aus der Widget-Warteliste) — s. entry.source im Template.
+  &__tag {
+    align-self: flex-start;
+    font-size: 9px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+    color: $color-text-muted;
+    background: rgba(var(--color-text-rgb), 0.08);
+    border-radius: 4px;
+    padding: 1px 5px;
+    margin: 1px 0;
+  }
+
   &__btn {
     flex-shrink: 0;
     padding: 3px 9px;
@@ -1204,6 +1219,14 @@
 }
 
 // ── Tagesverlauf-Leiste (über dem Tischplan) ──────────────────────────────
+// Vom Nutzer in den Tischplan-Einstellungen abgeschaltet.
+// !important ist hier bewusst gesetzt: weiter unten in dieser Datei schaltet
+// eine Media-Query die Leiste bei ≤1200px auf `display: none` und eine andere
+// sie darunter wieder auf `display: block` zurück. Beide stehen NACH dieser
+// Regel und gewinnen bei gleicher Spezifität durch ihre Position — die
+// persönliche Einstellung muss aber in jedem Breakpoint greifen.
+.day-load-bar.is-hidden { display: none !important; }
+
 .day-load-bar {
   padding: 10px 16px 12px;
   background: $color-dark;
@@ -1794,6 +1817,13 @@
       mat-icon { color: #8b5cf6; }
     }
 
+    // Essenswünsche aus dem Widget — Grün (Küche), klar unterscheidbar von Package (Lila).
+    &--preorder {
+      background: rgba(34, 197, 94, 0.18);
+
+      mat-icon { color: #16a34a; }
+    }
+
     // Frisch eingegangene Online-Buchung (heute für heute) — soll auf den
     // ersten Blick auffallen, daher eigener Akzentton + dezenter Puls.
     // Gleiche Höhe/Radius wie res-row__status-badge, damit es sich optisch
@@ -1895,6 +1925,31 @@
 
     &--late    { color: rgba(var(--t-late-rgb),    1); }
     &--expired { color: rgba(var(--t-expired-rgb), 1); }
+    &--cleanup { color: rgba(var(--t-cleanup-rgb), 1); }
+  }
+
+  // Clean-up-Zeit überschritten, Tisch noch nicht freigegeben: Reihe, Uhrzeit
+  // und Freigabe-Button pulsieren in der Cleanup-Farbe. Ohne Animation (Bewegung
+  // reduziert) bleibt ein statischer Rahmen als Hinweis stehen.
+  &--cleanup-overdue {
+    border-color: rgba(var(--t-cleanup-rgb), 0.55);
+    animation: cleanup-overdue-row 1.6s ease-in-out infinite;
+
+    .res-row__time,
+    .res-row__status-badge {
+      animation: cleanup-overdue-fill 1.6s ease-in-out infinite;
+    }
+    .action--cleanup {
+      animation: cleanup-overdue-button 1.6s ease-in-out infinite;
+    }
+    .res-row__overdue-chip--cleanup {
+      animation: cleanup-overdue-fill 1.6s ease-in-out infinite;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      &, .res-row__time, .res-row__status-badge, .action--cleanup,
+      .res-row__overdue-chip--cleanup { animation: none; }
+    }
   }
 
   &__status-tile {
@@ -2202,6 +2257,17 @@
     }
   }
 
+  // Reihe für Name-Box + Anzahl-Kreis: zwei eigenständige, klar getrennte
+  // Klickflächen nebeneinander statt einer gemeinsamen Box (s. Kommentar im
+  // Template) — deshalb hier ein sichtbarer Abstand statt des sehr engen
+  // Chip-internen Gaps.
+  &__guest-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    pointer-events: none;
+  }
+
   &__guest {
     display: flex;
     align-items: center;
@@ -2289,37 +2355,43 @@
     }
   }
 
-  &__guest-expand {
+  // Eigenständiger Kreis NEBEN der Name-Box (separates Element, siehe
+  // __guest-row oben) statt einer eigenen Button-Zeile darunter (die zu viel
+  // Platz am Tisch beansprucht hat) oder direkt im Namen (verschmilzt sonst
+  // mit dessen Klickfläche → Fehltreffer auf kleinen Tablets). Zeigt die
+  // Anzahl weiterer Gäste; Klick öffnet/schließt dieselbe aufgeklappte Liste
+  // wie zuvor der separate Button.
+  &__guest-count {
     pointer-events: auto;
     display: flex;
     align-items: center;
-    gap: 2px;
-    padding: 2px 8px 2px 6px;
-    background: rgba(var(--color-primary-rgb), 0.10);
-    border: 1px solid rgba(var(--color-primary-rgb), 0.30);
-    border-radius: 14px;
+    justify-content: center;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 5px;
+    background: rgba(var(--color-primary-rgb), 0.16);
+    border: 1px solid rgba(var(--color-primary-rgb), 0.35);
+    border-radius: 999px;
     color: $color-primary;
-    font-size: 11px;
-    font-weight: 600;
+    font-size: 9px;
+    font-weight: 700;
+    line-height: 1;
     cursor: pointer;
     white-space: nowrap;
+    flex-shrink: 0;
     transition: background 0.15s, border-color 0.15s;
 
-    mat-icon { font-size: 13px; width: 13px; height: 13px; }
-
     &:hover {
-      background: rgba(var(--color-primary-rgb), 0.18);
-      border-color: rgba(var(--color-primary-rgb), 0.55);
+      background: rgba(var(--color-primary-rgb), 0.28);
+      border-color: rgba(var(--color-primary-rgb), 0.6);
     }
 
-    // Geöffnet: kräftiger blauer Hintergrund + dunkler Pfeil statt dem
-    // dezenten Ausgangs-Look, damit der offene Zustand klar erkennbar ist.
+    // Geöffnet: kräftiger blauer Hintergrund statt dem dezenten
+    // Ausgangs-Look, damit der offene Zustand klar erkennbar ist.
     &.is-open {
       background: $color-primary;
       border-color: $color-primary;
       color: #0b1120;
-
-      mat-icon { color: #0b1120; }
 
       &:hover {
         background: $color-primary;
@@ -2370,6 +2442,14 @@
     animation: cleanup-pulse 2.4s ease-in-out infinite;
   }
   &.is-cleanup  .placed-table__guest { border-color: rgba(var(--t-cleanup-rgb), 0.7); }
+  // Clean-up-Zeit überschritten → schneller, kräftiger pulsieren als normales Cleanup
+  &.is-cleanup-overdue .table-svg__body {
+    fill: rgba(var(--t-cleanup-rgb), 0.4);
+    animation: cleanup-overdue-table 1.2s ease-in-out infinite;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    &.is-cleanup-overdue .table-svg__body { animation: none; }
+  }
 
   // "late" = Gast ist verspätet, hat Tisch aber noch nicht eingecheckt → Gelb-Amber
   &.is-late .table-svg__body {
@@ -2426,6 +2506,26 @@
 @keyframes cleanup-pulse {
   0%, 100% { filter: drop-shadow(0 0 3px rgba(var(--t-cleanup-rgb), 0.40)); }
   50%      { filter: drop-shadow(0 0 10px rgba(var(--t-cleanup-rgb), 0.80)); }
+}
+
+@keyframes cleanup-overdue-row {
+  0%, 100% { box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06), 0 0 0 0 rgba(var(--t-cleanup-rgb), 0); }
+  50%      { box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06), 0 0 0 3px rgba(var(--t-cleanup-rgb), 0.35), 0 0 16px rgba(var(--t-cleanup-rgb), 0.45); }
+}
+
+@keyframes cleanup-overdue-fill {
+  0%, 100% { opacity: 1; }
+  50%      { opacity: 0.45; }
+}
+
+@keyframes cleanup-overdue-button {
+  0%, 100% { background: rgba(var(--t-cleanup-rgb), 0.18); box-shadow: 0 0 0 0 rgba(var(--t-cleanup-rgb), 0); }
+  50%      { background: rgba(var(--t-cleanup-rgb), 0.55); box-shadow: 0 0 0 4px rgba(var(--t-cleanup-rgb), 0.3); }
+}
+
+@keyframes cleanup-overdue-table {
+  0%, 100% { filter: drop-shadow(0 0 4px rgba(var(--t-cleanup-rgb), 0.5)); }
+  50%      { filter: drop-shadow(0 0 16px rgba(var(--t-cleanup-rgb), 1)); }
 }
 
 @keyframes late-pulse {
@@ -3192,9 +3292,11 @@
       &:hover { background: none; }
     }
 
-    // Offener, buchbarer Tag — gedimmtes Gelb
+    // Offener, buchbarer Tag — gedimmtes Gelb. Die Fläche liegt bewusst sehr
+    // dezent (5 %), damit der gewählte Tag und "heute" sich klar abheben; die
+    // Lesbarkeit trägt hier die gelbe Schriftfarbe, nicht der Hintergrund.
     &.is-open:not(.is-selected):not(.is-today) {
-      background: rgba(220, 162, 0, 0.12);
+      background: rgb(220 162 0 / 5%);
       border: 1.5px solid $color-border;
       color: rgba(220, 162, 0, 0.95);
       font-weight: 600;
@@ -4616,6 +4718,72 @@
     background: rgba(139, 92, 246, 0.15);
     mat-icon { color: #8b5cf6; }
   }
+
+  &--preorder &__icon {
+    background: rgba(34, 197, 94, 0.15);
+    mat-icon { color: #16a34a; }
+  }
+
+  // Block-Variante (Essenswünsche): Label über die Wertspalte gezogen, darunter
+  // die Liste über volle Breite neben dem Icon.
+  &--stacked {
+    align-items: start;
+    row-gap: 6px;
+  }
+
+  &__label--wide {
+    grid-column: 2 / -1;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 26px;
+  }
+
+  &__tag {
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: rgba(var(--color-text-rgb), .07);
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: .3px;
+    text-transform: none;
+    color: $color-text-muted;
+  }
+}
+
+.gc-preorder {
+  grid-column: 2 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  &__item {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    padding: 5px 8px;
+    border-radius: 7px;
+    background: rgba(34, 197, 94, 0.07);
+    font-size: 13px;
+  }
+
+  &__qty {
+    min-width: 26px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    color: #16a34a;
+  }
+
+  &__name {
+    flex: 1;
+    min-width: 0;
+    font-weight: 500;
+    color: $color-text-on-dark;
+    overflow-wrap: anywhere;
+  }
 }
 
 // ── Rechte Spalte: Gastkarte ──────────────────────────────────────────────
@@ -5636,6 +5804,72 @@
   }
 }
 
+// ── Neue-Reservierung-Dialog: Buttons immer sichtbar (ab 641px) ──────────
+// Vorher hatte .dialog--form selbst `overflow-y: auto`. Damit scrollte der
+// KOMPLETTE Dialog — inklusive Titelzeile und der Aktionsleiste unten. Auf
+// niedrigen Fenstern (Laptop 13", iPad quer) lag "Abbrechen / Anlegen"
+// dadurch unterhalb der 90vh-Kante und war abgeschnitten; man musste erst
+// blind nach unten scrollen, um die Reservierung überhaupt anlegen zu können.
+//
+// Jetzt ist der Dialog ein fester Flex-Container mit drei Zonen:
+//   Titelzeile (fix)  →  rf-layout (scrollt)  →  Aktionsleiste (fix)
+// Das ist exakt dasselbe Muster, das der Mobile-Wizard weiter unten schon
+// benutzt. Deshalb steht dieser Block in einer min-width-Query: die
+// Mobile-Regeln (≤640px) greifen auf `.reservation-form` / `.rf-layout` ohne
+// Eltern-Selektor und hätten gegen die spezifischeren `.dialog--form .x`
+// Regeln hier verloren — getrennte Breakpoints vermeiden das ganz.
+//
+// Gleichzeitig oben Platz sparen: 24px Rundum-Padding + 14px Flex-Gap +
+// 17px Titel waren auf einem Dialog, der ohnehin um jede Pixelzeile kämpft,
+// zu großzügig. Das bringt ~20px zurück an den scrollbaren Formularbereich.
+@media (min-width: 641px) {
+  .dialog--form {
+    overflow: hidden;            // war: overflow-y: auto (siehe oben)
+    padding: 16px 18px 14px;     // war: 24px
+    gap: 10px;                   // war: 14px
+
+    .dialog__title-row { flex-shrink: 0; }
+    .dialog__title     { font-size: 15px; }
+
+    // Das <form> ist nur Durchreiche: es muss schrumpfen dürfen (min-height: 0),
+    // sonst erzwingt sein Inhalt die volle Höhe und der Scroll landet wieder
+    // beim Dialog.
+    .reservation-form {
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    // Einzige scrollende Zone
+    .rf-layout {
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow-y: auto;
+      overflow-x: hidden;
+      padding-right: 4px;        // Scrollbalken überdeckt sonst den Panel-Rand
+
+      scrollbar-width: thin;
+      scrollbar-color: rgba(225, 225, 225, 0.25) transparent;
+
+      &::-webkit-scrollbar { width: 6px; }
+      &::-webkit-scrollbar-track { background: transparent; }
+      &::-webkit-scrollbar-thumb {
+        background: rgba(225, 225, 225, 0.20);
+        border-radius: 3px;
+      }
+      &::-webkit-scrollbar-thumb:hover { background: rgba(225, 225, 225, 0.35); }
+    }
+
+    // Aktionsleiste: nie mitscrollen, dafür optisch abgesetzt
+    .dialog__actions--bottom-right {
+      flex-shrink: 0;
+      margin-top: 0;             // war: 16px — Abstand macht jetzt der Border
+      padding-top: 10px;
+      border-top: 1px solid $color-border;
+    }
+  }
+}
+
 // ── Reservierungs-Panel aufklappbar machen ─────────────────────────────────
 // Ab 641px (Tablet UND Desktop) nutzbar — auf Mobile (≤640px) ist die Spalte
 // eh ausgeblendet bzw. erzwungen einspaltig (siehe ≤640px-Block), da macht
@@ -6020,12 +6254,84 @@
 .status-bar {
   padding: 0 14px 16px;
 
+  &__row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
   &__chips {
+    flex: 1;
+    min-width: 0;
     display: grid;
     grid-template-columns: repeat(3, 1fr);
     background: transparent;
     border-bottom: 1px solid rgba(var(--color-text-rgb), 0.10);
     gap: 0;
+  }
+
+  // Icon-Button, der die Tabs zur Suche umschaltet — bewusst außerhalb des
+  // Grids, damit die 3 Status-Tabs ihre gewohnte Breite behalten.
+  &__search-toggle {
+    flex-shrink: 0;
+    margin-bottom: 1px; // gleicht die Trennlinie unter den Tabs optisch aus
+
+    svg { width: 18px; height: 18px; }
+  }
+
+  // Ersetzt die Tabs, solange gesucht wird.
+  &__search {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 36px;
+    padding: 0 10px;
+    background: rgba(var(--color-text-rgb), 0.05);
+    border: 1px solid $color-border;
+    border-radius: 8px;
+  }
+
+  &__search-icon {
+    flex-shrink: 0;
+    width: 16px;
+    height: 16px;
+    color: $color-text-muted;
+  }
+
+  &__search-input {
+    flex: 1;
+    min-width: 0;
+    border: none;
+    outline: none;
+    background: transparent;
+    color: $color-text-on-dark;
+    font-size: 13px;
+    font-family: inherit;
+
+    &::placeholder { color: $color-text-muted; }
+  }
+
+  &__search-close {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    background: none;
+    border: none;
+    border-radius: 50%;
+    color: $color-text-muted;
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s;
+
+    mat-icon { font-size: 16px; width: 16px; height: 16px; }
+
+    &:hover {
+      background: rgba(var(--color-text-rgb), 0.1);
+      color: $color-text-on-dark;
+    }
   }
 }
 
@@ -6304,9 +6610,24 @@
 
   // ── Freie-Slot-Einträge (Tagesübersicht-Sidebar) ─────────────────────────
   .tl-free-slot {
-    background: #e1e1e1;
+    background: #ffffff;
     border-color: rgba(0, 0, 0, 0.10);
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+
+    // Auf Weiß trägt der Rahmen die Abgrenzung allein, deshalb reicht beim
+    // Überfahren eine Spur Grau — die 5 % aus der Grundregel wären hier ein
+    // sichtbarer Sprung.
+    &:hover { background: rgba(0, 0, 0, 0.03); }
+
+    // Muss hier wiederholt werden: `:host-context(…) .tl-free-slot` ist
+    // spezifischer als `.tl-free-slot--limited` weiter oben, die weiße Fläche
+    // hätte den orangen Hinweis sonst überschrieben.
+    &--limited {
+      background: rgba(249, 115, 22, 0.06);
+      border-color: rgba(249, 115, 22, 0.35);
+
+      &:hover { background: rgba(249, 115, 22, 0.10); }
+    }
 
     &__time  { color: #111111; }
     &__count { color: rgba(0, 0, 0, 0.45); }
@@ -6688,9 +7009,23 @@
     }
   }
 
+  // ── Neue-RV + Walk-In: Beschriftung in Weiß ─────────────────────────────
+  // Auf den dunklen Panel-Hintergründen war die Schrift bisher blau (Neue
+  // Reservierung) bzw. gold (Walk-In) — beides liest sich bei 13px/600 zu
+  // schwach, gerade auf dem Tablet im Service. Die Farbcodierung der beiden
+  // Aktionen bleibt über Rahmen und Hintergrund erhalten, nur der Text und
+  // das Icon gehen auf Weiß. mat-icon erbt zwar normalerweise die Textfarbe,
+  // wird hier aber explizit gesetzt, weil Angular Material eigene
+  // color-Regeln mitbringt, sobald eine Theme-Palette aktiv ist.
+  .btn-new,
   .btn-new--walkin {
-    color: $color-accent-text;
-    &:hover { color: $color-accent-text; }
+    color: #ffffff;
+    mat-icon { color: #ffffff; }
+
+    &:hover {
+      color: #ffffff;
+      mat-icon { color: #ffffff; }
+    }
   }
 }
 

@@ -9,11 +9,12 @@ import { SchichtplanungService, TimeClockEntry, TimeClockSummaryRow, WorkingTime
 import { VerifiedStaff } from '../../services/staff.service';
 import { StaffIdPromptComponent } from '../../shared/staff-id-prompt/staff-id-prompt.component';
 import { PermissionsService } from '../../services/permissions.service';
+import { DatevExportDialogComponent } from './datev-export-dialog/datev-export-dialog.component';
 
 @Component({
   selector: 'app-zeiterfassung',
   standalone: true,
-  imports: [CommonModule, FormsModule, MatIconModule, TranslateModule, StaffIdPromptComponent],
+  imports: [CommonModule, FormsModule, MatIconModule, TranslateModule, StaffIdPromptComponent, DatevExportDialogComponent],
   templateUrl: './zeiterfassung.component.html',
   styleUrl: './zeiterfassung.component.scss',
 })
@@ -38,10 +39,24 @@ export class ZeiterfassungComponent implements OnInit {
     return !!staff && this.permissions.can(staff.role, 'zeiterfassung.alle_mitarbeiter');
   });
 
+  // DATEV-Export: nur für Personen, die alle Mitarbeiter sehen dürfen — der
+  // Server prüft das zusätzlich selbst (ShiftPlanController::datevPreview/-Export).
+  readonly datevOpen = signal(false);
+
   readonly stempelPromptOpen = signal(false);
   readonly timeClockBusy     = signal(false);
   readonly timeClockMessage  = signal<string | null>(null);
   readonly timeClockError    = signal(false);
+
+  // Mitarbeiter ist eingecheckt und hat sich identifiziert, aber noch keine
+  // Aktion gewählt — Pause und Auschecken sind zwei getrennte Buttons statt
+  // eines einzelnen Toggles, weil sich sonst nicht sagen lässt, welche der
+  // beiden Aktionen gemeint war.
+  readonly pendingActionStaff = signal<(VerifiedStaff & { employeeNumber: number }) | null>(null);
+  readonly pendingActionEntry = computed<TimeClockEntry | undefined>(() => {
+    const staff = this.pendingActionStaff();
+    return staff ? this.liveEntries().find(e => e.employeeId === staff.id) : undefined;
+  });
 
   readonly liveLoading = signal(true);
   readonly liveEntries = signal<TimeClockEntry[]>([]);
@@ -53,8 +68,12 @@ export class ZeiterfassungComponent implements OnInit {
   reportFrom = this.toIso(new Date(new Date().setDate(new Date().getDate() - 7)));
   reportTo   = this.toIso(new Date());
 
-  readonly checkOutTarget = signal<TimeClockEntry | null>(null);
+  readonly checkOutTarget  = signal<TimeClockEntry | null>(null);
+  readonly checkOutSaving  = signal(false);
+  readonly checkOutError   = signal<string | null>(null);
   checkOutNoteInput = '';
+
+  readonly pauseToggleBusyId = signal<string | null>(null);
 
   readonly notedEntries = computed(() => this.reportEntries().filter(e => !!e.note));
 
@@ -233,55 +252,135 @@ export class ZeiterfassungComponent implements OnInit {
     this.stempelPromptOpen.set(false);
     if (this.timeClockBusy()) return;
 
-    const alreadyIn = this.liveEntries().some(e => e.employeeId === staff.id);
-    this.timeClockBusy.set(true);
+    const openEntry = this.liveEntries().find(e => e.employeeId === staff.id);
 
-    const action$ = alreadyIn
-      ? this.spService.checkOut(staff.id)
-      : this.spService.checkIn(staff.id);
+    // Nicht eingecheckt: eindeutig, sofort einchecken — keine Wahl nötig.
+    if (!openEntry) {
+      this.runStempelAction(staff, this.spService.checkIn(staff.id), {
+        successMessage: entry => `${staff.name} eingecheckt um ${new Date(entry.clockInAt).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}`,
+        conflictMessage: `${staff.name} ist bereits eingecheckt.`,
+      });
+      return;
+    }
+
+    // Eingecheckt: nicht eindeutig, ob Pause oder Feierabend gemeint ist —
+    // Auswahl einblenden statt zu raten.
+    this.pendingActionStaff.set(staff);
+  }
+
+  cancelPendingAction(): void {
+    this.pendingActionStaff.set(null);
+  }
+
+  choosePauseStart(staff: VerifiedStaff & { employeeNumber: number }): void {
+    this.pendingActionStaff.set(null);
+    this.runStempelAction(staff, this.spService.pauseStart(staff.id), {
+      successMessage: () => `${staff.name}: Pause gestartet.`,
+      conflictMessage: `${staff.name} ist bereits in Pause.`,
+    });
+  }
+
+  choosePauseEnd(staff: VerifiedStaff & { employeeNumber: number }): void {
+    this.pendingActionStaff.set(null);
+    this.runStempelAction(staff, this.spService.pauseEnd(staff.id), {
+      successMessage: () => `${staff.name}: Pause beendet.`,
+      conflictMessage: `${staff.name} hat gerade keine laufende Pause.`,
+    });
+  }
+
+  chooseCheckOut(staff: VerifiedStaff & { employeeNumber: number }): void {
+    this.pendingActionStaff.set(null);
+    this.runStempelAction(staff, this.spService.checkOut(staff.id), {
+      successMessage: entry => `${staff.name} ausgecheckt — Dauer: ${this.formatDuration(entry.durationMinutes)}`,
+      conflictMessage: `${staff.name} ist bereits ausgecheckt.`,
+    });
+  }
+
+  private runStempelAction(
+    staff: VerifiedStaff & { employeeNumber: number },
+    action$: ReturnType<SchichtplanungService['checkIn']>,
+    messages: { successMessage: (entry: TimeClockEntry) => string; conflictMessage: string },
+  ): void {
+    this.timeClockBusy.set(true);
 
     action$.subscribe({
       next: entry => {
         this.timeClockBusy.set(false);
         this.timeClockError.set(false);
-        this.timeClockMessage.set(
-          alreadyIn
-            ? `${staff.name} ausgecheckt — Dauer: ${this.formatDuration(entry.durationMinutes)}`
-            : `${staff.name} eingecheckt um ${new Date(entry.clockInAt).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}`,
-        );
+        this.timeClockMessage.set(messages.successMessage(entry));
         this.loadLiveEntries();
         this.loadReport();
       },
       error: (err) => {
         this.timeClockBusy.set(false);
         this.timeClockError.set(true);
-        this.timeClockMessage.set(
-          err?.status === 409
-            ? `${staff.name} ist bereits ${alreadyIn ? 'ausgecheckt' : 'eingecheckt'}.`
-            : 'Aktion fehlgeschlagen. Bitte erneut versuchen.',
-        );
+        // Der Server liefert bei 409 (z. B. "Bitte zuerst die Pause beenden")
+        // schon eine passende deutsche Meldung — die bevorzugen wir vor der
+        // generischen, sonst verliert der Nutzer den eigentlichen Grund.
+        this.timeClockMessage.set(err?.error?.error ?? (err?.status === 409 ? messages.conflictMessage : 'Aktion fehlgeschlagen. Bitte erneut versuchen.'));
       },
     });
   }
 
   openManualCheckout(entry: TimeClockEntry): void {
     this.checkOutNoteInput = '';
+    this.checkOutError.set(null);
     this.checkOutTarget.set(entry);
   }
 
   cancelManualCheckout(): void {
     this.checkOutTarget.set(null);
+    this.checkOutError.set(null);
   }
 
   confirmManualCheckout(): void {
     const target = this.checkOutTarget();
-    if (!target) return;
+    if (!target || this.checkOutSaving()) return;
+
+    this.checkOutSaving.set(true);
+    this.checkOutError.set(null);
 
     this.spService.checkOut(target.employeeId, this.checkOutNoteInput || undefined).subscribe({
       next: () => {
+        this.checkOutSaving.set(false);
         this.checkOutTarget.set(null);
         this.loadLiveEntries();
         this.loadReport();
+      },
+      error: (err) => {
+        this.checkOutSaving.set(false);
+        this.checkOutError.set(
+          err?.status === 409
+            ? `${target.employeeName} ist bereits ausgecheckt.`
+            : 'Auschecken fehlgeschlagen. Bitte erneut versuchen.',
+        );
+        // Bei 409 (z. B. zwischenzeitlich über einen anderen Weg ausgecheckt) die Live-Liste
+        // neu laden, damit der Eintrag dort verschwindet statt mit falschem Status hängen zu bleiben.
+        if (err?.status === 409) {
+          this.loadLiveEntries();
+        }
+      },
+    });
+  }
+
+  toggleManualPause(entry: TimeClockEntry): void {
+    if (this.pauseToggleBusyId() === entry.id) return;
+    this.pauseToggleBusyId.set(entry.id);
+
+    const action$ = entry.onPause
+      ? this.spService.pauseEnd(entry.employeeId)
+      : this.spService.pauseStart(entry.employeeId);
+
+    action$.subscribe({
+      next: () => {
+        this.pauseToggleBusyId.set(null);
+        this.loadLiveEntries();
+        this.loadReport();
+      },
+      error: (err) => {
+        this.pauseToggleBusyId.set(null);
+        this.timeClockError.set(true);
+        this.timeClockMessage.set(err?.error?.error ?? 'Aktion fehlgeschlagen. Bitte erneut versuchen.');
       },
     });
   }
@@ -294,6 +393,32 @@ export class ZeiterfassungComponent implements OnInit {
 
   formatDateTime(iso: string): string {
     return new Date(iso).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  }
+
+  /**
+   * Pausen einer Schicht fürs PDF, eine pro Zeile: "12:00–12:30 (30 Min.)",
+   * darunter die Summe. Fällt eine Pause auf einen anderen Kalendertag als das
+   * Einchecken (Nachtschicht), steht dort zusätzlich das Datum.
+   */
+  formatPausesForPdf(e: TimeClockEntry): string {
+    if (!e.pauses.length) return '—';
+
+    const clockInDay = new Date(e.clockInAt).toDateString();
+    const time = (iso: string): string => {
+      const d = new Date(iso);
+      const hm = d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+      return d.toDateString() === clockInDay
+        ? hm
+        : `${d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' })} ${hm}`;
+    };
+
+    const lines = e.pauses.map(p => {
+      if (!p.end) return `${time(p.start)}–läuft noch`;
+      const min = Math.max(0, Math.round((new Date(p.end).getTime() - new Date(p.start).getTime()) / 60_000));
+      return `${time(p.start)}–${time(p.end)} (${this.formatDuration(min)})`;
+    });
+    if (e.pauses.length > 1) lines.push(`Gesamt: ${this.formatDuration(e.pauseMinutes)}`);
+    return lines.join('\n');
   }
 
   downloadPdf(): void {
@@ -312,15 +437,17 @@ export class ZeiterfassungComponent implements OnInit {
 
     autoTable(doc, {
       startY: 28,
-      head: [['Mitarbeiter', 'Eingecheckt', 'Ausgecheckt', 'Dauer', 'Notiz']],
+      head: [['Mitarbeiter', 'Eingecheckt', 'Ausgecheckt', 'Dauer', 'Pausen', 'Notiz']],
       body: this.reportEntries().map(e => [
         e.employeeName,
         this.formatDateTime(e.clockInAt),
         e.clockOutAt ? this.formatDateTime(e.clockOutAt) : '—',
         this.formatDuration(e.durationMinutes),
+        this.formatPausesForPdf(e),
         e.note || '',
       ]),
-      styles:     { fontSize: 9, cellPadding: 3 },
+      styles:     { fontSize: 9, cellPadding: 3, valign: 'top' },
+      columnStyles: { 4: { cellWidth: 60 } },
       headStyles: { fillColor: [243, 244, 246], textColor: [50, 50, 50], fontStyle: 'bold' },
       alternateRowStyles: { fillColor: [250, 250, 250] },
     });

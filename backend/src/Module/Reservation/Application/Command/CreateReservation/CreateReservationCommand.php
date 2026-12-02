@@ -23,8 +23,6 @@ final readonly class CreateReservationCommand
         public bool $adminOverride = false,
         public ?string $source = null,
         public ?string $hotelRoomNumber = null,
-        public ?int $performedByEmployeeNumber = null,
-        public ?string $performedByName = null,
         /**
          * Package-Auswahl mit Menge — wird serverseitig gegen
          * tenant.uiSettings.packages validiert (Existenz, aktiv, Summe <= partySize).
@@ -34,5 +32,12 @@ final readonly class CreateReservationCommand
         public ?array $packages = null,
         /** Anzahl gewünschter Kinderstühle — wird serverseitig gegen das online konfigurierte Limit geprüft. */
         public int $kinderStuehle = 0,
+        /**
+         * Unverbindliche Essenswünsche aus dem Widget — werden serverseitig gegen
+         * die aktuelle Speisekarte validiert (PreorderSelection).
+         *
+         * @var array<int, array{dish_id: string, quantity: int}>|null
+         */
+        public ?array $preorderItems = null,
     ) {}
 }

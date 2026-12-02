@@ -16,12 +16,10 @@
 }
 .gc__header-left {}
 .gc__header-actions { display: flex; gap: 10px; flex-shrink: 0; }
-.gc__title {
-  display: flex; align-items: center; gap: 10px;
-  margin: 0 0 4px; font-size: 24px; font-weight: 700; color: $color-text-on-dark;
-  mat-icon { color: $color-accent-text; font-size: 28px; width: 28px; height: 28px; }
-}
-.gc__subtitle { margin: 0; font-size: 14px; color: $color-text-muted; }
+// .gc__title und .gc__subtitle sind entfallen — dieselben Werte stehen jetzt
+// global in .page-title / .page-subtitle. Eine Kopie hier gewönne wegen
+// Angulars [_ngcontent]-Attribut immer gegen die globale Regel; die Seite würde
+// dann als einzige nicht mitziehen, wenn sich am Seitenkopf etwas ändert.
 
 // ── Buttons ──────────────────────────────────────────────────────────────────
 .gc__btn {
@@ -131,7 +129,7 @@
 .gc__list { display: flex; flex-direction: column; gap: 10px; }
 
 .gc__card {
-  display: flex; align-items: flex-start; gap: 20px;
+  display: flex; flex-wrap: wrap; align-items: flex-start; gap: 20px;
   padding: 18px 20px; border-radius: 12px;
   background: $color-surface; border: 1px solid $color-border;
   transition: border-color .15s;
@@ -141,6 +139,16 @@
 }
 .gc__card-left  { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
 .gc__card-right { display: flex; flex-direction: column; align-items: flex-end; gap: 7px; flex-shrink: 0; }
+
+// Verlauf (Audit-Trail) eines Gutscheins — volle Kartenbreite unter Code/Betrag.
+.gc__card-history {
+  flex-basis: 100%;
+  min-width: 0;
+  margin-top: -6px;
+
+  // Innerhalb der Karte keinen zusätzlichen Abstand nach unten.
+  ::ng-deep .ahp { margin-bottom: 0; }
+}
 
 .gc__code {
   display: inline-flex; align-items: center; gap: 6px;

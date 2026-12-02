@@ -13,6 +13,11 @@ use Symfony\Component\Uid\Uuid;
 
 #[ORM\Entity]
 #[ORM\Table(name: 'reservations')]
+// Siehe Migration Version20260920140000 (Begründung dort). Hier gespiegelt, damit
+// doctrine:schema:validate/diff die Indizes nicht als "überflüssig" wieder löschen will.
+#[ORM\Index(name: 'idx_reservations_venue_starts', columns: ['venue_id', 'starts_at'])]
+#[ORM\Index(name: 'idx_reservations_venue_ends', columns: ['venue_id', 'ends_at'])]
+#[ORM\Index(name: 'idx_reservations_payment_intent', columns: ['payment_intent_id'])]
 #[ORM\HasLifecycleCallbacks]
 class Reservation
 {
@@ -140,11 +145,28 @@ class Reservation
     private Collection $packages;
 
     /**
-     * Audit-Trail: wer hat welche Aktion ausgeführt (Mitarbeiter-ID-Abfrage).
-     * Append-only-Liste von {employeeNumber, name, action, at}.
+     * Unverbindliche Essenswünsche aus dem Widget (Speisekarte, mit Menge) —
+     * nur zur Planung der Küche, keine Bestellung/Zahlung.
+     *
+     * @var Collection<int, ReservationPreorderItem>
+     */
+    #[ORM\OneToMany(mappedBy: 'reservation', targetEntity: ReservationPreorderItem::class, cascade: ['persist', 'remove'], orphanRemoval: true)]
+    private Collection $preorderItems;
+
+    /**
+     * @deprecated Altbestand des früheren Audit-Trails 
      */
     #[ORM\Column(type: 'json', nullable: true)]
     private ?array $staffActions = null;
+
+    /**
+     * Zeitpunkt, an dem die Reservierung in den Status "cleanup" gewechselt ist
+     * (Gäste weg, Tisch wird gereinigt). Bezugspunkt für die Clean-up-Zeit —
+     * updatedAt taugt dafür nicht, weil es bei jeder Änderung (z. B. Notiz
+     * bearbeiten) neu gesetzt wird.
+     */
+    #[ORM\Column(nullable: true)]
+    private ?\DateTimeImmutable $checkedOutAt = null;
 
     #[ORM\Column]
     private \DateTimeImmutable $createdAt;
@@ -181,6 +203,7 @@ class Reservation
         $this->createdAt = new \DateTimeImmutable();
         $this->updatedAt = new \DateTimeImmutable();
         $this->packages  = new ArrayCollection();
+        $this->preorderItems = new ArrayCollection();
     }
 
     #[ORM\PreUpdate]
@@ -207,10 +230,16 @@ class Reservation
     public function seat(): void
     {
         $this->status = ReservationStatus::SEATED;
+        $this->checkedOutAt = null;
     }
 
     public function startCleanup(): void
     {
+        // Nur beim ERSTEN Wechsel stempeln — ein wiederholter Aufruf (Doppelklick,
+        // zweites Admin-Fenster) darf die Clean-up-Uhr nicht zurücksetzen.
+        if ($this->status !== ReservationStatus::CLEANUP || $this->checkedOutAt === null) {
+            $this->checkedOutAt = new \DateTimeImmutable();
+        }
         $this->status = ReservationStatus::CLEANUP;
     }
 
@@ -222,6 +251,7 @@ class Reservation
     public function reopen(): void
     {
         $this->status = ReservationStatus::PENDING;
+        $this->checkedOutAt = null;
     }
 
     public function getId(): Uuid
@@ -235,7 +265,16 @@ class Reservation
 
     public function moveToVenue(Venue $venue): void
     {
+        if ($venue->getId()->equals($this->venue->getId())) {
+            return;
+        }
+
         $this->venue = $venue;
+        // Tischnummern gehören zum Layout des ALTEN Raums; im neuen Raum können sie
+        // einen anderen (oder gar keinen) Tisch meinen. Zuweisung deshalb verwerfen —
+        // ein Aufrufer, der im neuen Raum einen Tisch setzen will, tut das danach.
+        $this->tableNumber = null;
+        $this->tableIds    = null;
     }
     public function getToken(): string
     {
@@ -309,6 +348,11 @@ class Reservation
     public function getCreatedAt(): \DateTimeImmutable
     {
         return $this->createdAt;
+    }
+
+    public function getCheckedOutAt(): ?\DateTimeImmutable
+    {
+        return $this->checkedOutAt;
     }
 
     public function getGuest(): ?Guest
@@ -397,7 +441,14 @@ class Reservation
     {
         $this->paymentIntentId      = $intentId;
         $this->paymentCaptureMethod = $captureMethod;
-        $this->paymentStatus        = $captureMethod === 'manual' ? 'authorized' : 'pending';
+        // Immer 'pending': Ein angelegter PaymentIntent heißt NOCH NICHT, dass der
+        // Gast seine Karte bestätigt hat. Früher stand bei manueller Erfassung
+        // sofort 'authorized' — auch wenn der Gast das Kartenformular nie
+        // abgeschickt hat; der Admin sah dann eine "autorisierte Zahlung", die es
+        // nicht gab. 'authorized' setzt erst der Stripe-Webhook
+        // (payment_intent.amount_capturable_updated), 'paid' der Webhook
+        // payment_intent.succeeded.
+        $this->paymentStatus        = 'pending';
     }
 
     public function markPaymentPaid(): void      { $this->paymentStatus = 'paid';       }
@@ -427,20 +478,18 @@ class Reservation
         $this->packages->add(new ReservationPackage($this, $packageId, $packageName, $pricePerPerson, $quantity));
     }
 
-    public function getStaffActions(): ?array { return $this->staffActions; }
-
-    public function recordStaffAction(int $employeeNumber, string $name, string $action): void
+    /** @return Collection<int, ReservationPreorderItem> */
+    public function getPreorderItems(): Collection
     {
-        $this->staffActions = [
-            ...($this->staffActions ?? []),
-            [
-                'employeeNumber' => $employeeNumber,
-                'name'           => $name,
-                'action'         => $action,
-                'at'             => (new \DateTimeImmutable())->format(DATE_ATOM),
-            ],
-        ];
+        return $this->preorderItems;
     }
+
+    public function addPreorderItem(string $dishId, string $dishName, ?string $sectionTitle, ?string $price, int $quantity): void
+    {
+        $this->preorderItems->add(new ReservationPreorderItem($this, $dishId, $dishName, $sectionTitle, $price, $quantity));
+    }
+
+    public function getStaffActions(): ?array { return $this->staffActions; }
 
     public function setPmsSyncStatus(string $status, ?string $mewsReservationId = null): void
     {

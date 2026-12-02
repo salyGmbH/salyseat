@@ -56,6 +56,8 @@
         </div>
       </label>
 
+      <a class="login-form__link" routerLink="/forgot-password">{{ 'login_page.forgot_password' | translate }}</a>
+
       @if (error()) {
         <div class="login-form__error" role="alert">
           <mat-icon>error_outline</mat-icon>

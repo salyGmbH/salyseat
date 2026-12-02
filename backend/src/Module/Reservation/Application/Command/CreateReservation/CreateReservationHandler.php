@@ -4,13 +4,18 @@ declare(strict_types=1);
 
 namespace App\Module\Reservation\Application\Command\CreateReservation;
 
+use App\Module\Tenant\Application\TenantEntitlements;
 use App\Messenger\Message\PushReservationToPms;
 use App\Messenger\Message\SendConfirmationEmail;
-use App\Module\Availability\Infrastructure\Persistence\DoctrineTableBlockRepository;
+use App\Module\Availability\Application\AvailabilityService;
+use App\Module\Reservation\Application\Service\TableOccupancy;
+use App\Module\Reservation\Application\Service\VenueBookingLock;
 use App\Module\Reservation\Domain\Entity\Guest;
 use App\Module\Reservation\Domain\Entity\Reservation;
 use App\Module\Reservation\Domain\Repository\GuestRepositoryInterface;
+use App\Module\Reservation\Domain\Service\BookingWindowValidator;
 use App\Module\Reservation\Domain\Service\NoShowRiskScorer;
+use App\Module\Reservation\Domain\Service\PreorderSelection;
 use App\Module\Tenant\Domain\Entity\Tenant;
 use App\Module\Venue\Domain\Entity\Venue;
 use App\Shared\Phone\PhoneNumberNormalizer;
@@ -26,9 +31,13 @@ final class CreateReservationHandler
         private readonly GuestRepositoryInterface $guests,
         private readonly MessageBusInterface $bus,
         private readonly Connection $dbal,
-        private readonly DoctrineTableBlockRepository $tableBlockRepo,
         private readonly LoggerInterface $logger,
         private readonly NoShowRiskScorer $riskScorer,
+        private readonly AvailabilityService $availability,
+        private readonly BookingWindowValidator $bookingWindow,
+        private readonly VenueBookingLock $venueLock,
+        private readonly TableOccupancy $occupancy,
+        private readonly TenantEntitlements $entitlements,
     ) {}
 
     public function __invoke(CreateReservationCommand $cmd): Reservation
@@ -40,6 +49,34 @@ final class CreateReservationHandler
             throw new \DomainException('Dieses Venue nimmt aktuell keine Buchungen an.');
         }
 
+        // Buchungsregeln serverseitig durchsetzen. Das Widget blendet unzulässige
+        // Slots nur im Browser aus — ein direkter API-Aufruf konnte bisher
+        // außerhalb der Öffnungszeiten, in der Vergangenheit oder mit beliebig
+        // langer Dauer buchen (Tisch für Wochen blockiert). Die Dauer-Grenze gilt
+        // für alle Aufrufer; Öffnungszeiten & Co. nicht für Admins (Walk-ins,
+        // Sonderfälle — der Admin sieht die Konsequenzen im Tischplan).
+        try {
+            $this->bookingWindow->assertDurationSane($cmd->durationMinutes, $cmd->adminOverride);
+
+            if (!$cmd->adminOverride) {
+                $this->bookingWindow->assertGuestBookable(
+                    startsAt:   $cmd->startsAt,
+                    day:        $this->availability->getAvailability($venue, $cmd->startsAt->format('Y-m-d'), ''),
+                    functional: $venue->getTenant()->getUiSettings()['widgetFunctional'] ?? [],
+                    now:        new \DateTimeImmutable('now', $cmd->startsAt->getTimezone()),
+                );
+            }
+        } catch (\DomainException $e) {
+            $this->logger->warning('Reservierungsversuch außerhalb der Buchungsregeln abgelehnt', [
+                'venue_id'         => $cmd->venueId,
+                'starts_at'        => $cmd->startsAt->format(\DateTimeInterface::ATOM),
+                'duration_minutes' => $cmd->durationMinutes,
+                'source'           => $cmd->source,
+                'reason'           => $e->getMessage(),
+            ]);
+            throw $e;
+        }
+
         // Dauer vorab berechnen — wird sowohl für die Raumsperrungs-Prüfung
         // (volles Zeitfenster statt nur Startzeitpunkt) als auch weiter unten
         // für die eigentliche Reservierung gebraucht.
@@ -49,18 +86,7 @@ final class CreateReservationHandler
         // nicht nur den Startzeitpunkt. Sonst würde eine Sperre wie 20:30–21:00
         // eine um 20:00 beginnende, bis 21:30 laufende Reservierung nicht
         // erkennen, obwohl sie in die Sperrzeit hineinragt.
-        $dateStr    = $cmd->startsAt->format('Y-m-d');
-        $timeStr    = $cmd->startsAt->format('H:i');
-        $endTimeStr = $endsAt->format('Y-m-d') === $dateStr ? $endsAt->format('H:i') : '24:00';
-        $venueBlock = $this->dbal->fetchOne(
-            'SELECT id FROM venue_blocks
-              WHERE venue_id = UNHEX(REPLACE(?, \'-\', \'\'))
-                AND date_from <= ? AND date_to >= ?
-                AND (full_day = 1 OR (time_from < ? AND time_to > ?))
-              LIMIT 1',
-            [$venue->getId()->toRfc4122(), $dateStr, $dateStr, $endTimeStr, $timeStr],
-        );
-        if ($venueBlock !== false) {
+        if ($this->occupancy->isVenueBlocked($venue->getId()->toRfc4122(), $cmd->startsAt, $endsAt)) {
             throw new \DomainException('Dieser Raum ist für das gewählte Datum gesperrt.');
         }
 
@@ -117,14 +143,9 @@ final class CreateReservationHandler
         // ohne den dynamischen JSON-Tischplan in ein klassisches Row-Level-
         // Locking-Schema pressen zu müssen. Andere Venues sind von diesem Lock
         // nicht betroffen und können weiterhin parallel buchen.
-        $lockName = 'reservation_create:' . $venue->getId()->toRfc4122();
-        $lockAcquired = (int) $this->dbal->fetchOne('SELECT GET_LOCK(?, ?)', [$lockName, 10]);
-        if ($lockAcquired !== 1) {
-            $this->logger->error('Konnte Buchungs-Lock nicht erhalten (Timeout)', [
-                'venue_id' => $cmd->venueId,
-            ]);
-            throw new \DomainException('Der Buchungsvorgang ist gerade stark ausgelastet. Bitte versuche es in einem Moment erneut.');
-        }
+        $venueId           = $venue->getId()->toRfc4122();
+        $packageLockHeld   = false;
+        $this->venueLock->lockVenue($venueId);
 
         try {
             // ─── Kinderstühle-Kapazität ─────────────────────────────────────────────
@@ -185,7 +206,7 @@ final class CreateReservationHandler
                         endsAt:         $endsAt,
                         tables:         $venue->getLayout()['tables'] ?? [],
                         venue:          $venue,
-                        cleanupMinutes: $this->cleanupMinutes($uiSettings),
+                        cleanupMinutes: $this->occupancy->cleanupMinutes($uiSettings),
                     );
 
                     if ($tableNumbers !== null) {
@@ -206,7 +227,7 @@ final class CreateReservationHandler
                 // Kein Tisch / Admin ohne Tischauswahl → Reservierung bleibt pending (Warteliste)
             } else {
                 // Prüfen ob der explizit gewählte Tisch gesperrt ist
-                if ($this->isTableBlocked($venue, $cmd->tableNumber, $cmd->startsAt, $endsAt)) {
+                if ($this->occupancy->isTableBlocked($venue, $cmd->tableNumber, $cmd->startsAt, $endsAt)) {
                     $this->logger->warning('Reservierungsversuch auf gesperrtem Tisch abgelehnt', [
                         'venue_id'     => $cmd->venueId,
                         'table_number' => $cmd->tableNumber,
@@ -227,6 +248,18 @@ final class CreateReservationHandler
                     ? array_map('intval', $cmd->tableIds)
                     : [$cmd->tableNumber];
                 $totalSeats = $this->totalSeatsForTables($venue, $comboTableNumbers);
+                // Gast-Buchung mit unbekannter Tischnummer: früher wurde die Kapazitäts-
+                // prüfung dann stillschweigend übersprungen (null) und eine Reservierung
+                // auf einen nicht existierenden Tisch angelegt. Admins dürfen weiterhin
+                // frei zuweisen (Layout kann sich gerade ändern).
+                if ($totalSeats === null && !$cmd->adminOverride) {
+                    $this->logger->warning('Reservierungsversuch auf unbekanntem Tisch abgelehnt', [
+                        'venue_id'     => $cmd->venueId,
+                        'table_number' => $cmd->tableNumber,
+                        'email'        => $cmd->guestEmail,
+                    ]);
+                    throw new \DomainException('Der gewählte Tisch ist nicht verfügbar.');
+                }
                 if ($totalSeats !== null && $totalSeats < $cmd->partySize) {
                     $this->logger->warning('Reservierungsversuch mit zu kleinem Tisch abgelehnt', [
                         'venue_id'     => $cmd->venueId,
@@ -244,10 +277,10 @@ final class CreateReservationHandler
                 // diese Prüfung konnte ein Gast einen längst gebuchten Tisch erneut
                 // reservieren (z. B. über die Tischplan-Auswahl im Widget).
                 $uiSettings     = $tenant->getUiSettings() ?? [];
-                $cleanupMinutes = $this->cleanupMinutes($uiSettings);
+                $cleanupMinutes = $this->occupancy->cleanupMinutes($uiSettings);
                 $windowStart    = $cleanupMinutes > 0 ? $cmd->startsAt->modify("-{$cleanupMinutes} minutes") : $cmd->startsAt;
                 $windowEnd      = $cleanupMinutes > 0 ? $endsAt->modify("+{$cleanupMinutes} minutes")       : $endsAt;
-                $bookedSet      = $this->getBookedTableNumbers($venue->getId()->toRfc4122(), $windowStart, $windowEnd);
+                $bookedSet      = $this->occupancy->bookedTableNumbers($venue->getId()->toRfc4122(), $windowStart, $windowEnd);
 
                 if (isset($bookedSet[$cmd->tableNumber])) {
                     $this->logger->warning('Reservierungsversuch auf bereits belegtem Tisch abgelehnt', [
@@ -281,17 +314,17 @@ final class CreateReservationHandler
                 // dem obigen tableNumber-Zweig wiederverwenden — die existiert nicht,
                 // wenn dieser Zweig für die automatische Zuweisung durchlaufen wird).
                 $tableIdsUiSettings = $tenant->getUiSettings() ?? [];
-                $tableIdsCleanup    = $this->cleanupMinutes($tableIdsUiSettings);
+                $tableIdsCleanup    = $this->occupancy->cleanupMinutes($tableIdsUiSettings);
                 $tableIdsWinStart   = $tableIdsCleanup > 0 ? $cmd->startsAt->modify("-{$tableIdsCleanup} minutes") : $cmd->startsAt;
                 $tableIdsWinEnd     = $tableIdsCleanup > 0 ? $endsAt->modify("+{$tableIdsCleanup} minutes")       : $endsAt;
-                $tableIdsBookedSet  = $this->getBookedTableNumbers($venue->getId()->toRfc4122(), $tableIdsWinStart, $tableIdsWinEnd);
+                $tableIdsBookedSet  = $this->occupancy->bookedTableNumbers($venue->getId()->toRfc4122(), $tableIdsWinStart, $tableIdsWinEnd);
 
                 // Jeden weiteren Tisch der Auswahl ebenfalls gegen Sperrungen UND
                 // bestehende Reservierungen prüfen (oben wird nur $cmd->tableNumber
                 // geprüft — ohne diese Schleife könnte ein gesperrter oder bereits
                 // gebuchter Zusatztisch unbemerkt mitreserviert werden).
                 foreach ($explicitTableIds as $extraTableId) {
-                    if ($this->isTableBlocked($venue, $extraTableId, $cmd->startsAt, $endsAt)) {
+                    if ($this->occupancy->isTableBlocked($venue, $extraTableId, $cmd->startsAt, $endsAt)) {
                         $this->logger->warning('Reservierungsversuch auf gesperrtem Tisch (Mehrfachauswahl) abgelehnt', [
                             'venue_id'     => $cmd->venueId,
                             'table_number' => $extraTableId,
@@ -323,6 +356,18 @@ final class CreateReservationHandler
             }
 
             if ($cmd->packages !== null && count($cmd->packages) > 0) {
+                // Packages sind ein Add-on (im Plan Menü/Maître enthalten). Vor dem Package-Lock
+                // prüfen, damit kein Lock gehalten wird, wenn die Buchung ohnehin scheitert.
+                $this->entitlements->assertAddon($tenant, 'packages');
+
+                // Package-Kontingente gelten pro Tenant über ALLE Venues. Der Venue-Lock
+                // oben serialisiert nur ein Venue — zwei parallele Buchungen in zwei
+                // Venues desselben Restaurants konnten das Kontingent beide "frei"
+                // sehen und es gemeinsam überschreiten. Deshalb zusätzlich ein Lock pro
+                // Tenant (immer NACH dem Venue-Lock, siehe VenueBookingLock).
+                $this->venueLock->lockPackageQuota($tenant->getId()->toRfc4122());
+                $packageLockHeld = true;
+
                 $availablePackages = $tenant->getUiSettings()['packages'] ?? [];
                 $totalQuantity     = 0;
                 $bookingDate       = $cmd->startsAt->format('Y-m-d');
@@ -362,13 +407,19 @@ final class CreateReservationHandler
                         ? (int) $package['totalQuantity']
                         : null;
                     if ($packageTotalQuantity !== null) {
+                        // Nur Buchungen DIESES Tenants zählen: Package-IDs sind Freitext aus den
+                        // Tenant-Einstellungen (bisher Zeitstempel) und nicht global eindeutig —
+                        // ohne Tenant-Filter verbrauchte ein fremdes Restaurant mit gleicher ID
+                        // das Kontingent.
                         $alreadySold = (int) $this->dbal->fetchOne(
                             'SELECT COALESCE(SUM(rp.quantity), 0)
                                FROM reservation_packages rp
                                INNER JOIN reservations r ON r.id = rp.reservation_id
+                               INNER JOIN venues       v ON v.id = r.venue_id
                               WHERE rp.package_id = ?
+                                AND v.tenant_id   = UNHEX(REPLACE(?, \'-\', \'\'))
                                 AND r.status != \'cancelled\'',
-                            [$packageId],
+                            [$packageId, $tenant->getId()->toRfc4122()],
                         );
                         if ($alreadySold + $quantity > $packageTotalQuantity) {
                             throw new \DomainException('Für das gewählte Package ist nicht mehr genug Kontingent verfügbar.');
@@ -389,12 +440,25 @@ final class CreateReservationHandler
                 }
             }
 
+            if ($cmd->preorderItems !== null && count($cmd->preorderItems) > 0) {
+                // Essenswünsche hängen an der digitalen Speisekarte (Add-on). Kein
+                // eigenes Kontingent → kein zusätzlicher Lock nötig; gespeichert wird
+                // im selben flush wie die Reservierung (atomar).
+                $this->entitlements->assertAddon($tenant, 'speisekarte');
+                $sections = $tenant->getUiSettings()['speisekarteKonfiguration']['sections'] ?? [];
+                foreach (PreorderSelection::normalize($cmd->preorderItems, is_array($sections) ? $sections : [], $cmd->partySize) as $item) {
+                    $reservation->addPreorderItem(
+                        $item['dish_id'],
+                        $item['dish_name'],
+                        $item['section_title'],
+                        $item['price'],
+                        $item['quantity'],
+                    );
+                }
+            }
+
             $reservation->setGuest($guest);
             $guest->incrementReservations();
-
-            if ($cmd->performedByEmployeeNumber !== null && $cmd->performedByName !== null) {
-                $reservation->recordStaffAction($cmd->performedByEmployeeNumber, $cmd->performedByName, 'created');
-            }
 
             // Beide Entities in einem einzigen flush persistieren — atomar.
             // Würden wir zweimal save() aufrufen, hätten wir zwei Transaktionen:
@@ -403,9 +467,12 @@ final class CreateReservationHandler
             $this->em->persist($reservation);
             $this->em->flush();
         } finally {
-            // Lock in jedem Fall freigeben — auch bei einer DomainException
+            // Locks in jedem Fall freigeben — auch bei einer DomainException
             // (z. B. gesperrter Tisch) weiter oben im try-Block.
-            $this->dbal->executeStatement('SELECT RELEASE_LOCK(?)', [$lockName]);
+            if ($packageLockHeld) {
+                $this->venueLock->unlockPackageQuota($tenant->getId()->toRfc4122());
+            }
+            $this->venueLock->unlockVenue($venueId);
         }
 
         $this->logger->info('Reservierung erstellt', [
@@ -436,20 +503,6 @@ final class CreateReservationHandler
         ));
 
         return $reservation;
-    }
-
-    private function isTableBlocked(Venue $venue, int $tableNumber, \DateTimeImmutable $startsAt, \DateTimeImmutable $endsAt): bool
-    {
-        $blocks = $this->tableBlockRepo->findByVenueAndTable($venue, $tableNumber);
-        foreach ($blocks as $block) {
-            // Volles Zeitfenster prüfen (nicht nur den Startzeitpunkt) — sonst
-            // würde eine Sperre, die z. B. erst nach Reservierungsbeginn
-            // anfängt, aber noch während der Reservierung läuft, übersehen.
-            if ($block->overlaps($startsAt, $endsAt)) {
-                return true;
-            }
-        }
-        return false;
     }
 
     /**
@@ -555,16 +608,6 @@ final class CreateReservationHandler
         }
     }
 
-    /** Clean-up-Zeit in Minuten — 0 wenn der Schalter in den Tenant-Settings aus ist. */
-    private function cleanupMinutes(array $uiSettings): int
-    {
-        $timing = $uiSettings['reservationTiming'] ?? [];
-        if (empty($timing['cleanupEnabled'])) {
-            return 0;
-        }
-        return (int) ($timing['cleanupMinutes'] ?? 0);
-    }
-
     /**
      * Prüft, ob für diesen konkreten Termin die "ausstehende Bestätigung"
      * greifen soll. Berücksichtigt neben dem Haupt-Schalter auch die im
@@ -641,7 +684,7 @@ final class CreateReservationHandler
         $windowStart = $cleanupMinutes > 0 ? $startsAt->modify("-{$cleanupMinutes} minutes") : $startsAt;
         $windowEnd   = $cleanupMinutes > 0 ? $endsAt->modify("+{$cleanupMinutes} minutes")   : $endsAt;
 
-        $bookedSet = $this->getBookedTableNumbers($venueId, $windowStart, $windowEnd);
+        $bookedSet = $this->occupancy->bookedTableNumbers($venueId, $windowStart, $windowEnd);
 
         // Alle verfügbaren Tische (unabhängig von der Kapazität — auch kleine
         // Tische werden gebraucht, um Kombinationen zu bilden) mit Kapazität
@@ -660,7 +703,7 @@ final class CreateReservationHandler
             if (isset($bookedSet[$num])) {
                 continue;
             }
-            if ($this->isTableBlocked($venue, $num, $startsAt, $endsAt)) {
+            if ($this->occupancy->isTableBlocked($venue, $num, $startsAt, $endsAt)) {
                 continue;
             }
 
@@ -687,74 +730,6 @@ final class CreateReservationHandler
         // 2) Kein einzelner Tisch reicht aus: automatisch eine Kombination
         //    aus im Tischplan als "kombinierbar" markierten Nachbartischen suchen.
         return $this->findBestCombination($available, $partySize);
-    }
-
-    /**
-     * Liefert alle durch eine Reservierung belegten Tischnummern. Bei
-     * zusammengelegten Tischen (table_ids als JSON-Array) werden ALLE Tische
-     * zurückgegeben, nicht nur der erste (table_number) — analog zu
-     * AvailabilityService::resolveTableNumbers().
-     *
-     * @return list<int>
-     */
-    private function resolveBookedTableNumbers(mixed $tableNumber, mixed $tableIdsJson): array
-    {
-        $tableIds = [];
-        if ($tableIdsJson !== null && $tableIdsJson !== '') {
-            $decoded = json_decode((string) $tableIdsJson, true);
-            if (is_array($decoded) && count($decoded) > 0) {
-                $tableIds = array_values(array_unique(array_map('intval', $decoded)));
-            } elseif (json_last_error() !== JSON_ERROR_NONE) {
-                // Kaputtes table_ids-JSON würde sonst still auf nur table_number
-                // zurückfallen — die übrigen tatsächlich belegten Kombi-Tische
-                // gälten dann fälschlich als frei (Doppelbuchungsrisiko).
-                $this->logger->error('Ungültiges table_ids-JSON beim Auflösen belegter Tische', [
-                    'table_ids_raw' => (string) $tableIdsJson,
-                    'json_error'    => json_last_error_msg(),
-                ]);
-            }
-        }
-        if (count($tableIds) > 0) {
-            return $tableIds;
-        }
-
-        return ($tableNumber !== null && $tableNumber !== '') ? [(int) $tableNumber] : [];
-    }
-
-    /**
-     * Liefert die Menge aller im Zeitfenster [$windowStart, $windowEnd) bereits
-     * belegten Tischnummern für ein Venue (inkl. aufgelöster table_ids bei
-     * zusammengelegten Reservierungen). Gemeinsam genutzt von findBestTable()
-     * (automatische Zuweisung) UND der expliziten Tischauswahl — vorher prüfte
-     * die explizite Auswahl nur gegen manuelle Admin-Sperren (isTableBlocked),
-     * nie gegen bereits bestehende Reservierungen. Ein Gast konnte so einen
-     * von einem anderen Gast längst gebuchten Tisch erneut reservieren.
-     *
-     * @return array<int, bool>  Tischnummer => true
-     */
-    private function getBookedTableNumbers(string $venueId, \DateTimeImmutable $windowStart, \DateTimeImmutable $windowEnd): array
-    {
-        $bookedRows = $this->dbal->fetchAllAssociative(
-            'SELECT r.table_number AS tableNumber, r.table_ids AS tableIds
-               FROM reservations r
-              WHERE r.venue_id    = UNHEX(REPLACE(:venueId, \'-\', \'\'))
-                AND r.status      NOT IN (\'cancelled\', \'completed\', \'no_show\')
-                AND r.starts_at   < :endsAt
-                AND r.ends_at     > :startsAt',
-            [
-                'venueId'  => $venueId,
-                'startsAt' => $windowStart->format('Y-m-d H:i:s'),
-                'endsAt'   => $windowEnd->format('Y-m-d H:i:s'),
-            ],
-        );
-
-        $bookedSet = [];
-        foreach ($bookedRows as $row) {
-            foreach ($this->resolveBookedTableNumbers($row['tableNumber'], $row['tableIds']) as $num) {
-                $bookedSet[$num] = true;
-            }
-        }
-        return $bookedSet;
     }
 
     /**

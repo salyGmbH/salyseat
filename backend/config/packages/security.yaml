@@ -33,6 +33,7 @@ security:
             stateless: true
             provider: app_user_provider
             jwt: ~
+            user_checker: App\Api\Security\TenantActiveUserChecker
 
         main:
             lazy: true

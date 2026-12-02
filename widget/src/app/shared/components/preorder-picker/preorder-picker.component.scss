@@ -1,0 +1,165 @@
+// Nutzt die Design-Variablen des Widgets (--preview-*), die über die
+// Komponentengrenze vererbt werden — Farben/Radius folgen dem Widget-Designer.
+.pp {
+  margin: 6px 0 10px;
+  border: 1px solid var(--preview-border, #e5e7eb);
+  border-radius: var(--preview-radius, 10px);
+  background: var(--preview-card-bg, #fff);
+  color: var(--preview-text, #1f2937);
+  overflow: hidden;
+}
+
+.pp__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+
+  &:focus-visible { outline: 2px solid var(--preview-primary, #2563eb); outline-offset: -2px; }
+}
+
+.pp__icon { font-size: 1.1em; }
+
+.pp__title {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+}
+
+.pp__optional {
+  font-weight: 400;
+  font-size: 0.85em;
+  color: var(--preview-muted, #6b7280);
+}
+
+.pp__badge {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--preview-primary, #2563eb) 15%, transparent);
+  color: var(--preview-primary, #2563eb);
+  font-size: 0.8em;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.pp__chevron { color: var(--preview-muted, #6b7280); }
+
+.pp__body {
+  padding: 0 12px 12px;
+  border-top: 1px solid var(--preview-border, #e5e7eb);
+  max-height: 420px;
+  overflow-y: auto;
+}
+
+.pp__hint {
+  margin: 10px 0 4px;
+  font-size: 0.82em;
+  color: var(--preview-muted, #6b7280);
+}
+
+.pp__section { margin-top: 10px; }
+
+.pp__section-title {
+  margin-bottom: 4px;
+  font-size: 0.78em;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--preview-muted, #6b7280);
+}
+
+.pp__dish {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--preview-border, #e5e7eb) 70%, transparent);
+
+  &:last-child { border-bottom: 0; }
+  &.is-selected .pp__dish-name { color: var(--preview-primary, #2563eb); }
+}
+
+.pp__dish-main { flex: 1; min-width: 0; }
+
+.pp__dish-line {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.pp__dish-name {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.pp__dish-price {
+  font-size: 0.9em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.pp__dish-desc {
+  margin-top: 1px;
+  font-size: 0.82em;
+  color: var(--preview-muted, #6b7280);
+}
+
+.pp__allergens {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  margin-top: 4px;
+}
+
+.pp__allergen {
+  padding: 0 6px;
+  border-radius: 999px;
+  border: 1px solid var(--preview-border, #e5e7eb);
+  font-size: 0.72em;
+  color: var(--preview-muted, #6b7280);
+}
+
+.pp__stepper {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.pp__stepper-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  border: 1px solid var(--preview-border, #e5e7eb);
+  background: transparent;
+  color: inherit;
+  font-size: 1.1em;
+  line-height: 1;
+  cursor: pointer;
+
+  &:hover:not(:disabled) { border-color: var(--preview-primary, #2563eb); color: var(--preview-primary, #2563eb); }
+  &:disabled { opacity: 0.35; cursor: not-allowed; }
+  &:focus-visible { outline: 2px solid var(--preview-primary, #2563eb); outline-offset: 2px; }
+}
+
+.pp__stepper-count {
+  min-width: 18px;
+  text-align: center;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.pp__limit {
+  margin: 8px 0 0;
+  font-size: 0.8em;
+  color: var(--preview-muted, #6b7280);
+}

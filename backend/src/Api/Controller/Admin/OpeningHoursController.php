@@ -4,12 +4,17 @@ declare(strict_types=1);
 
 namespace App\Api\Controller\Admin;
 
+use App\Module\Audit\Application\AuditActorResolver;
+use App\Module\Audit\Application\AuditLogger;
+use App\Module\Audit\Application\StaffIdCheckPolicy;
+use App\Module\Audit\Domain\Entity\AuditLogEntry;
+use App\Module\Availability\Application\Audit\OpeningHoursAuditFormatter;
 use App\Module\Availability\Domain\Entity\OpeningHours;
 use App\Module\Availability\Domain\Entity\SpecialClosing;
 use App\Module\Availability\Infrastructure\Persistence\DoctrineOpeningHoursRepository;
 use App\Module\Availability\Infrastructure\Persistence\DoctrineSpecialClosingRepository;
+use App\Module\Tenant\Domain\Entity\Tenant;
 use App\Module\User\Domain\Entity\User;
-use App\Module\Venue\Domain\Entity\Venue;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -19,30 +24,51 @@ use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\CurrentUser;
 use Symfony\Component\Uid\Uuid;
 
-#[Route('/venues/{venueId}')]
+#[Route('')]
 class OpeningHoursController extends AbstractController
 {
     public function __construct(
         private readonly EntityManagerInterface $em,
         private readonly DoctrineOpeningHoursRepository $ohRepo,
         private readonly DoctrineSpecialClosingRepository $scRepo,
+        private readonly AuditActorResolver $actorResolver,
+        private readonly AuditLogger $auditLogger,
     ) {}
+
+    /**
+     * Audit-Trail für Öffnungszeiten UND Sondertage — beides unter einem
+     * mandantenweiten Objekt (entity_id = Tenant-ID), damit die Einstellungsseite
+     * einen gemeinsamen Verlauf zeigen kann. Die Mitarbeiter-Nummer kommt per
+     * Query-String, weil der PUT-Body eine Liste der Wochentage ist.
+     */
+    private function audit(Tenant $tenant, User $user, Request $request, string $action, array $changes): void
+    {
+        $this->auditLogger->record(
+            StaffIdCheckPolicy::OPENING_HOURS_SAVE,
+            $tenant,
+            AuditLogEntry::ENTITY_OPENING_HOURS,
+            $tenant->getId(),
+            $action,
+            $this->actorResolver->resolveFromRequest($user, $tenant, $request),
+            $changes,
+        );
+    }
 
     // ── Öffnungszeiten ────────────────────────────────────────────────────────
 
     /**
-     * GET /api/v1/admin/venues/{venueId}/opening-hours
+     * GET /api/v1/admin/opening-hours
      * Gibt alle 7 Wochentage zurück (legt Defaults an wenn noch keine existieren).
      */
     #[Route('/opening-hours', name: 'admin_opening_hours_get', methods: ['GET'])]
-    public function getHours(string $venueId, #[CurrentUser] User $user): JsonResponse
+    public function getHours(#[CurrentUser] User $user): JsonResponse
     {
-        $venue = $this->resolveVenue($venueId, $user);
-        if ($venue === null) {
-            return $this->json(['error' => 'Venue nicht gefunden.'], Response::HTTP_NOT_FOUND);
+        $tenant = $this->resolveTenant($user);
+        if ($tenant === null) {
+            return $this->json(['error' => 'Kein Tenant gefunden.'], Response::HTTP_FORBIDDEN);
         }
 
-        $existing = $this->ohRepo->findByVenue($venue);
+        $existing = $this->ohRepo->findByTenant($tenant);
         $byDay    = [];
         foreach ($existing as $oh) {
             $byDay[$oh->getWeekday()] = $oh;
@@ -68,15 +94,15 @@ class OpeningHoursController extends AbstractController
     }
 
     /**
-     * PUT /api/v1/admin/venues/{venueId}/opening-hours
+     * PUT /api/v1/admin/opening-hours
      * Speichert alle 7 Wochentage auf einmal (Upsert).
      */
     #[Route('/opening-hours', name: 'admin_opening_hours_put', methods: ['PUT'])]
-    public function putHours(string $venueId, Request $request, #[CurrentUser] User $user): JsonResponse
+    public function putHours(Request $request, #[CurrentUser] User $user): JsonResponse
     {
-        $venue = $this->resolveVenue($venueId, $user);
-        if ($venue === null) {
-            return $this->json(['error' => 'Venue nicht gefunden.'], Response::HTTP_NOT_FOUND);
+        $tenant = $this->resolveTenant($user);
+        if ($tenant === null) {
+            return $this->json(['error' => 'Kein Tenant gefunden.'], Response::HTTP_FORBIDDEN);
         }
 
         $data = json_decode($request->getContent(), true);
@@ -84,17 +110,18 @@ class OpeningHoursController extends AbstractController
             return $this->json(['error' => 'Ungültiges JSON.'], Response::HTTP_BAD_REQUEST);
         }
 
-        $existing = $this->ohRepo->findByVenue($venue);
+        $existing = $this->ohRepo->findByTenant($tenant);
         $byDay    = [];
         foreach ($existing as $oh) {
             $byDay[$oh->getWeekday()] = $oh;
         }
+        $before = OpeningHoursAuditFormatter::snapshot($existing);
 
         foreach ($data as $entry) {
             $weekday = (int) ($entry['weekday'] ?? -1);
             if ($weekday < 0 || $weekday > 6) continue;
 
-            $oh = $byDay[$weekday] ?? new OpeningHours($venue, $weekday);
+            $oh = $byDay[$weekday] ?? new OpeningHours($tenant, $weekday);
 
             $isOpen = (bool) ($entry['open'] ?? false);
             $oh->setOpen($isOpen);
@@ -115,9 +142,16 @@ class OpeningHoursController extends AbstractController
             }
 
             $this->em->persist($oh);
+            $byDay[$weekday] = $oh;
         }
 
         $this->em->flush();
+
+        // Nur echte Änderungen protokollieren — die Seite speichert immer alle 7 Tage.
+        $changes = OpeningHoursAuditFormatter::diff($before, OpeningHoursAuditFormatter::snapshot(array_values($byDay)));
+        if ($changes !== []) {
+            $this->audit($tenant, $user, $request, 'updated', $changes);
+        }
 
         return $this->json(['ok' => true]);
     }
@@ -125,30 +159,30 @@ class OpeningHoursController extends AbstractController
     // ── Sondertage ────────────────────────────────────────────────────────────
 
     /**
-     * GET /api/v1/admin/venues/{venueId}/special-closings
+     * GET /api/v1/admin/special-closings
      */
     #[Route('/special-closings', name: 'admin_special_closings_list', methods: ['GET'])]
-    public function listClosings(string $venueId, #[CurrentUser] User $user): JsonResponse
+    public function listClosings(#[CurrentUser] User $user): JsonResponse
     {
-        $venue = $this->resolveVenue($venueId, $user);
-        if ($venue === null) {
-            return $this->json(['error' => 'Venue nicht gefunden.'], Response::HTTP_NOT_FOUND);
+        $tenant = $this->resolveTenant($user);
+        if ($tenant === null) {
+            return $this->json(['error' => 'Kein Tenant gefunden.'], Response::HTTP_FORBIDDEN);
         }
 
         return $this->json(
-            array_map($this->serializeClosing(...), $this->scRepo->findByVenue($venue))
+            array_map($this->serializeClosing(...), $this->scRepo->findByTenant($tenant))
         );
     }
 
     /**
-     * POST /api/v1/admin/venues/{venueId}/special-closings
+     * POST /api/v1/admin/special-closings
      */
     #[Route('/special-closings', name: 'admin_special_closings_create', methods: ['POST'])]
-    public function createClosing(string $venueId, Request $request, #[CurrentUser] User $user): JsonResponse
+    public function createClosing(Request $request, #[CurrentUser] User $user): JsonResponse
     {
-        $venue = $this->resolveVenue($venueId, $user);
-        if ($venue === null) {
-            return $this->json(['error' => 'Venue nicht gefunden.'], Response::HTTP_NOT_FOUND);
+        $tenant = $this->resolveTenant($user);
+        if ($tenant === null) {
+            return $this->json(['error' => 'Kein Tenant gefunden.'], Response::HTTP_FORBIDDEN);
         }
 
         $data = json_decode($request->getContent(), true) ?? [];
@@ -164,7 +198,7 @@ class OpeningHoursController extends AbstractController
 
         try {
             $sc = new SpecialClosing(
-                venue:    $venue,
+                tenant:   $tenant,
                 dateFrom: $dateFrom,
                 dateTo:   $dateTo,
                 reason:   ($data['reason'] ?? '') !== '' ? trim((string) $data['reason']) : null,
@@ -183,44 +217,40 @@ class OpeningHoursController extends AbstractController
         }
 
         $this->scRepo->save($sc);
+        $this->audit($tenant, $user, $request, 'special_closing_created', OpeningHoursAuditFormatter::closing($sc, false));
 
         return $this->json($this->serializeClosing($sc), Response::HTTP_CREATED);
     }
 
     /**
-     * DELETE /api/v1/admin/venues/{venueId}/special-closings/{closingId}
+     * DELETE /api/v1/admin/special-closings/{closingId}
      */
     #[Route('/special-closings/{closingId}', name: 'admin_special_closings_delete', methods: ['DELETE'])]
-    public function deleteClosing(string $venueId, string $closingId, #[CurrentUser] User $user): JsonResponse
+    public function deleteClosing(string $closingId, Request $request, #[CurrentUser] User $user): JsonResponse
     {
-        $venue = $this->resolveVenue($venueId, $user);
-        if ($venue === null) {
-            return $this->json(['error' => 'Venue nicht gefunden.'], Response::HTTP_NOT_FOUND);
+        $tenant = $this->resolveTenant($user);
+        if ($tenant === null) {
+            return $this->json(['error' => 'Kein Tenant gefunden.'], Response::HTTP_FORBIDDEN);
         }
 
         $sc = $this->scRepo->findById(Uuid::fromString($closingId));
-        if ($sc === null || $sc->getVenue()->getId()->toRfc4122() !== $venue->getId()->toRfc4122()) {
+        if ($sc === null || $sc->getTenant()->getId()->toRfc4122() !== $tenant->getId()->toRfc4122()) {
             return $this->json(['error' => 'Eintrag nicht gefunden.'], Response::HTTP_NOT_FOUND);
         }
 
+        // Vor dem Löschen formatieren — danach ist die Entity detached.
+        $changes = OpeningHoursAuditFormatter::closing($sc, true);
         $this->scRepo->delete($sc);
+        $this->audit($tenant, $user, $request, 'special_closing_deleted', $changes);
 
         return $this->json(['ok' => true]);
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────
 
-    private function resolveVenue(string $venueId, User $user): ?Venue
+    private function resolveTenant(User $user): ?Tenant
     {
-        $tenant = $user->getTenant();
-        if ($tenant === null) return null;
-
-        $venue = $this->em->getRepository(Venue::class)->find($venueId);
-        if ($venue === null || $venue->getTenant()->getId()->toRfc4122() !== $tenant->getId()->toRfc4122()) {
-            return null;
-        }
-
-        return $venue;
+        return $user->getTenant();
     }
 
     private function serializeHours(OpeningHours $oh): array

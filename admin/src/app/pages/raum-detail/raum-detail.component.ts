@@ -11,7 +11,6 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { combineLatest, of, startWith, switchMap, take, distinctUntilChanged, catchError } from 'rxjs';
 import { RoomsService } from '../../services/rooms.service';
-import { VenueService } from '../../services/venue.service';
 import { FloorReservationsService } from '../../services/floor-reservations.service';
 import { ReservationsService } from '../../services/reservations.service';
 import { StatusColorsService } from '../../services/status-colors.service';
@@ -28,8 +27,10 @@ import { Reservation } from '../../services/reservation.types';
 import { StatusIconComponent } from '../../shared/status-icon/status-icon.component';
 import { GetraenkeReminderService } from '../../services/getraenke-reminder.service';
 import { WaitlistService, WaitlistEntry, WaitlistEntryStatus } from '../../services/waitlist.service';
-import { VerifiedStaff } from '../../services/staff.service';
-import { StaffIdPromptComponent } from '../../shared/staff-id-prompt/staff-id-prompt.component';
+import { PerformedBy, StaffIdAction, StaffIdCheckService } from '../../services/staff-id-check.service';
+import { AuditHistoryComponent } from '../../shared/audit-history/audit-history.component';
+import { DayChangesModalComponent } from '../../shared/day-changes-modal/day-changes-modal.component';
+import { PreorderModalComponent } from '../../shared/preorder-modal/preorder-modal.component';
 import { TranslateModule } from '@ngx-translate/core';
 import { LayoutService } from '../../layout/layout.service';
 import { OpenDatePickerDirective } from '../../shared/directives/open-date-picker.directive';
@@ -52,7 +53,9 @@ type StatusFilter = 'all' | 'active' | FloorReservationStatus;
     DatePipe,
     DecimalPipe,
     TranslateModule,
-    StaffIdPromptComponent,
+    AuditHistoryComponent,
+    DayChangesModalComponent,
+    PreorderModalComponent,
     OpenDatePickerDirective,
   ],
   templateUrl: './raum-detail.component.html',
@@ -69,45 +72,24 @@ export class RaumDetailComponent implements OnInit, OnDestroy {
   private readonly waitlistService     = inject(WaitlistService);
   private readonly tenantSettings      = inject(TenantSettingsService);
   private readonly ohService           = inject(OpeningHoursService);
-  private readonly venueService        = inject(VenueService);
   private readonly roomBlocksSvc       = inject(RoomBlocksService);
   private readonly route               = inject(ActivatedRoute);
   private readonly router              = inject(Router);
   readonly getraenke                   = inject(GetraenkeReminderService);
   readonly tableBlockSvc               = inject(TableBlockService);
 
-  // ── Mitarbeiter-ID-Abfrage (Audit-Trail für Stornieren/No-Show/Anlegen) ──
-  /** Schalter aus den Tenant-Settings (/einstellungen/rechte). */
-  staffIdCheckEnabled = signal<boolean>(false);
-  staffPromptOpen = signal(false);
-  private pendingStaffAction: ((performedBy: { employeeNumber: number; name: string }) => void) | null = null;
+  // ── Mitarbeiter-ID-Abfrage (Audit-Trail) ──
+  // Welche Aktionen abfragen, steht in Einstellungen → Rechte; der Prompt selbst
+  // lebt global im Admin-Layout (StaffIdCheckService).
+  private readonly staffIdCheck = inject(StaffIdCheckService);
 
   /**
-   * Führt `action` aus — falls die Mitarbeiter-ID-Abfrage aktiv ist, wird vorher
-   * die Mitarbeiter-Nummer abgefragt und erst nach Bestätigung ausgeführt.
+   * Führt `fn` aus — ist für `action` die Mitarbeiter-ID-Abfrage konfiguriert,
+   * erst nach Bestätigung. Bei Abbruch Speichern-Button wieder freigeben (kam
+   * die Abfrage aus dem Speichern-Dialog, bliebe er sonst dauerhaft gesperrt).
    */
-  private requestStaffIdThen(action: (performedBy?: { employeeNumber: number; name: string }) => void): void {
-    if (!this.staffIdCheckEnabled()) {
-      action();
-      return;
-    }
-    this.pendingStaffAction = (performedBy) => action(performedBy);
-    this.staffPromptOpen.set(true);
-  }
-
-  onStaffPromptConfirmed(staff: VerifiedStaff & { employeeNumber: number }): void {
-    this.staffPromptOpen.set(false);
-    const fn = this.pendingStaffAction;
-    this.pendingStaffAction = null;
-    fn?.({ employeeNumber: staff.employeeNumber, name: staff.name });
-  }
-
-  onStaffPromptCancelled(): void {
-    this.staffPromptOpen.set(false);
-    this.pendingStaffAction = null;
-    // Falls die Abfrage aus dem Speichern-Dialog kam und abgebrochen wurde,
-    // Speichern-Button wieder freigeben (sonst bliebe er dauerhaft gesperrt).
-    this.formSaving.set(false);
+  private requestStaffIdThen(action: StaffIdAction, fn: (performedBy?: PerformedBy) => void): void {
+    this.staffIdCheck.run(action, fn, () => this.formSaving.set(false));
   }
 
   // ── Tischplan Pan & Zoom ─────────────────────────────────────────────────
@@ -116,6 +98,8 @@ export class RaumDetailComponent implements OnInit, OnDestroy {
 
   private readonly PLAN_PAN_KEY  = 'salyseat_plan_pan_enabled';
   private readonly PLAN_ZOOM_KEY = 'salyseat_plan_zoom_enabled';
+  private readonly PLAN_DAYLOAD_KEY = 'salyseat_plan_dayload_hidden';
+  private readonly PLAN_ZOOM_LEVEL_KEY = 'salyseat_plan_zoom_level';
 
   /**
    * Plan verschiebbar (persönliche Einstellung, localStorage).
@@ -134,6 +118,21 @@ export class RaumDetailComponent implements OnInit, OnDestroy {
     localStorage.getItem(this.PLAN_ZOOM_KEY) !== 'false'
   );
 
+  /**
+   * Tagesverlauf-Leiste ausgeblendet (persönliche Einstellung, localStorage).
+   *
+   * Gegenteilige Default-Logik zu planPanEnabled/planZoomBtnEnabled: das Flag
+   * speichert das ABschalten, nicht das Anschalten. Deshalb hier `=== 'true'`
+   * statt `!== 'false'` — ohne gespeicherten Wert (neuer Nutzer, neuer Browser,
+   * geleerter Speicher) ist die Leiste sichtbar, so wie bisher. Würde man den
+   * Schalter positiv formulieren ("Tagesverlauf anzeigen"), müsste jeder
+   * bestehende Nutzer den Wert erst einmal setzen — das Umdrehen im Namen
+   * ("ausblenden") hält den Default stabil bei "sichtbar".
+   */
+  planDayLoadHidden = signal<boolean>(
+    localStorage.getItem(this.PLAN_DAYLOAD_KEY) === 'true'
+  );
+
   /** Ist irgendeine Transform-Funktion aktiv? (für canvas-inner + overflow) */
   planAnyActive = computed(() => this.planPanEnabled() || this.planZoomBtnEnabled());
 
@@ -148,11 +147,28 @@ export class RaumDetailComponent implements OnInit, OnDestroy {
 
   /** Freie Slots Panel im Tischplan aufgeklappt? */
   planFreeSlotsOpen = signal(false);
+  /** "Änderungen"-Modal (Audit-Trail der Reservierungen des gewählten Tages). */
+  dayChangesOpen = signal(false);
+  /** Küchen-Übersicht "Essenswünsche" — Button nur, wenn das Feature im Widget aktiv ist. */
+  preorderOpen    = signal(false);
+  preorderFeature = signal(false);
+  /** Für das Änderungen-Modal: interne Tisch-ID → angezeigte Tischnummer. */
+  readonly tableLabelFn = (id: number): string => this.tableNumberLabel(id);
 
   /** Pan/Zoom-State */
   planPanX = signal(0);
   planPanY = signal(0);
-  planZoom = signal(1);
+  /**
+   * Zoom-Level bleibt über Navigationen hinweg erhalten (localStorage) —
+   * ohne das wirkt jeder Besuch der Raumseite wie ein Reset auf 100%,
+   * obwohl der Nutzer sich zuletzt bewusst z.B. auf 130% eingestellt hat.
+   * Grenzwerte hier als Literale (nicht PLAN_ZOOM_MIN/MAX), weil Klassenfelder
+   * in Deklarationsreihenfolge initialisiert werden und diese Konstanten
+   * erst weiter unten stehen.
+   */
+  planZoom = signal(
+    Math.min(3, Math.max(0.3, parseFloat(localStorage.getItem(this.PLAN_ZOOM_LEVEL_KEY) ?? '1') || 1))
+  );
 
   readonly PLAN_ZOOM_MIN = 0.3;
   readonly PLAN_ZOOM_MAX = 3;
@@ -175,6 +191,16 @@ export class RaumDetailComponent implements OnInit, OnDestroy {
     if (!enabled && !this.planPanEnabled()) {
       this.planPanX.set(0); this.planPanY.set(0); this.planZoom.set(1);
     }
+  }
+
+  /**
+   * Tagesverlauf ein-/ausblenden. Betrifft beide Vorkommen der Leiste
+   * (Tischplan UND Tagesübersicht/Timeline) — sie ist dort dasselbe Element,
+   * also wäre es verwirrend, wenn der Schalter nur eine Ansicht träfe.
+   */
+  togglePlanDayLoad(hidden: boolean) {
+    this.planDayLoadHidden.set(hidden);
+    localStorage.setItem(this.PLAN_DAYLOAD_KEY, String(hidden));
   }
 
   planZoomIn()    { this.planZoom.update(z => Math.min(this.PLAN_ZOOM_MAX, +(z + 0.15).toFixed(2))); }
@@ -272,6 +298,38 @@ export class RaumDetailComponent implements OnInit, OnDestroy {
   onPlanTouchEnd() {
     this.planPinch    = null;
     this.planTouchPan = null;
+  }
+
+  // Maus-Pan auf dem Tischplan: Trackpad-Wischgesten laufen über onPlanWheel,
+  // Finger über onPlanTouch* — eine normale Maus löst aber keins von beidem
+  // aus, deshalb hier ein eigener Klick-und-Zieh-Handler für freie Fläche.
+  private planMouseDrag: { lastX: number; lastY: number } | null = null;
+
+  onPlanMouseDown(event: MouseEvent): void {
+    if (!this.planPanEnabled()) return;
+    if (event.button !== 0) return; // nur linke Maustaste
+    // Nicht starten, wenn auf Tisch, Gast-Chip oder einen Button geklickt
+    // wird — nur auf freier Fläche soll gezogen werden können, sonst würden
+    // Tisch-/Gastklicks (öffnen Dialoge) durch das Ziehen gestört.
+    const target = event.target as HTMLElement;
+    if (target.closest('.placed-table, .merge-badge, button')) return;
+    event.preventDefault();
+    this.planMouseDrag = { lastX: event.clientX, lastY: event.clientY };
+  }
+
+  @HostListener('document:mousemove', ['$event'])
+  onDocPlanMouseMove(event: MouseEvent): void {
+    if (!this.planMouseDrag) return;
+    event.preventDefault();
+    this.planPanX.update(p => p + (event.clientX - this.planMouseDrag!.lastX));
+    this.planPanY.update(p => p + (event.clientY - this.planMouseDrag!.lastY));
+    this.planMouseDrag.lastX = event.clientX;
+    this.planMouseDrag.lastY = event.clientY;
+  }
+
+  @HostListener('document:mouseup')
+  onDocPlanMouseUp(): void {
+    this.planMouseDrag = null;
   }
 
   // ── Timeline-Übersicht ────────────────────────────────────────────────────
@@ -514,7 +572,23 @@ export class RaumDetailComponent implements OnInit, OnDestroy {
     return this.timing.expiredMinutes(res, this.now());
   }
 
+  /** Ist die Clean-up-Zeit überschritten, ohne dass der Tisch freigegeben wurde? */
+  isCleanupOverdue(res: FloorReservation): boolean {
+    return this.timing.cleanupOverdueMinutes(res, this.now()) !== null;
+  }
+
+  /** "+12 min" bzw. "+1 h 5 min" — wie lange die Clean-up-Zeit überschritten ist. */
+  cleanupOverdueLabel(res: FloorReservation): string {
+    const min = this.timing.cleanupOverdueMinutes(res, this.now()) ?? 0;
+    return min < 60 ? `+${min} min` : `+${Math.floor(min / 60)} h ${min % 60} min`;
+  }
+
   /** "2× Bday Feier, 1× Aperitif" — für Badge-Tooltip. */
+  /** "3× Schnitzel, 1× Risotto" — Tooltip/Gästekarte für Essenswünsche. */
+  preorderSummary(res: FloorReservation): string {
+    return (res.preorderItems ?? []).map(i => `${i.quantity}× ${i.dishName}`).join(', ');
+  }
+
   packageSummary(res: FloorReservation): string {
     return (res.packages ?? [])
       .map(p => `${p.quantity}× ${p.packageName}`)
@@ -568,6 +642,13 @@ export class RaumDetailComponent implements OnInit, OnDestroy {
   }
 
   constructor() {
+    // Zoom-Level persistieren (localStorage) — deckt alle Änderungswege ab
+    // (Buttons, Ctrl+Scroll, Pinch, Reset), ohne dass jede einzelne Stelle
+    // selbst schreiben muss.
+    effect(() => {
+      localStorage.setItem(this.PLAN_ZOOM_LEVEL_KEY, String(this.planZoom()));
+    });
+
     // Hauptkalender-Datum → Backend-Sync
     effect(() => {
       const date = this.selectedDate();
@@ -710,21 +791,14 @@ export class RaumDetailComponent implements OnInit, OnDestroy {
     this.tenantSettings.load().subscribe(s => {
       if (s.gasttypen?.length) this.availableGasttypen.set(s.gasttypen);
       if (s.hinweise?.length)  this.availableHinweise.set(s.hinweise);
-      this.staffIdCheckEnabled.set(!!s.staffIdCheck?.enabled);
+      this.preorderFeature.set(!!s.widgetFunctional?.essenswuensche);
     });
-    // Öffnungszeiten/Sonderschließtage hängen am Venue. Die Einstellungs-
-    // seite pflegt sie am ersten Venue (venues[0]) — hier dieselbe Quelle
-    // lesen, damit Raumplan und Einstellungen nicht auseinanderlaufen.
-    this.venueService.load().subscribe(({ venues }) => {
-      const venueId = venues[0]?.id;
-      if (!venueId) return;
-      this.ohService.getHours(venueId).subscribe(days => {
-        this.allDayHours.set(days);
-        this.closedWeekdays.set(days.filter(d => !d.open).map(d => d.weekday));
-      });
-      this.ohService.getSpecialClosings(venueId).subscribe(closings => {
-        this.specialClosings.set(closings);
-      });
+    this.ohService.getHours().subscribe(days => {
+      this.allDayHours.set(days);
+      this.closedWeekdays.set(days.filter(d => !d.open).map(d => d.weekday));
+    });
+    this.ohService.getSpecialClosings().subscribe(closings => {
+      this.specialClosings.set(closings);
     });
 
     // Sperrzeiten werden weiter unten im paramMap-Subscriber geladen (siehe
@@ -880,6 +954,30 @@ export class RaumDetailComponent implements OnInit, OnDestroy {
   sortDir         = signal<'default' | 'asc' | 'desc'>('default');
   filterPanelOpen = signal(false);
 
+  // ── Reservierungs-Suche (Status-Bar) ──────────────────────────────────
+  /** Suchfeld auf-/zugeklappt (spart Platz in der schmalen Seitenleiste,
+   *  solange nicht gesucht wird — s. Feedback: viel zu wenig Platz für einen
+   *  dauerhaft eingeblendeten Suchbalken neben den Status-Tabs). */
+  searchOpen  = signal(false);
+  searchQuery = signal('');
+  @ViewChild('resSearchInput') private resSearchInputRef?: ElementRef<HTMLInputElement>;
+
+  openSearch(): void {
+    this.searchOpen.set(true);
+    // Input existiert erst nach dem nächsten Change-Detection-Zyklus (im @else-Zweig gerendert).
+    setTimeout(() => this.resSearchInputRef?.nativeElement.focus());
+  }
+
+  closeSearch(): void {
+    this.searchOpen.set(false);
+    this.searchQuery.set('');
+  }
+
+  clearSearch(): void {
+    this.searchQuery.set('');
+    this.resSearchInputRef?.nativeElement.focus();
+  }
+
   /**
    * Detail-Status, die ausschließlich über das Filter-Panel gesetzt werden
    * (die Status-Bar kennt nur 'active' | 'all' | 'completed').
@@ -1006,7 +1104,10 @@ export class RaumDetailComponent implements OnInit, OnDestroy {
     this.globalWaitlistLoading.set(true);
     // Ohne status-Filter laden (Backend gibt sonst nur einen Status zurück)
     // und clientseitig wie waitlistOpenEntries auf offene Einträge filtern.
-    this.waitlistService.list().subscribe({
+    // include_reservations=true: zusätzlich manuell angelegte RVs ohne Tisch
+    // tenant-weit einmischen (s. Feedback: die tauchten bisher nur unten in
+    // der Raum-Liste auf, nicht im globalen Warteliste-Panel).
+    this.waitlistService.list(undefined, undefined, true).subscribe({
       next: res => {
         if (seq !== this.globalWaitlistRequestSeq) return; // veraltete Antwort verwerfen
         this.globalWaitlistEntries.set(
@@ -1636,6 +1737,21 @@ export class RaumDetailComponent implements OnInit, OnDestroy {
 
   filteredReservations = computed(() => {
     const list = this.allReservationsForDay();
+
+    // Suche schlägt den Status-Tab: Wer sucht, will die Reservierung finden —
+    // egal ob sie z. B. gerade unter "Beendet" statt "Aktiv" liegt. Sucht über
+    // Name, Telefonnummer und Tischnummer(n), da man sich oft nur an eines
+    // davon erinnert.
+    const q = this.searchQuery().trim().toLowerCase();
+    if (q) {
+      return list.filter(r => {
+        if ((r.guestName ?? '').toLowerCase().includes(q)) return true;
+        if ((r.phone ?? '').toLowerCase().includes(q)) return true;
+        const tableIds = r.tableIds?.length ? r.tableIds : (r.tableId ? [r.tableId] : []);
+        return tableIds.some(id => this.tableNumberLabel(id).toLowerCase().includes(q));
+      });
+    }
+
     const f = this.statusFilter();
     if (f === 'all') return list;
     // 'active' = alles, was operativ noch im Restaurant ist:
@@ -2322,6 +2438,17 @@ export class RaumDetailComponent implements OnInit, OnDestroy {
       kinderStuehle: 0,
       ...preset,
     };
+    // Backend-Platzhalter niemals ins Formular übernehmen.
+    // Wird eine Reservierung/ein Gast ohne E-Mail angelegt, erzeugt das Backend
+    // (ReservationController/GuestController) eine synthetische Adresse der Form
+    // `admin+<hex>@noemail.local`, damit der Datensatz eine eindeutige Kennung hat.
+    // Kommt so ein Gast später über Warteliste-Konvertierung oder Hotelgast-Prefill
+    // zurück in dieses Formular, stand die generierte Adresse im E-Mail-Feld und
+    // wurde beim Speichern als "echte" Mail zurückgeschrieben. Zentral hier filtern,
+    // damit jeder Preset-Pfad (Prefill, Warteliste, Tisch-Klick) abgedeckt ist.
+    if (!this.isRealEmail(this.form.guestEmail ?? '')) {
+      this.form.guestEmail = '';
+    }
     // tableIds aus tableId ableiten falls nicht explizit gesetzt
     // → dabei alle zusammengeführten Tische mit einschließen
     if (!this.form.tableIds?.length && this.form.tableId) {
@@ -2963,7 +3090,10 @@ export class RaumDetailComponent implements OnInit, OnDestroy {
     this.form.vorname    = parts[0] ?? '';
     this.form.nachname   = parts.slice(1).join(' ');
     this.form.guestName  = guest.name;
-    this.form.guestEmail = guest.email;
+    // Gast aus der Autocomplete-Liste: generierte Platzhalter-Adresse
+    // (…@noemail.local, siehe openNewDialog) nicht übernehmen — Feld bleibt leer,
+    // damit man sieht dass dieser Gast gar keine E-Mail hinterlegt hat.
+    this.form.guestEmail = this.isRealEmail(guest.email) ? guest.email : '';
     this.form.phone      = guest.phone ?? '';
     this.guestSuggestions.set([]);
     this.showSuggestions.set(false);
@@ -3124,7 +3254,9 @@ export class RaumDetailComponent implements OnInit, OnDestroy {
       // ursprünglichen editing.date verwenden.
       const newDate = this.formDate();
 
-      const applyEdit = () => {
+      // Mitarbeiter-ID-Abfrage (falls aktiv) erst unmittelbar vor dem Speichern —
+      // auch wenn applyEdit über den Konflikt-Dialog (_pendingCreate) später läuft.
+      const applyEdit = () => this.requestStaffIdThen('reservation_edit', (performedBy) => {
         // Lokalen Floor-State aktualisieren
         this.reservationsService.update(editId, {
           guestName:       name,
@@ -3143,7 +3275,7 @@ export class RaumDetailComponent implements OnInit, OnDestroy {
         // Ein reines update()-Patch (s.o.) tut das nicht, der Status wäre sonst nach
         // einem Reload wieder auf dem alten Stand.
         if (newStatus) {
-          this.reservationsService.setStatus(editId, newStatus);
+          this.reservationsService.setStatus(editId, newStatus, performedBy);
         }
 
         // Status sofort neu bewerten (z. B. Uhrzeit auf früher gesetzt →
@@ -3166,6 +3298,8 @@ export class RaumDetailComponent implements OnInit, OnDestroy {
             notes:            this.form.notes.trim() || undefined,
             table_id:         primaryTableId || null,
             table_ids:        this.form.tableIds.length ? this.form.tableIds : [],
+            // Audit-Trail: Backend löst die Nummer selbst auf einen Namen auf.
+            performed_by_employee_number: performedBy?.employeeNumber,
           };
           this.apiReservations.update(editing.backendId, backendPayload).subscribe({
             error: () => console.warn('Backend-Update fehlgeschlagen, lokale Änderung bleibt.'),
@@ -3173,7 +3307,7 @@ export class RaumDetailComponent implements OnInit, OnDestroy {
         }
 
         this.closeFormDialog();
-      };
+      });
 
       // Konflikt-Check auch beim Bearbeiten: relevant weil Datum/Uhrzeit/Tisch
       // hier geändert werden können und die RV so mit einer anderen
@@ -3203,7 +3337,7 @@ export class RaumDetailComponent implements OnInit, OnDestroy {
       const formDateVal  = this.formDate();
 
       const doCreate = () => {
-        this.requestStaffIdThen((performedBy) => {
+        this.requestStaffIdThen('reservation_create', (performedBy) => {
           this.doCreateReservation(room, name, primaryTableId, formDateVal, performedBy);
         });
       };
@@ -3321,7 +3455,10 @@ export class RaumDetailComponent implements OnInit, OnDestroy {
     }).subscribe({
       next: res => {
         this.reservationsService.update(local.id, { backendId: res.id });
-        this.reservationsService.setStatus(local.id, local.status);
+        // performedBy auch hier mitgeben — falls der Status-Sync doch einen
+        // Statuswechsel auslöst, soll der Mitarbeiter und nicht nur das Login-Konto
+        // als "zuletzt" auf der Karte stehen.
+        this.reservationsService.setStatus(local.id, local.status, performedBy);
         // Vor closeFormDialog() sichern, da dort waitlistConversionEntryId zurückgesetzt wird.
         const waitlistId = this.waitlistConversionEntryId;
         this.closeFormDialog();
@@ -3446,16 +3583,20 @@ export class RaumDetailComponent implements OnInit, OnDestroy {
 
   markNoShow(res: FloorReservation) {
     this.getraenke.cancelTimer(res.id);
-    this.requestStaffIdThen((performedBy) => {
+    this.requestStaffIdThen('reservation_no_show', (performedBy) => {
       this.reservationsService.setStatus(res.id, 'no-show', performedBy);
     });
   }
 
   capturePayment(res: FloorReservation) {
     if (!res.backendId || this.gcPaymentLoading()) return;
+    this.requestStaffIdThen('reservation_payment', (performedBy) => this.doCapturePayment(res.backendId!, performedBy));
+  }
+
+  private doCapturePayment(backendId: string, performedBy?: PerformedBy) {
     this.gcPaymentLoading.set(true);
     this.gcPaymentResult.set(null);
-    this.reservationsService.capturePayment(res.backendId).subscribe({
+    this.reservationsService.capturePayment(backendId, performedBy).subscribe({
       next: () => {
         this.gcPaymentLoading.set(false);
         this.gcPaymentResult.set('captured');
@@ -3471,9 +3612,13 @@ export class RaumDetailComponent implements OnInit, OnDestroy {
 
   releasePayment(res: FloorReservation) {
     if (!res.backendId || this.gcPaymentLoading()) return;
+    this.requestStaffIdThen('reservation_payment', (performedBy) => this.doReleasePayment(res.backendId!, performedBy));
+  }
+
+  private doReleasePayment(backendId: string, performedBy?: PerformedBy) {
     this.gcPaymentLoading.set(true);
     this.gcPaymentResult.set(null);
-    this.reservationsService.releasePayment(res.backendId).subscribe({
+    this.reservationsService.releasePayment(backendId, performedBy).subscribe({
       next: () => {
         this.gcPaymentLoading.set(false);
         this.gcPaymentResult.set('released');
@@ -3489,7 +3634,7 @@ export class RaumDetailComponent implements OnInit, OnDestroy {
 
   cancel(res: FloorReservation) {
     this.getraenke.cancelTimer(res.id);
-    this.requestStaffIdThen((performedBy) => {
+    this.requestStaffIdThen('reservation_cancel', (performedBy) => {
       this.reservationsService.setStatus(res.id, 'cancelled', performedBy);
     });
   }
@@ -3772,7 +3917,10 @@ export class RaumDetailComponent implements OnInit, OnDestroy {
     if (s === 'expired')   return 'is-expired';
     if (s === 'late')      return 'is-late';
     if (s === 'seated')    return 'is-seated';
-    if (s === 'cleanup')   return 'is-cleanup';
+    if (s === 'cleanup') {
+      const r = this.tableStatus(tableId).reservation;
+      return r && this.isCleanupOverdue(r) ? 'is-cleanup is-cleanup-overdue' : 'is-cleanup';
+    }
     if (s === 'confirmed') return 'is-confirmed';
     if (s === 'upcoming')  return 'is-upcoming';
     return '';

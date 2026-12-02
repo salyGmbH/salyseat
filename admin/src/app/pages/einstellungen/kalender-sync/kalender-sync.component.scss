@@ -1,20 +1,17 @@
 @use '../../../../styles/variables' as *;
+// Bringt .settings-block (die Kartenfläche) und .page-hero (Seitenkopf mit
+// Trennlinie) mit. Diese Seite band bisher nur die Variablen ein und stand
+// deshalb ohne Karte auf dem Seitenhintergrund.
+@use '../_placeholder' as *;
 
 .cal {
   max-width: 1400px;
 }
 
-.cal__header {
-  display: flex; align-items: flex-start; gap: 16px; margin-bottom: 32px;
-}
-.cal__header-icon {
-  width: 48px; height: 48px; border-radius: 12px;
-  background: rgba(var(--color-accent-rgb), .12); color: $color-accent-text;
-  display: flex; align-items: center; justify-content: center; flex-shrink: 0;
-  mat-icon { font-size: 26px; width: 26px; height: 26px; }
-}
-.cal__title    { font-size: 20px; font-weight: 700; color: $color-text-on-dark; margin: 0 0 4px; }
-.cal__subtitle { font-size: 13px; color: $color-text-muted; margin: 0; }
+// .cal__header ist entfallen — der Seitenkopf läuft jetzt über .page-hero, wie
+// auf den übrigen Einstellungs-Unterseiten. Überschrift, Unterzeile und Symbol
+// kommen weiterhin aus .page-hero__title / .page-hero__sub in styles.scss —
+// vorher lief diese Seite auf 20px/700, die Nachbarseiten auf 17px/600.
 
 .cal__section { margin-bottom: 28px; }
 .cal__section-title {

@@ -224,7 +224,7 @@ export class WidgetComponent {
   readonly plannerSelectedSeats = signal<number>(2);
   /** DSGVO-Einwilligung für Layout-4-Daten-Step. Pflichtfeld vor Submit. */
   readonly plannerConsent       = signal<boolean>(false);
-  readonly plannerCalendarMonth = signal<number>(4); 
+  readonly plannerCalendarMonth = signal<number>(4);  
   readonly plannerCalendarYear  = signal<number>(2026);
   readonly plannerCalendarMonthLabel = computed(() => {
     const months = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni',
@@ -1261,7 +1261,11 @@ export class WidgetComponent {
       // sie etwas anderes als der Gast später sieht — genau der Bug, wegen
       // dem eine schwarz gewählte Schrift im Widget weiß blieb.
       '--preview-text':        this.effectiveTextColor(),
-      '--preview-bg':          this.colorBackground(),
+      // Wie im echten Widget (WidgetDesignApplyService) an die KACHEL-Farbe
+      // gekoppelt, nicht an das veraltete colorBackground (bleibt auf Weiß):
+      // sonst rechnen color-mix(…, var(--preview-bg)) die Datum/Uhrzeit-Kacheln
+      // hell, während der Text (gegen die dunkle Kachel gerechnet) weiß bleibt.
+      '--preview-bg':          this.cardBackground(),
       '--preview-card-bg':        this.cardBackground(),
       '--preview-card-bg-image':  this.cardBgImageUrl() ? `url(${this.cardBgImageUrl()})` : 'none',
       '--preview-page-bg':     layoutBgImage ? 'transparent' : (pb.type === 'color' ? pb.value : 'transparent'),

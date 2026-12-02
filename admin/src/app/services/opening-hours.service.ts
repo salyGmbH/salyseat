@@ -32,25 +32,31 @@ export interface CreateSpecialClosingDto {
 @Injectable({ providedIn: 'root' })
 export class OpeningHoursService {
   private readonly http = inject(HttpClient);
-  private readonly base = '/api/v1/admin/venues';
+  private readonly base = '/api/v1/admin';
 
-  getHours(venueId: string): Observable<DayHours[]> {
-    return this.http.get<DayHours[]>(`${this.base}/${venueId}/opening-hours`);
+  getHours(): Observable<DayHours[]> {
+    return this.http.get<DayHours[]>(`${this.base}/opening-hours`);
   }
 
-  saveHours(venueId: string, days: DayHours[]): Observable<{ ok: boolean }> {
-    return this.http.put<{ ok: boolean }>(`${this.base}/${venueId}/opening-hours`, days);
+  // performedBy: Mitarbeiter-ID-Abfrage (Audit-Trail) — als Query-Parameter, weil der
+  // PUT-Body eine Liste der Wochentage ist bzw. DELETE keinen Body hat.
+  private auditParams(performedBy?: number): { params?: Record<string, string> } {
+    return performedBy ? { params: { performed_by_employee_number: String(performedBy) } } : {};
   }
 
-  getSpecialClosings(venueId: string): Observable<SpecialClosing[]> {
-    return this.http.get<SpecialClosing[]>(`${this.base}/${venueId}/special-closings`);
+  saveHours(days: DayHours[], performedBy?: number): Observable<{ ok: boolean }> {
+    return this.http.put<{ ok: boolean }>(`${this.base}/opening-hours`, days, this.auditParams(performedBy));
   }
 
-  createSpecialClosing(venueId: string, dto: CreateSpecialClosingDto): Observable<SpecialClosing> {
-    return this.http.post<SpecialClosing>(`${this.base}/${venueId}/special-closings`, dto);
+  getSpecialClosings(): Observable<SpecialClosing[]> {
+    return this.http.get<SpecialClosing[]>(`${this.base}/special-closings`);
   }
 
-  deleteSpecialClosing(venueId: string, closingId: string): Observable<{ ok: boolean }> {
-    return this.http.delete<{ ok: boolean }>(`${this.base}/${venueId}/special-closings/${closingId}`);
+  createSpecialClosing(dto: CreateSpecialClosingDto, performedBy?: number): Observable<SpecialClosing> {
+    return this.http.post<SpecialClosing>(`${this.base}/special-closings`, dto, this.auditParams(performedBy));
+  }
+
+  deleteSpecialClosing(closingId: string, performedBy?: number): Observable<{ ok: boolean }> {
+    return this.http.delete<{ ok: boolean }>(`${this.base}/special-closings/${closingId}`, this.auditParams(performedBy));
   }
 }

@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace App\Module\Reservation\Application\Command\ConfirmReservation;
 
+use App\Module\Reservation\Application\Service\ReservationSlotGuard;
+use App\Module\Reservation\Application\Service\VenueBookingLock;
 use App\Module\Reservation\Domain\Entity\Reservation;
+use App\Module\Reservation\Domain\Entity\ReservationStatus;
 use App\Module\Reservation\Domain\Repository\ReservationRepositoryInterface;
 use Symfony\Component\Uid\Uuid;
 
@@ -12,6 +15,8 @@ final class ConfirmReservationHandler
 {
     public function __construct(
         private readonly ReservationRepositoryInterface $reservations,
+        private readonly VenueBookingLock $venueLock,
+        private readonly ReservationSlotGuard $slotGuard,
     ) {}
 
     public function __invoke(ConfirmReservationCommand $cmd): Reservation
@@ -22,8 +27,34 @@ final class ConfirmReservationHandler
             throw new \DomainException('Eine stornierte Reservierung kann nicht bestätigt werden.');
         }
 
-        $reservation->confirm();
-        $this->reservations->save($reservation);
+        // Ein normales "Bestätigen" (pending → confirmed) belegt nichts Neues. Wird
+        // aber eine bereits beendete Reservierung (completed / no_show) wieder
+        // aktiviert — so öffnet das Admin-Frontend sie mit Tisch —, kann der Tisch
+        // in der Zwischenzeit anderweitig vergeben worden sein.
+        $reactivates = in_array($reservation->getStatus(), [ReservationStatus::COMPLETED, ReservationStatus::NO_SHOW], true);
+        if (!$reactivates) {
+            $reservation->confirm();
+            $this->reservations->save($reservation);
+
+            return $reservation;
+        }
+
+        $venueId = $reservation->getVenue()->getId()->toRfc4122();
+        $this->venueLock->lockVenue($venueId);
+        try {
+            $this->slotGuard->assertFree(
+                $reservation->getVenue(),
+                $this->slotGuard->tablesOf($reservation),
+                $reservation->getStartsAt(),
+                $reservation->getEndsAt(),
+                $reservation->getId()->toRfc4122(),
+            );
+
+            $reservation->confirm();
+            $this->reservations->save($reservation);
+        } finally {
+            $this->venueLock->unlockVenue($venueId);
+        }
 
         return $reservation;
     }

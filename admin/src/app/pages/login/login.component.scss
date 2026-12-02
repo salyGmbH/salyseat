@@ -211,6 +211,38 @@
   }
 }
 
+// ─── Link (Passwort vergessen / zurück zum Login) ────────────────────────────
+.login-form__link {
+  align-self: flex-end;
+  font-size: 13px;
+  color: $color-accent-text;
+  text-decoration: none;
+
+  &:hover { text-decoration: underline; }
+}
+
+// Erfolgs-/Hinweisbox der Passwort-Seiten (gleiche Form wie .login-form__error)
+.login-form__notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  background: rgba(76, 175, 80, 0.10);
+  border: 1px solid rgba(76, 175, 80, 0.35);
+  border-radius: 8px;
+  padding: 10px 12px;
+  color: $color-text;
+  font-size: 13px;
+  line-height: 1.5;
+
+  mat-icon {
+    font-size: 18px;
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+    color: #4caf50;
+  }
+}
+
 // ─── Submit-Button ───────────────────────────────────────────────────────────
 .login-form__submit {
   margin-top: 6px;

@@ -42,6 +42,9 @@ final readonly class ReservationDto
         /** @var array<int, array{package_id: string, package_name: string, price_per_person: ?int, quantity: int}> */
         public array $packages,
         public int $kinderStuehle,
+        public ?string $checkedOutAt,
+        /** @var array<int, array{dish_id: string, dish_name: string, section_title: ?string, price: ?string, quantity: int}> */
+        public array $preorderItems = [],
     ) {}
 
     public static function fromEntity(Reservation $r): self
@@ -84,7 +87,50 @@ final readonly class ReservationDto
                 'quantity'          => $p->getQuantity(),
             ], $r->getPackages()->toArray()),
             kinderStuehle:        $r->getKinderStuehle(),
+            checkedOutAt:         $r->getCheckedOutAt()?->format(\DateTimeInterface::ATOM),
+            preorderItems:        array_map(static fn ($i) => [
+                'dish_id'       => $i->getDishId(),
+                'dish_name'     => $i->getDishName(),
+                'section_title' => $i->getSectionTitle(),
+                'price'         => $i->getPrice(),
+                'quantity'      => $i->getQuantity(),
+            ], $r->getPreorderItems()->toArray()),
         );
+    }
+
+    /**
+     * Antwort für GAST-seitige (öffentliche) Endpunkte — nur Felder, die der
+     * Gast selbst kennt oder die das Widget braucht. toArray() enthält
+     * interne Admin-/CRM-Daten (admin_notes, guest_internal_notes,
+     * guest_blocked_reason, guest_no_show_count, guest_hinweise wie
+     * "unzuverlaessig" …), die über den per Mail versendeten Token-Link für
+     * jeden sichtbar wären, der den Link kennt. Neue Felder deshalb hier
+     * bewusst einzeln aufnehmen (Whitelist), nicht per Default.
+     *
+     * @return array<string, mixed>
+     */
+    public function toPublicArray(): array
+    {
+        return [
+            'id'              => $this->id,
+            'token'           => $this->token,
+            'status'          => $this->status,
+            'venue_id'        => $this->venueId,
+            'venue_name'      => $this->venueName,
+            'guest_name'      => $this->guestName,
+            'guest_first_name' => $this->guestFirstName,
+            'occasion'        => $this->occasion,
+            'party_size'      => $this->partySize,
+            'starts_at'       => $this->startsAt,
+            'ends_at'         => $this->endsAt,
+            'created_at'      => $this->createdAt,
+            'payment_status'  => $this->paymentStatus,
+            'deposit_required' => $this->depositRequired,
+            'packages'        => $this->packages,
+            // Eigene Essenswünsche des Gastes — keine internen Daten.
+            'preorder_items'  => $this->preorderItems,
+            'kinder_stuehle'  => $this->kinderStuehle,
+        ];
     }
 
     public function toArray(): array
@@ -121,7 +167,9 @@ final readonly class ReservationDto
             'source'                 => $this->source,
             'hotel_room_number'      => $this->hotelRoomNumber,
             'packages'               => $this->packages,
+            'preorder_items'         => $this->preorderItems,
             'kinder_stuehle'         => $this->kinderStuehle,
+            'checked_out_at'         => $this->checkedOutAt,
         ];
     }
 }

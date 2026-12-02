@@ -1,1 +1,40 @@
-<p>sicherheit works!</p>
+<!-- Passwort ändern — eingebettet in Einstellungen → Login & Sicherheit (login.component). -->
+<form #form="ngForm" class="sicherheit__form" (ngSubmit)="onSubmit(form)" novalidate>
+
+  <label class="sicherheit__field">
+    <span>{{ 'security_page.current' | translate }}</span>
+    <input type="password" name="current" autocomplete="current-password" required
+           maxlength="128" [(ngModel)]="currentPassword" [disabled]="loading()">
+  </label>
+
+  <label class="sicherheit__field">
+    <span>{{ 'security_page.new' | translate }}</span>
+    <input type="password" name="new" autocomplete="new-password" required
+           minlength="10" maxlength="128" [(ngModel)]="newPassword" [disabled]="loading()">
+  </label>
+
+  <label class="sicherheit__field">
+    <span>{{ 'security_page.repeat' | translate }}</span>
+    <input type="password" name="repeat" autocomplete="new-password" required
+           maxlength="128" [(ngModel)]="repeatPassword" [disabled]="loading()">
+  </label>
+
+  @if (error(); as e) {
+    <div class="sicherheit__msg sicherheit__msg--error" role="alert">
+      <mat-icon>error_outline</mat-icon>
+      <span>{{ e.key ? (e.key | translate) : e.text }}</span>
+    </div>
+  }
+
+  @if (success()) {
+    <div class="sicherheit__msg sicherheit__msg--ok" role="status">
+      <mat-icon>check_circle</mat-icon>
+      <span>{{ 'security_page.success' | translate }}</span>
+    </div>
+  }
+
+  <button type="submit" class="sicherheit__submit" [disabled]="form.invalid || loading()">
+    {{ (loading() ? 'security_page.saving' : 'security_page.submit') | translate }}
+  </button>
+
+</form>

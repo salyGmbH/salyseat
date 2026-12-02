@@ -92,6 +92,8 @@ export class ReservationsService {
     table_id?: number | null;
     /** UUID des Ziel-Venues — verschiebt die Reservierung in einen anderen Raum */
     venue_id?: string;
+    /** Mitarbeiter-ID-Abfrage (Audit-Trail) — nur gesetzt wenn der Schalter aktiv ist. */
+    performed_by_employee_number?: number;
   }): Observable<Reservation> {
     return this.http.patch<Reservation>(`${this.base}/${id}`, payload).pipe(
       tap(updated => this._reservations.update(rs => rs.map(r => r.id === id ? updated : r))),

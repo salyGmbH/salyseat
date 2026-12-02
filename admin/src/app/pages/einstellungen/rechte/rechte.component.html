@@ -39,19 +39,74 @@
     {{ 'rechte.subtitle' | translate }}
   </div>
 
-  <!-- Mitarbeiter-ID-Abfrage: Schalter -->
-  <div class="staff-id-toggle">
-    <div class="staff-id-toggle__text">
-      <div class="staff-id-toggle__title">Mitarbeiter-ID-Abfrage</div>
-      <div class="staff-id-toggle__sub">
-        Wenn aktiv, muss bei Stornieren, No-Show und Anlegen einer Reservierung die
-        Mitarbeiter-Nummer angegeben werden — rein zur Nachvollziehbarkeit, wer was gemacht hat.
+  <!-- Mitarbeiter-ID-Abfrage: Hauptschalter + Auswahl der Aktionen -->
+  <div class="staff-id" [class.staff-id--locked]="!isAdmin()">
+    <div class="staff-id-toggle">
+      <div class="staff-id-toggle__text">
+        <div class="staff-id-toggle__title">
+          Mitarbeiter-ID-Abfrage
+          @if (staffIdEnabled()) {
+            <span class="staff-id__count">{{ staffIdActiveCount() }} Aktion{{ staffIdActiveCount() === 1 ? '' : 'en' }}</span>
+          }
+        </div>
+        <div class="staff-id-toggle__sub">
+          Bei den ausgewählten Aktionen muss die Mitarbeiter-Nummer eingegeben werden — nur
+          diese Aktionen erscheinen unter „Letzte Aktivität" bzw. „Änderungen".
+          Ändern nur nach Entsperren als Admin, wirksam nach „Speichern".
+        </div>
       </div>
+      <label class="toggle" [class.toggle--disabled]="staffIdSaving()">
+        <input type="checkbox" [checked]="staffIdEnabled()"
+               [disabled]="staffIdSaving()"
+               (click)="$event.preventDefault(); toggleStaffIdMaster()" />
+        <span class="toggle__track"><span class="toggle__thumb"></span></span>
+      </label>
     </div>
-    <label class="toggle">
-      <input type="checkbox" [checked]="staffIdCheckEnabled()" (change)="toggleStaffIdCheck()" />
-      <span class="toggle__track"><span class="toggle__thumb"></span></span>
-    </label>
+
+    <div class="staff-id__groups" [class.staff-id__groups--off]="!staffIdEnabled()">
+      @for (g of staffIdGroups; track g.label) {
+        <div class="staff-id__group">
+          <div class="staff-id__group-head"><mat-icon>{{ g.icon }}</mat-icon> {{ g.label }}</div>
+          @for (a of g.actions; track a.key) {
+            <label class="staff-id__row">
+              <input type="checkbox" class="staff-id__check"
+                     [checked]="staffIdActions()[a.key]"
+                     [disabled]="!staffIdEnabled() || staffIdSaving()"
+                     (click)="$event.preventDefault(); toggleStaffIdAction(a.key)" />
+              <span class="staff-id__row-text">
+                <span class="staff-id__row-label">{{ a.label }}</span>
+                <span class="staff-id__row-desc">{{ a.description }}</span>
+              </span>
+            </label>
+          }
+        </div>
+      }
+    </div>
+
+    <!-- Speichern-Leiste der Mitarbeiter-ID-Abfrage -->
+    <div class="staff-id__footer">
+      <div class="staff-id__status">
+        @if (staffIdError()) {
+          <span class="staff-id__error"><mat-icon>error_outline</mat-icon> {{ staffIdError() }}</span>
+        } @else if (staffIdDirty()) {
+          <span class="staff-id__dirty"><span class="staff-id__dirty-dot"></span> Ungespeicherte Änderungen</span>
+        } @else if (!isAdmin()) {
+          <span class="staff-id__hint"><mat-icon>lock</mat-icon> Zum Ändern als Admin entsperren</span>
+        }
+      </div>
+      @if (staffIdDirty()) {
+        <button type="button" class="ghost-button staff-id__discard" [disabled]="staffIdSaving()" (click)="discardStaffIdChanges()">
+          Verwerfen
+        </button>
+      }
+      <button type="button" class="save-button" [class.saved]="staffIdSaved()"
+              [disabled]="(!staffIdDirty() && !staffIdSaved()) || staffIdSaving()"
+              (click)="saveStaffIdChanges()">
+        @if (staffIdSaving()) { Speichert … }
+        @else if (staffIdSaved()) { {{ 'common.saved' | translate }} }
+        @else { {{ 'common.save' | translate }} }
+      </button>
+    </div>
   </div>
 
   <!-- Admin-Only-Warnung wenn kein Admin -->

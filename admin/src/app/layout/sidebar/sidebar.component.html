@@ -47,7 +47,9 @@
       }
     </a>
     <div class="nav-item-group">
-      <a routerLink="/schichtplanung" routerLinkActive="active" class="nav-item"
+      <!-- Kein routerLinkActive: die Oberkategorie soll auch dann markiert sein,
+           wenn eine Unterseite (Zeiterfassung) aktiv ist — siehe schichtplanGroupActive(). -->
+      <a routerLink="/schichtplanung" [class.active]="schichtplanGroupActive()" class="nav-item"
          [class.nav-item--locked]="!plan.hasAddon('schichtplan')"
          [title]="collapsed() ? ('nav.shift_planning' | translate) : ''" (click)="layout.closeMobile()">
         <mat-icon>calendar_month</mat-icon>
@@ -89,7 +91,8 @@
       }
     </a>
     <div class="nav-item-group">
-      <a routerLink="/gutscheine" routerLinkActive="active" class="nav-item"
+      <!-- Analog zur Schichtplanung: bleibt beim Gutschein-Designer mit markiert. -->
+      <a routerLink="/gutscheine" [class.active]="vouchersGroupActive()" class="nav-item"
          [class.nav-item--locked]="!plan.hasAddon('vouchers')"
          [title]="collapsed() ? ('nav.vouchers' | translate) : ''" (click)="layout.closeMobile()">
         <mat-icon>card_giftcard</mat-icon>
@@ -127,6 +130,8 @@
         <span>{{ 'nav.notes' | translate }}</span>
         @if (!plan.can('notizen')) {
           <span class="nav-item__plan-badge">{{ 'abo.plans.menu.name' | translate }}</span>
+        } @else if (notizenState.openCount() > 0) {
+          <span class="nav-item__count-badge">{{ notizenState.openCount() }}</span>
         }
       }
     </a>
@@ -150,8 +155,11 @@
     </a>
   </nav>
 
-  <!-- ── Notizen-Button (erscheint wenn heutige Notizen vorhanden) ─────── -->
-  @if (notizenState.hasAny()) {
+  <!-- ── Notizen-Button ────────────────────────────────────────────────────
+       Sichtbar nur, solange heute noch offene Notizen anstehen. Vorher hing
+       das an hasAny() (alle heutigen Notizen inkl. erledigter) — dadurch blieb
+       der Button mit einer Zahl stehen, obwohl das Panel dahinter leer war. -->
+  @if (notizenState.hasUnread()) {
     <button
       class="sidebar__notiz-btn"
       [class.sidebar__notiz-btn--unread]="notizenState.hasUnread() && !notizenState.floatDismissed()"
@@ -170,9 +178,9 @@
 
       @if (!collapsed()) {
         <span class="sidebar__notiz-label">{{ 'sidebar.notes_today' | translate }}</span>
-        <span class="sidebar__notiz-count">{{ notizenState.totalToday() }}</span>
+        <span class="sidebar__notiz-count">{{ notizenState.openCount() }}</span>
       } @else {
-        <span class="sidebar__notiz-count sidebar__notiz-count--abs">{{ notizenState.totalToday() }}</span>
+        <span class="sidebar__notiz-count sidebar__notiz-count--abs">{{ notizenState.openCount() }}</span>
       }
     </button>
   }

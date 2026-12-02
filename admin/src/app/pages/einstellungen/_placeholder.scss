@@ -19,34 +19,19 @@
   margin-bottom: 16px;
   border-bottom: 1px solid $color-border;
 
-  &__icon {
-    width: 48px;
-    height: 48px;
-    border-radius: 12px;
-    background: var(--accent-soft-bg);
-    color: $color-accent-text;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-
-    mat-icon { font-size: 26px; width: 26px; height: 26px; }
-  }
-
-  &__title {
-    margin: 0;
-    font-size: 17px;
-    font-weight: 600;
-    color: $color-text-on-dark;
-  }
-
-  &__sub {
-    margin: 4px 0 0;
-    font-size: 13px;
-    line-height: 1.5;
-    color: $color-text-muted;
-    max-width: 600px;
-  }
+  // &__icon ist entfallen. Das Symbol stand vorher in einem 48px-Quadrat mit
+  // eingefärbter Fläche links neben dem Textblock — eine eigene Spalte, an der
+  // auch die Unterzeile eingerückt hing statt bündig unter der Überschrift zu
+  // stehen. Und es war die dritte Symbol-Variante der Anwendung neben "gar
+  // keins" und "frei neben dem Titel". Jetzt sitzt es wie überall sonst in der
+  // Überschrift selbst.
+  //
+  // &__title und &__sub stehen aus demselben Grund nicht mehr hier, sondern
+  // global in styles.scss: diese Datei wird per @use in die Komponenten
+  // eingebunden, ihre Regeln bekommen dort Angulars [_ngcontent]-Attribut und
+  // gelten damit *nur* in Komponenten, die sie einbinden. Die Sprachen-Seite
+  // tut das nicht und hatte deshalb eine eigene Überschrift-Definition. Global
+  // gilt die Regel für alle, auch für die, die es noch nicht gibt.
 }
 
 .soon-pill {

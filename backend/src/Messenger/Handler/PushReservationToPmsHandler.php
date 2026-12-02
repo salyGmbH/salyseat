@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Messenger\Handler;
 
+use App\Module\Tenant\Application\TenantEntitlements;
 use App\Messenger\Message\PushReservationToPms;
 use App\Module\Pms\Application\PmsConnectorFactory;
 use App\Module\Reservation\Domain\Repository\ReservationRepositoryInterface;
@@ -22,12 +23,19 @@ final class PushReservationToPmsHandler
         private readonly DoctrineTenantRepository $tenants,
         private readonly EntityManagerInterface $em,
         private readonly LoggerInterface $logger,
+        private readonly TenantEntitlements $entitlements,
     ) {}
 
     public function __invoke(PushReservationToPms $message): void
     {
         $tenant = $this->tenants->findById(Uuid::fromString($message->tenantId));
         if ($tenant === null) {
+            return;
+        }
+
+        // PMS-Anbindung ist ein Add-on: ohne Buchung keine Übertragung, auch wenn die
+        // Zugangsdaten in den Einstellungen noch hinterlegt sind.
+        if (!$this->entitlements->hasAddon($tenant, 'pms')) {
             return;
         }
 

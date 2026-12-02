@@ -7,6 +7,7 @@ namespace App\Module\Dashboard\Application\Query;
 use App\Module\Availability\Infrastructure\Persistence\DoctrineOpeningHoursRepository;
 use App\Module\Reservation\Domain\Entity\Guest;
 use App\Module\Reservation\Domain\Entity\Reservation;
+use App\Module\Tenant\Application\TenantEntitlements;
 use App\Module\Tenant\Domain\Entity\Tenant;
 use App\Module\Venue\Domain\Entity\Venue;
 use Doctrine\ORM\EntityManagerInterface;
@@ -17,6 +18,7 @@ final class StatisticsHandler
     public function __construct(
         private readonly EntityManagerInterface $em,
         private readonly DoctrineOpeningHoursRepository $ohRepo,
+        private readonly TenantEntitlements $entitlements,
     ) {}
 
     public function __invoke(string $tenantId, ?\DateTimeImmutable $from, ?\DateTimeImmutable $to): array
@@ -55,6 +57,8 @@ final class StatisticsHandler
                 'topPackage' => $this->topPackage($tid, $displayFrom, $displayTo),
                 'mismatch'   => $this->capacityMismatch($tid, $displayFrom, $displayTo),
                 'growth'     => $this->growth($tid, $from, $to),
+                // null = Add-on "Speisekarte" nicht gebucht → Karte wird ausgeblendet.
+                'preorders'  => $this->preorderInsight($tid, $displayFrom, $displayTo),
             ],
         ];
     }
@@ -589,6 +593,69 @@ final class StatisticsHandler
         return [
             'name'     => trim((string) $row['name']),
             'quantity' => (int) $row['qty'],
+        ];
+    }
+
+    // ─── Essenswünsche: wie viele Reservierungen haben welche angegeben ───────
+    // Nur mit Add-on "Speisekarte" (sonst null → Frontend blendet die Karte aus).
+    // Gezählt werden Reservierungen (nicht Gerichte); stornierte nicht — wie Top-Package.
+
+    private function preorderInsight(Uuid $tenantId, \DateTimeImmutable $from, \DateTimeImmutable $to): ?array
+    {
+        $tenant = $this->em->find(Tenant::class, $tenantId);
+        if ($tenant === null || !$this->entitlements->hasAddon($tenant, 'speisekarte')) {
+            return null;
+        }
+
+        $params = [
+            'tenantId' => $tenantId->toRfc4122(),
+            'from'     => $from->format('Y-m-d H:i:s'),
+            'to'       => $to->format('Y-m-d H:i:s'),
+        ];
+
+        // Tenant-Filter über venues — reservation_preorder_items selbst hat keine
+        // tenant_id, die Zuordnung läuft über die Reservierung (s. Entity).
+        $row = $this->em->getConnection()->fetchAssociative(
+            "SELECT COUNT(*) AS total,
+                    COUNT(DISTINCT p.reservation_id) AS with_preorder
+               FROM reservations r
+               INNER JOIN venues  v ON v.id = r.venue_id
+               INNER JOIN tenants t ON t.id = v.tenant_id
+               LEFT JOIN (SELECT DISTINCT reservation_id FROM reservation_preorder_items) p
+                      ON p.reservation_id = r.id
+              WHERE t.id        = UNHEX(REPLACE(:tenantId, '-', ''))
+                AND r.status   NOT IN ('cancelled')
+                AND r.starts_at >= :from
+                AND r.starts_at  < :to",
+            $params,
+        );
+
+        $top = $this->em->getConnection()->fetchAssociative(
+            "SELECT p.dish_name AS name, SUM(p.quantity) AS qty
+               FROM reservation_preorder_items p
+               INNER JOIN reservations r ON r.id = p.reservation_id
+               INNER JOIN venues       v ON v.id = r.venue_id
+               INNER JOIN tenants      t ON t.id = v.tenant_id
+              WHERE t.id        = UNHEX(REPLACE(:tenantId, '-', ''))
+                AND r.status   NOT IN ('cancelled')
+                AND r.starts_at >= :from
+                AND r.starts_at  < :to
+              GROUP BY p.dish_id, p.dish_name
+              ORDER BY qty DESC
+              LIMIT 1",
+            $params,
+        );
+
+        $total        = (int) ($row['total'] ?? 0);
+        $withPreorder = (int) ($row['with_preorder'] ?? 0);
+
+        return [
+            'withPreorder' => $withPreorder,
+            'total'        => $total,
+            'percent'      => $total > 0 ? (int) round($withPreorder / $total * 100) : null,
+            'topDish'      => $top !== false && (int) $top['qty'] > 0
+                ? ['name' => trim((string) $top['name']), 'quantity' => (int) $top['qty']]
+                : null,
         ];
     }
 

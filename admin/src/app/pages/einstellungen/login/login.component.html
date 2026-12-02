@@ -1,9 +1,8 @@
 <!-- Header -->
 <div class="settings-block">
   <div class="page-hero">
-    <div class="page-hero__icon"><mat-icon>lock</mat-icon></div>
     <div style="flex:1">
-      <h2 class="page-hero__title">{{ 'login_settings.title' | translate }}</h2>
+      <h2 class="page-hero__title"><mat-icon>lock</mat-icon> {{ 'login_settings.title' | translate }}</h2>
       <p class="page-hero__sub">{{ 'login_settings.subtitle' | translate }}</p>
     </div>
     <button class="info-button" [class.active]="infoOpen()" (click)="infoOpen.set(!infoOpen())">
@@ -75,5 +74,18 @@
       }
     </button>
   </div>
+
+</div>
+
+<!-- Passwort ändern (früher eigene Seite "Sicherheit") -->
+<div class="settings-block">
+
+  <div class="section-header">
+    <mat-icon>password</mat-icon>
+    <h3 class="section-title">{{ 'security_page.password_title' | translate }}</h3>
+  </div>
+  <p class="section-desc">{{ 'security_page.password_hint' | translate }}</p>
+
+  <app-sicherheit />
 
 </div>

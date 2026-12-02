@@ -10,6 +10,7 @@
       <div class="modal__tenant-sub">
         <span class="badge" [class]="'badge--' + tenant.plan">{{ planLabel() }}</span>
         <span class="modal__slug">{{ tenant.slug }}</span>
+        @if (!isActive()) { <span class="badge badge--inactive">Deaktiviert</span> }
       </div>
     </div>
     <button class="modal__close" (click)="close()">
@@ -75,6 +76,53 @@
                   <mat-icon>content_copy</mat-icon>
                 </button>
               </div>
+            }
+          </div>
+        </div>
+
+        <!-- Kundenstatus -->
+        <div class="field field--full">
+          <span>Kundenstatus</span>
+          <div class="status-box" [class.status-box--inactive]="!isActive()">
+            <div class="status-box__info">
+              <mat-icon>{{ isActive() ? 'check_circle' : 'block' }}</mat-icon>
+              <div>
+                <div class="status-box__title">{{ isActive() ? 'Aktiv' : 'Deaktiviert' }}</div>
+                <div class="status-box__text">
+                  @if (isActive()) {
+                    Deaktivieren sperrt den Zugang und das Buchungs-Widget des Restaurants sofort. Alle Daten bleiben erhalten.
+                  } @else {
+                    Anmeldung, Buchungs-Widget und Gäste-Mails sind für diesen Kunden gesperrt.
+                  }
+                </div>
+              </div>
+            </div>
+            <button type="button" class="status-box__btn" [class.status-box__btn--danger]="isActive()"
+                    (click)="toggleStatus()" [disabled]="statusSaving()">
+              @if (statusSaving()) { <span class="spinner-sm"></span> }
+              @else { <mat-icon>{{ isActive() ? 'pause_circle' : 'play_circle' }}</mat-icon> }
+              {{ isActive() ? 'Kunde deaktivieren' : 'Kunde wieder aktivieren' }}
+            </button>
+          </div>
+        </div>
+
+        <div class="field field--full">
+          <span>Abo</span>
+          <div class="addon-selector addon-selector--plans">
+            @for (p of plans; track p.key) {
+              <button type="button" class="addon-btn" [class.addon-btn--active]="tenant.plan === p.key"
+                      [disabled]="planSaving() !== null"
+                      (click)="changePlan(p.key)">
+                @if (planSaving() === p.key) {
+                  <span class="spinner-sm"></span>
+                } @else {
+                  <mat-icon>{{ p.icon }}</mat-icon>
+                }
+                <span>{{ p.label }}</span>
+                @if (tenant.plan === p.key) {
+                  <mat-icon class="addon-btn__check">check_circle</mat-icon>
+                }
+              </button>
             }
           </div>
         </div>

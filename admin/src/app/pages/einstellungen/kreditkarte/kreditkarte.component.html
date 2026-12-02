@@ -1,9 +1,8 @@
 <!-- Header -->
 <div class="settings-block">
   <div class="page-hero">
-    <div class="page-hero__icon"><mat-icon>credit_card</mat-icon></div>
     <div style="flex:1">
-      <h2 class="page-hero__title">{{ 'stripe_settings.title' | translate }}</h2>
+      <h2 class="page-hero__title"><mat-icon>credit_card</mat-icon> {{ 'stripe_settings.title' | translate }}</h2>
       <p class="page-hero__sub">{{ 'stripe_settings.subtitle' | translate }}</p>
     </div>
     <button class="info-button" [class.active]="infoHeader()" (click)="infoHeader.set(!infoHeader())">

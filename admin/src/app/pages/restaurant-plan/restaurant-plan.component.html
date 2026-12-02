@@ -2,7 +2,14 @@
 
   <div class="restaurant-plan">
     <div class="page-header">
-      <h1 class="page-title">{{ 'restaurant_plan.title' | translate }}</h1>
+      <!-- Titel und Unterzeile im gemeinsamen <div>: .page-header verteilt mit
+           `space-between`, ohne die Klammer würde die Unterzeile als eigenes
+           Flex-Kind in die Mitte rutschen. Gleiche Struktur wie auf Dashboard
+           und Statistiken. -->
+      <div>
+        <h1 class="page-title"><mat-icon>table_restaurant</mat-icon> {{ 'restaurant_plan.title' | translate }}</h1>
+        <p class="page-subtitle">{{ 'restaurant_plan.subtitle' | translate }}</p>
+      </div>
       @if (savedRooms().length > 0) {
         <button class="btn-primary btn-primary--small" (click)="openEditor()">
           <mat-icon>add</mat-icon> {{ 'restaurant_plan.new_room' | translate }}

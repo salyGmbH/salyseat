@@ -10,8 +10,9 @@ import {
   CreateSpecialClosingDto,
 } from '../../../services/opening-hours.service';
 import { OpenDatePickerDirective } from '../../../shared/directives/open-date-picker.directive';
-import { VenueService } from '../../../services/venue.service';
 import { localDateIso } from '../../../shared/local-date.util';
+import { StaffIdCheckService } from '../../../services/staff-id-check.service';
+import { AuditHistoryComponent } from '../../../shared/audit-history/audit-history.component';
 
 interface BreakRow { from: string; to: string; }
 
@@ -38,14 +39,16 @@ const WEEKDAY_KEYS = ['common.days_long.mon','common.days_long.tue','common.days
 @Component({
   selector: 'app-oeffnungszeiten',
   standalone: true,
-  imports: [CommonModule, FormsModule, MatIconModule, TranslateModule, OpenDatePickerDirective],
+  imports: [CommonModule, FormsModule, MatIconModule, TranslateModule, OpenDatePickerDirective, AuditHistoryComponent],
   templateUrl: './oeffnungszeiten.component.html',
   styleUrl: './oeffnungszeiten.component.scss',
 })
 export class OeffnungszeitenComponent implements OnInit {
   private readonly ohService = inject(OpeningHoursService);
-  private readonly venueService = inject(VenueService);
-  private venueId = '';
+  private readonly staffIdCheck = inject(StaffIdCheckService);
+
+  /** Lädt den Verlauf (Audit-Trail) nach jeder Änderung neu. */
+  readonly historyReload = signal(0);
 
   // ── Info-Panels ───────────────────────────────────────────────────────────
   infoOh  = signal(false); // Öffnungszeiten
@@ -66,19 +69,15 @@ export class OeffnungszeitenComponent implements OnInit {
   newClosing: NewClosing = this.emptyClosing();
 
   ngOnInit(): void {
-    this.venueService.load().subscribe(({ venues }) => {
-      this.venueId = venues[0]?.id ?? '';
-      if (!this.venueId) return;
-      this.loadHours();
-      this.loadClosings();
-    });
+    this.loadHours();
+    this.loadClosings();
   }
 
   // ── Load ──────────────────────────────────────────────────────────────────
 
   private loadHours(): void {
     this.loadingDays.set(true);
-    this.ohService.getHours(this.venueId).subscribe({
+    this.ohService.getHours().subscribe({
       next: data => {
         this.days.set(data.map(d => this.toDayRow(d)));
         this.loadingDays.set(false);
@@ -89,7 +88,7 @@ export class OeffnungszeitenComponent implements OnInit {
 
   private loadClosings(): void {
     this.loadingClosings.set(true);
-    this.ohService.getSpecialClosings(this.venueId).subscribe({
+    this.ohService.getSpecialClosings().subscribe({
       next: data => {
         this.closings.set(data);
         this.loadingClosings.set(false);
@@ -126,14 +125,17 @@ export class OeffnungszeitenComponent implements OnInit {
     }));
 
     this.savingDays.set(true);
-    this.ohService.saveHours(this.venueId, payload).subscribe({
-      next: () => {
-        this.savingDays.set(false);
-        this.savedDays.set(true);
-        setTimeout(() => this.savedDays.set(false), 2500);
-      },
-      error: () => this.savingDays.set(false),
-    });
+    this.staffIdCheck.run('opening_hours_save', performedBy => {
+      this.ohService.saveHours(payload, performedBy?.employeeNumber).subscribe({
+        next: () => {
+          this.historyReload.update(n => n + 1);
+          this.savingDays.set(false);
+          this.savedDays.set(true);
+          setTimeout(() => this.savedDays.set(false), 2500);
+        },
+        error: () => this.savingDays.set(false),
+      });
+    }, () => this.savingDays.set(false));
   }
 
   // ── Special closings ──────────────────────────────────────────────────────
@@ -160,19 +162,27 @@ export class OeffnungszeitenComponent implements OnInit {
     }
 
     this.savingClosing.set(true);
-    this.ohService.createSpecialClosing(this.venueId, dto).subscribe({
-      next: sc => {
-        this.closings.update(list => [...list, sc]);
-        this.showAddForm.set(false);
-        this.savingClosing.set(false);
-      },
-      error: () => this.savingClosing.set(false),
-    });
+    this.staffIdCheck.run('opening_hours_save', performedBy => {
+      this.ohService.createSpecialClosing(dto, performedBy?.employeeNumber).subscribe({
+        next: sc => {
+          this.closings.update(list => [...list, sc]);
+          this.showAddForm.set(false);
+          this.savingClosing.set(false);
+          this.historyReload.update(n => n + 1);
+        },
+        error: () => this.savingClosing.set(false),
+      });
+    }, () => this.savingClosing.set(false));
   }
 
   deleteClosing(id: string): void {
-    this.ohService.deleteSpecialClosing(this.venueId, id).subscribe({
-      next: () => this.closings.update(list => list.filter(c => c.id !== id)),
+    this.staffIdCheck.run('opening_hours_save', performedBy => {
+      this.ohService.deleteSpecialClosing(id, performedBy?.employeeNumber).subscribe({
+        next: () => {
+          this.closings.update(list => list.filter(c => c.id !== id));
+          this.historyReload.update(n => n + 1);
+        },
+      });
     });
   }
 
