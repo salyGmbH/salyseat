@@ -1616,6 +1616,78 @@
   }
 }
 
+// ── Ansichts-Einstellungen (Plan verschiebbar / Zoom-Buttons) ───────────
+.dialog--view-settings {
+  width: 420px;
+  max-width: calc(100% - 32px);
+  box-sizing: border-box;
+}
+
+.view-settings {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 4px;
+
+  &__row {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 12px 14px;
+    border-radius: 10px;
+    background: rgba(var(--color-text-rgb), 0.04);
+    border: 1px solid rgba(var(--color-text-rgb), 0.08);
+    text-align: left;
+  }
+
+  &__label {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  &__title { font-size: 13.5px; font-weight: 600; color: $color-text-on-dark; }
+  &__hint  { font-size: 12px; color: rgba(var(--color-text-rgb), 0.55); }
+}
+
+// Schalter — gleiche Optik wie .plan-toggle in raum-detail
+.view-toggle {
+  position: relative;
+  flex-shrink: 0;
+  width: 42px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: rgba(var(--color-text-rgb), 0.18);
+  cursor: pointer;
+  transition: background 0.2s;
+
+  &__thumb {
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+    transition: transform 0.2s;
+  }
+
+  &.is-on {
+    background: var(--color-primary);
+    .view-toggle__thumb { transform: translateX(18px); }
+  }
+}
+
+// Verschiebbarer Plan: Hand-Cursor auf freier Fläche (Maus-Pan)
+.room-canvas--pannable { cursor: grab; }
+.room-canvas--pannable:active { cursor: grabbing; }
+
 // ── Hilfe-Dialog ─────────────────────────────────────────────────────────
 
 .dialog--help {
@@ -1631,6 +1703,33 @@
   .dialog__icon,
   .dialog__title,
   .dialog__text { align-self: center; text-align: center; }
+
+  // Tablet (641–1200px): Absolut innerhalb der Arbeitsfläche war der Dialog
+  // dort zu niedrig (Fläche unter Kopfleiste + Palette) und mit 92vw breiter
+  // als die Fläche selbst (Viewport minus Sidebar) — unten abgeschnitten,
+  // rechts samt Schließen-X außerhalb, plus waagrechter Scrollbalken.
+  // Deshalb fest im Fenster zentriert, mit Rand rundum.
+  @media (min-width: 641px) and (max-width: 1200px) {
+    position: fixed;
+    z-index: 1001;
+    // border-box: sonst zählt max-height nur den Inhalt, Padding + Rahmen
+    // kamen obendrauf und der Dialog war 50px höher als das Fenster.
+    box-sizing: border-box;
+    width: min(760px, calc(100vw - 48px));
+    max-width: none;
+    max-height: calc(100dvh - 48px);
+    overflow-x: hidden;
+    padding: 24px 22px;
+  }
+}
+
+// Zum festen Hilfe-Dialog gehört ein Backdrop über dem ganzen Fenster
+// (sonst bliebe die Kopfleiste hell und klickbar).
+@media (min-width: 641px) and (max-width: 1200px) {
+  .dialog-backdrop--fixed {
+    position: fixed;
+    z-index: 1000;
+  }
 }
 
 .help-list {
@@ -1645,6 +1744,11 @@
   // Auf schmalen Fenstern (z.B. Tablet/Handy) wieder einspaltig, sonst
   // werden die Karten zu schmal für den Fließtext.
   @media (max-width: 640px) {
+    grid-template-columns: 1fr;
+  }
+
+  // Tablet Hochformat: zwei Spalten wären unter ~700px Dialogbreite zu eng.
+  @media (min-width: 641px) and (max-width: 900px) {
     grid-template-columns: 1fr;
   }
 

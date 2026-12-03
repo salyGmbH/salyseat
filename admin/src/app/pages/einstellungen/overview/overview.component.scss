@@ -1,34 +1,40 @@
 // Grid wie Stats-Grid
 @use '../../../../styles/variables' as *;
 
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+
+.group__title {
+  margin: 0 0 12px;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: $color-text-muted;
+}
+
+// Pro Gruppe ein eigenes Grid in Zeilen-Richtung. Die frühere Spalten-
+// Richtung (grid-auto-flow: column + inline grid-template-rows) diente nur
+// dazu, die alphabetische Liste spaltenweise lesbar zu machen.
 .grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  grid-auto-flow: column;
   gap: 16px;
 
   // Tablet Hochformat (und schmale Fenster) → 2 Spalten.
-  // "grid-template-columns: repeat(2, 1fr)" allein reichte hier nicht: das
-  // Template setzt inline [style.grid-template-rows]="repeat(rows(), auto)",
-  // und rows() rechnet fest mit 3 Spalten. Zusammen mit grid-auto-flow: column
-  // legt der Browser so lange implizite Spalten an, bis alle Items passen — die
-  // 2-Spalten-Regel wurde dadurch faktisch ignoriert und die 3. Spalte lief aus
-  // dem Viewport. Also zusätzlich auf row-Flow zurück und die Inline-Rows
-  // neutralisieren (gleiches Muster wie im 480px-Block darunter).
   // Die 1024px-Zeile braucht orientation: portrait, weil das iPad Pro 12.9"
   // hochkant genau 1024px breit ist — das iPad quer aber auch, und dort sollen
   // die 3 Spalten bleiben.
   @media (max-width: 1023px),
          (max-width: 1024px) and (orientation: portrait) {
     grid-template-columns: repeat(2, 1fr);
-    grid-auto-flow: row;
-    grid-template-rows: none !important;
   }
 
   @media (max-width: 480px) {
     grid-template-columns: 1fr;
-    grid-auto-flow: row;
-    grid-template-rows: none !important;
   }
 }
 .item {

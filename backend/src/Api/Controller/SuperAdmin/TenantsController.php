@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Api\Controller\SuperAdmin;
 
+use App\Messenger\Message\SendTenantWelcomeEmail;
 use App\Module\Staff\Domain\Entity\Staff;
 use App\Module\Staff\Infrastructure\Persistence\DoctrineStaffRepository;
 use App\Module\Tenant\Domain\Entity\Tenant;
@@ -11,9 +12,11 @@ use App\Module\Tenant\Infrastructure\Persistence\DoctrineTenantRepository;
 use App\Module\User\Domain\Entity\User;
 use App\Module\User\Infrastructure\Persistence\DoctrineUserRepository;
 use Doctrine\ORM\EntityManagerInterface;
+use Psr\Log\LoggerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Uid\Uuid;
@@ -27,6 +30,8 @@ class TenantsController extends AbstractController
         private readonly DoctrineStaffRepository   $staff,
         private readonly EntityManagerInterface    $em,
         private readonly UserPasswordHasherInterface $hasher,
+        private readonly MessageBusInterface       $bus,
+        private readonly LoggerInterface           $logger,
     ) {}
 
     #[Route('', name: 'superadmin_tenant_create', methods: ['POST'])]
@@ -101,6 +106,23 @@ class TenantsController extends AbstractController
         $staff       = new Staff($tenant, $staffNumber, 'Administrator', $email, 'admin');
         $this->em->persist($staff);
         $this->em->flush();
+
+        // Willkommens-Mail mit Login-Adresse und Admin-Mitarbeiternummer (ohne
+        // Passwort). Erst NACH dem flush, damit der Worker den Tenant findet.
+        // Ein Fehler beim Einreihen (z. B. Redis nicht erreichbar) darf das
+        // Anlegen nicht scheitern lassen — Tenant und Zugang existieren bereits.
+        try {
+            $this->bus->dispatch(new SendTenantWelcomeEmail(
+                $tenant->getId()->toRfc4122(),
+                $email,
+                $staffNumber,
+            ));
+        } catch (\Throwable $e) {
+            $this->logger->error('Willkommens-Mail konnte nicht eingereiht werden', [
+                'tenantId' => $tenant->getId()->toRfc4122(),
+                'error'    => $e->getMessage(),
+            ]);
+        }
 
         return $this->json($this->serialize($tenant), 201);
     }

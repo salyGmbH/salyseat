@@ -1,15 +1,5 @@
-<!-- .settings-block ist die Karte, auf der jede Einstellungs-Unterseite steht
-     (Fläche, Rahmen, 14px Radius, 20px Innenabstand — siehe _placeholder.scss).
-     Sie fehlte hier, die Seite stand ohne eigenen Hintergrund direkt auf dem
-     Seitenhintergrund. Gleiche Umstellung wie bei pms-anbindung. -->
 <div class="cal settings-block">
 
-  <!-- Symbol im Titel statt daneben im eingefärbten 48px-Kasten: der Kasten war
-       eine eigene Spalte, an der die Unterzeile eingerückt hing statt bündig
-       unter der Überschrift zu stehen. Klassen aus styles.scss, damit diese
-       Seite genauso aussieht wie die übrigen Einstellungs-Unterseiten.
-       .page-hero liefert zusätzlich die Trennlinie unter dem Kopf; das eigene
-       .cal__header ist damit entfallen. -->
   <div class="page-hero">
     <div>
       <h2 class="page-hero__title"><mat-icon>event</mat-icon> {{ 'kalender_sync.title' | translate }}</h2>
@@ -17,54 +7,98 @@
     </div>
   </div>
 
-  <div class="cal__section">
-    <div class="cal__section-title">{{ 'kalender_sync.section_url' | translate }}</div>
+  <!-- ── 1. Private Kalender-Adresse ─────────────────────────────────────── -->
+  <section class="cal-card cal-card--primary">
+    <div class="cal-card__head">
+      <span class="cal-bubble cal-bubble--primary"><mat-icon>link</mat-icon></span>
+      <h3 class="cal-card__title">{{ 'kalender_sync.section_url' | translate }}</h3>
+    </div>
 
     @if (loading()) {
-      <div class="cal__loading">{{ 'common.loading' | translate }}</div>
-    } @else {
-      <div class="cal__url-row">
-        <input class="cal__url-input" type="text" readonly [value]="url()" (click)="$any($event.target).select()">
-        <button class="cal__btn cal__btn--secondary" (click)="copyUrl()">
+      <div class="cal-url cal-url--loading"><span class="cal-spinner"></span> {{ 'common.loading' | translate }}</div>
+    } @else if (url()) {
+      <div class="cal-url">
+        <mat-icon class="cal-url__icon">calendar_month</mat-icon>
+        <input class="cal-url__input" type="text" readonly [value]="url()" (click)="$any($event.target).select()"
+               aria-label="Kalender-Adresse">
+        <button type="button" class="cal-btn cal-btn--primary" [class.is-done]="copied()" (click)="copyUrl()">
           <mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon>
           {{ (copied() ? 'kalender_sync.btn_copied' : 'kalender_sync.btn_copy') | translate }}
         </button>
       </div>
-      <p class="cal__hint">{{ 'kalender_sync.url_hint' | translate }}</p>
     }
+
+    <div class="cal-note cal-note--warn">
+      <mat-icon>lock</mat-icon>
+      <span>{{ 'kalender_sync.url_hint' | translate }}</span>
+    </div>
 
     @if (error()) {
-      <div class="cal__error"><mat-icon>error_outline</mat-icon> {{ error() }}</div>
+      <div class="cal-note cal-note--error"><mat-icon>error_outline</mat-icon><span>{{ error() }}</span></div>
     }
-  </div>
+  </section>
 
-  <div class="cal__section">
-    <div class="cal__section-title">{{ 'kalender_sync.section_howto' | translate }}</div>
-    <ol class="cal__steps">
-      <li>{{ 'kalender_sync.step_google' | translate }}</li>
-      <li>{{ 'kalender_sync.step_apple' | translate }}</li>
-      <li>{{ 'kalender_sync.step_outlook' | translate }}</li>
-    </ol>
-    <p class="cal__hint">{{ 'kalender_sync.sync_delay_hint' | translate }}</p>
-  </div>
-
-  @if (!loading() && url()) {
-    <div class="cal__section">
-      <div class="cal__section-title">{{ 'kalender_sync.section_download' | translate }}</div>
-      <a class="cal__btn cal__btn--secondary" [href]="url()" download="reservierungen.ics">
-        <mat-icon>download</mat-icon>
-        {{ 'kalender_sync.btn_download' | translate }}
-      </a>
-      <p class="cal__hint">{{ 'kalender_sync.download_hint' | translate }}</p>
+  <!-- ── 2. Einbinden: eine Kachel je Kalender-App ───────────────────────── -->
+  <section class="cal-card">
+    <div class="cal-card__head">
+      <span class="cal-bubble cal-bubble--primary"><mat-icon>integration_instructions</mat-icon></span>
+      <h3 class="cal-card__title">{{ 'kalender_sync.section_howto' | translate }}</h3>
     </div>
-  }
 
-  <div class="cal__actions">
-    <button class="cal__btn cal__btn--danger" (click)="regenerate()" [disabled]="regenerating()">
-      @if (regenerating()) { <span class="cal__spinner"></span> } @else { <mat-icon>autorenew</mat-icon> }
-      {{ 'kalender_sync.btn_regenerate' | translate }}
-    </button>
-    <p class="cal__hint">{{ 'kalender_sync.regenerate_hint' | translate }}</p>
+    <div class="cal-providers">
+      @for (p of providers; track p.key) {
+        @let step = parseStep(p.key | translate);
+        <div class="cal-provider cal-provider--{{ p.tone }}">
+          <div class="cal-provider__head">
+            <span class="cal-bubble cal-bubble--{{ p.tone }}"><mat-icon>{{ p.icon }}</mat-icon></span>
+            <span class="cal-provider__name">{{ step.app }}</span>
+          </div>
+          <ol class="cal-path">
+            @for (s of step.steps; track $index) {
+              <li class="cal-path__step"><span class="cal-path__num">{{ $index + 1 }}</span>{{ s }}</li>
+            }
+          </ol>
+        </div>
+      }
+    </div>
+
+    <div class="cal-note cal-note--info">
+      <mat-icon>schedule</mat-icon>
+      <span>{{ 'kalender_sync.sync_delay_hint' | translate }}</span>
+    </div>
+  </section>
+
+  <!-- ── 3. Download & neue Adresse nebeneinander ────────────────────────── -->
+  <div class="cal-grid">
+    @if (!loading() && url()) {
+      <section class="cal-card cal-card--success">
+        <div class="cal-card__head">
+          <span class="cal-bubble cal-bubble--success"><mat-icon>download</mat-icon></span>
+          <h3 class="cal-card__title">{{ 'kalender_sync.section_download' | translate }}</h3>
+        </div>
+        <p class="cal-card__text">{{ 'kalender_sync.download_hint' | translate }}</p>
+        <div class="cal-card__actions">
+          <a class="cal-btn cal-btn--success" [href]="url()" download="reservierungen.ics">
+            <mat-icon>download</mat-icon>
+            {{ 'kalender_sync.btn_download' | translate }}
+          </a>
+        </div>
+      </section>
+    }
+
+    <section class="cal-card cal-card--danger">
+      <div class="cal-card__head">
+        <span class="cal-bubble cal-bubble--danger"><mat-icon>autorenew</mat-icon></span>
+        <h3 class="cal-card__title">{{ 'kalender_sync.btn_regenerate' | translate }}</h3>
+      </div>
+      <p class="cal-card__text">{{ 'kalender_sync.regenerate_hint' | translate }}</p>
+      <div class="cal-card__actions">
+        <button type="button" class="cal-btn cal-btn--danger" (click)="regenerate()" [disabled]="regenerating()">
+          @if (regenerating()) { <span class="cal-spinner"></span> } @else { <mat-icon>autorenew</mat-icon> }
+          {{ 'kalender_sync.btn_regenerate' | translate }}
+        </button>
+      </div>
+    </section>
   </div>
 
 </div>

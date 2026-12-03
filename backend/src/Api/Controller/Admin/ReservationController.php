@@ -136,9 +136,16 @@ class ReservationController extends AbstractController
             return $this->json(['error' => 'Venue nicht gefunden.'], Response::HTTP_NOT_FOUND);
         }
 
+        $source    = in_array($data['source'] ?? '', ['admin', 'walk_in', 'pms'], true) ? $data['source'] : 'admin';
         $guestName = trim((string) ($data['guest_name'] ?? ''));
         if ($guestName === '') {
-            return $this->json(['error' => 'Gastname ist erforderlich.'], Response::HTTP_UNPROCESSABLE_ENTITY);
+            // Walk-ins: alle Gastdaten optional — der Gast steht an der Tür und
+            // soll ohne Formular-Ausfüllen platziert werden können. Reservation
+            // und Guest brauchen trotzdem einen Namen → neutraler Platzhalter.
+            if ($source !== 'walk_in') {
+                return $this->json(['error' => 'Gastname ist erforderlich.'], Response::HTTP_UNPROCESSABLE_ENTITY);
+            }
+            $guestName = 'Walk-In';
         }
 
         $guestEmail = trim((string) ($data['guest_email'] ?? ''));
@@ -174,7 +181,7 @@ class ReservationController extends AbstractController
                 tableNumber:     isset($data['table_id'])         ? (int) $data['table_id']         : null,
                 tableIds:        isset($data['table_ids']) && is_array($data['table_ids']) ? $data['table_ids'] : null,
                 adminOverride:   true,
-                source:          in_array($data['source'] ?? '', ['admin', 'walk_in', 'pms'], true) ? $data['source'] : 'admin',
+                source:          $source,
                 hotelRoomNumber: ($data['room_number'] ?? '') !== '' ? (string) $data['room_number'] : null,
                 kinderStuehle:   max(0, (int) ($data['kinder_stuehle'] ?? 0)),
             ));

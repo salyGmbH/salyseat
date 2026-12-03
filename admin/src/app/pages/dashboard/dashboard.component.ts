@@ -1,5 +1,5 @@
-import { Component, OnInit, AfterViewInit, AfterViewChecked, OnDestroy, inject, signal, computed, ElementRef, ViewChild } from '@angular/core';
-import { NgClass, DecimalPipe } from '@angular/common';
+import { Component, OnInit, AfterViewInit, AfterViewChecked, OnDestroy, inject, signal, computed, ElementRef, ViewChild, HostListener } from '@angular/core';
+import { NgClass, DecimalPipe, NgTemplateOutlet } from '@angular/common';
 import { MatIconModule } from '@angular/material/icon';
 import { RouterLink } from '@angular/router';
 import { Subscription, interval, forkJoin, of, Observable } from 'rxjs';
@@ -11,13 +11,15 @@ import { Reservation, ReservationStatus, STATUS_LABELS } from '../../services/re
 import { GuestsService, Guest } from '../../services/guests.service';
 import { ReminderService } from '../../services/reminder.service';
 import { RoomsService } from '../../services/rooms.service';
+import { Announcement, AnnouncementCategory, AnnouncementsService } from '../../services/announcements.service';
+import { OnboardingService, OnboardingStatus, OnboardingStepKey } from '../../services/onboarding.service';
 
 const REFRESH_INTERVAL_MS = 60_000; // 60 Sekunden
 
 @Component({
   selector: 'app-dashboard',
   standalone: true,
-  imports: [MatIconModule, RouterLink, NgClass, TranslateModule, DecimalPipe],
+  imports: [MatIconModule, RouterLink, NgClass, NgTemplateOutlet, TranslateModule, DecimalPipe],
   templateUrl: './dashboard.component.html',
   styleUrl: './dashboard.component.scss',
 })
@@ -27,6 +29,228 @@ export class DashboardComponent implements OnInit, AfterViewInit, AfterViewCheck
   private readonly guestsSvc   = inject(GuestsService);
   private readonly reminderSvc = inject(ReminderService);
   private readonly roomsSvc    = inject(RoomsService);
+  private readonly announcementsSvc = inject(AnnouncementsService);
+  private readonly onboardingSvc    = inject(OnboardingService);
+
+  // ── Einrichtungs-Checkliste (neue Kunden) ────────────────────────────────
+  // Haken kommen automatisch aus den Daten (Backend: OnboardingStatusHandler).
+  readonly onboarding = signal<OnboardingStatus | null>(null);
+  readonly onboardingBusy = signal(false);
+  /**
+   * Sichtbar, solange nicht ausgeblendet. Komplett eingerichtete Kunden sehen sie nur,
+   * wenn sie die Liste vorher unvollständig gesehen haben (Glückwunsch nach dem letzten
+   * Schritt) — bestehende Kunden bekommen nach dem Update also keine Karte.
+   */
+  readonly showOnboarding = computed(() => {
+    const o = this.onboarding();
+    return !!o && !o.dismissed && (!o.complete || o.seenIncomplete);
+  });
+  /** Erster offener Schritt — bekommt den hervorgehobenen Button. */
+  readonly nextOnboardingStep = computed(() => this.onboarding()?.steps.find(s => !s.done)?.key ?? null);
+
+  readonly onboardingMeta: Record<OnboardingStepKey, { icon: string; route: string }> = {
+    opening_hours:     { icon: 'schedule',          route: '/einstellungen/oeffnungszeiten' },
+    rooms_tables:      { icon: 'table_restaurant',  route: '/restaurant-plan' },
+    widget_design:     { icon: 'palette',           route: '/einstellungen/widget' },
+    widget_embedded:   { icon: 'code',              route: '/einstellungen/widget' },
+    first_reservation: { icon: 'event_available',   route: '/restaurant-plan' },
+  };
+
+  private loadOnboarding(): void {
+    this.onboardingSvc.load().subscribe(s => this.onboarding.set(s));
+  }
+
+  /** Checkliste ausblenden (dauerhaft für dieses Restaurant). */
+  dismissOnboarding(): void {
+    this.updateOnboarding({ dismissed: true });
+  }
+
+  /** "Widget ist schon eingebunden" — ohne bisherige Online-Buchung nicht automatisch erkennbar. */
+  confirmWidgetEmbedded(): void {
+    this.updateOnboarding({ widgetEmbedded: true });
+  }
+
+  private updateOnboarding(patch: { dismissed?: boolean; widgetEmbedded?: boolean }): void {
+    this.onboardingBusy.set(true);
+    this.onboardingSvc.update(patch).subscribe({
+      next:  s => { this.onboarding.set(s); this.onboardingBusy.set(false); },
+      error: () => this.onboardingBusy.set(false),
+    });
+  }
+
+  // ── What's new (Neuigkeiten der Plattform, gepflegt im Superadmin) ────────
+  readonly announcements = signal<Announcement[]>([]);
+  /** Großansicht eines Neuigkeiten-Bilds (Lightbox). */
+  readonly lightboxImage = signal<string | null>(null);
+
+  /**
+   * Archiv-Modal ("Alle Neuigkeiten"): auch bereits gelesene Einträge nachlesen.
+   * null = noch nicht geladen (Spinner), [] = es gibt keine Neuigkeiten.
+   */
+  readonly newsArchiveOpen = signal(false);
+  readonly newsArchive = signal<Announcement[] | null>(null);
+  readonly newsArchiveError = signal(false);
+
+  /** Megafon-Button im Seitenkopf — Ziel der "Gelesen"-Flug-Animation. */
+  @ViewChild('newsBtn') private newsBtnRef?: ElementRef<HTMLElement>;
+  /** Karten, die gerade zum Button fliegen — schützt vor Doppelklick während der Animation. */
+  private readonly flyingAnnouncements = new Set<string>();
+
+  /** Aufgeklappte lange Texte (ID). */
+  readonly expandedAnnouncements = signal<Set<string>>(new Set());
+
+  readonly announcementMeta: Record<AnnouncementCategory, { label: string; icon: string }> = {
+    feature:     { label: 'Neue Funktion', icon: 'auto_awesome' },
+    improvement: { label: 'Verbesserung',  icon: 'trending_up' },
+    info:        { label: 'Hinweis',       icon: 'info' },
+  };
+
+  /** Typsicherer Zugriff aus dem ng-template (dessen Kontext ist untypisiert). */
+  newsMeta(a: Announcement): { label: string; icon: string } {
+    return this.announcementMeta[a.category] ?? this.announcementMeta.info;
+  }
+
+  private loadAnnouncements(): void {
+    this.announcementsSvc.list().subscribe(list => this.announcements.set(list));
+  }
+
+  /**
+   * Optimistisch ausblenden; bei Fehler kommt der Eintrag beim nächsten Laden wieder.
+   * Funktioniert aus Dashboard und Archiv — im Archiv bleibt der Eintrag stehen
+   * und wechselt nur auf "gelesen".
+   */
+  dismissAnnouncement(id: string, card: HTMLElement | null = null): void {
+    if (this.flyingAnnouncements.has(id)) return;
+    this.setArchiveRead(id, true);
+
+    // Im Dashboard fliegt die Karte erst in den Megafon-Button ("hier findest du
+    // sie wieder") und wird danach aus der Liste entfernt. Im Archiv bleibt sie
+    // stehen und wechselt nur den Status → dort kein card-Element übergeben.
+    const removeFromList = () => this.announcements.update(list => list.filter(a => a.id !== id));
+    if (card) {
+      this.flyingAnnouncements.add(id);
+      this.flyCardToNewsButton(card).finally(() => {
+        this.flyingAnnouncements.delete(id);
+        removeFromList();
+      });
+    } else {
+      removeFromList();
+    }
+
+    this.announcementsSvc.dismiss(id).subscribe({
+      error: () => { this.setArchiveRead(id, false); this.loadAnnouncements(); },
+    });
+  }
+
+  /** "Als ungelesen markieren": Eintrag kommt zurück in den Dashboard-Bereich. */
+  markAnnouncementUnread(id: string): void {
+    this.setArchiveRead(id, false);
+    this.announcementsSvc.undismiss(id).subscribe({
+      next:  () => this.loadAnnouncements(),
+      error: () => this.setArchiveRead(id, true),
+    });
+  }
+
+  /**
+   * Fliegt eine Kopie der Karte verkleinert in den Megafon-Button; die Original-Karte
+   * klappt parallel zusammen, damit die Liste darunter ruhig nachrückt.
+   * Ohne Ziel-Button oder bei "Bewegung reduzieren" (Betriebssystem) sofort fertig.
+   */
+  private async flyCardToNewsButton(card: HTMLElement): Promise<void> {
+    const target = this.newsBtnRef?.nativeElement;
+    const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (!target || reduceMotion || typeof card.animate !== 'function') return;
+
+    const from = card.getBoundingClientRect();
+    const to   = target.getBoundingClientRect();
+
+    // Kopie behält die _ngcontent-Attribute → die Komponenten-Styles greifen weiter,
+    // solange sie im DOM der Komponente hängt (nicht in document.body).
+    const ghost = card.cloneNode(true) as HTMLElement;
+    ghost.classList.add('news-card--ghost');
+    Object.assign(ghost.style, {
+      position: 'fixed', left: `${from.left}px`, top: `${from.top}px`,
+      width: `${from.width}px`, height: `${from.height}px`, margin: '0',
+    });
+    card.parentElement!.appendChild(ghost);
+
+    const dx    = to.left + to.width / 2 - (from.left + from.width / 2);
+    const dy    = to.top + to.height / 2 - (from.top + from.height / 2);
+    const scale = Math.max(0.04, Math.min(to.width / from.width, to.height / from.height));
+
+    const fly = ghost.animate([
+      { transform: 'translate(0, 0) scale(1)', opacity: 1, borderRadius: '12px' },
+      { transform: `translate(${dx * 0.35}px, ${dy * 0.15}px) scale(.6)`, opacity: .9, offset: .35 },
+      { transform: `translate(${dx}px, ${dy}px) scale(${scale})`, opacity: .15, borderRadius: '50%' },
+    ], { duration: 650, easing: 'cubic-bezier(.55, 0, .3, 1)', fill: 'forwards' });
+
+    // Original sofort unsichtbar, dann zusammenklappen (Platz wird frei).
+    card.style.overflow = 'hidden';
+    const collapse = card.animate([
+      { opacity: 0, height: `${from.height}px` },
+      { opacity: 0, height: '0px', paddingTop: '0', paddingBottom: '0', borderWidth: '0', marginBottom: '-10px' },
+    ], { duration: 380, delay: 200, easing: 'ease-in-out', fill: 'forwards' });
+
+    try {
+      await Promise.all([fly.finished, collapse.finished]);
+    } catch { /* abgebrochen (z. B. Navigation) — trotzdem aufräumen */ }
+    ghost.remove();
+
+    // Kleiner "Plopp" am Button: Eintrag ist angekommen.
+    target.animate([
+      { transform: 'scale(1)' }, { transform: 'scale(1.22)' }, { transform: 'scale(.94)' }, { transform: 'scale(1)' },
+    ], { duration: 420, easing: 'ease-out' });
+  }
+
+  openNewsArchive(): void {
+    this.newsArchiveOpen.set(true);
+    this.newsArchive.set(null);
+    this.newsArchiveError.set(false);
+    this.announcementsSvc.archive().subscribe({
+      next:  list => this.newsArchive.set(list),
+      error: () => { this.newsArchive.set([]); this.newsArchiveError.set(true); },
+    });
+  }
+
+  closeNewsArchive(): void {
+    this.newsArchiveOpen.set(false);
+  }
+
+  private setArchiveRead(id: string, read: boolean): void {
+    this.newsArchive.update(list => list?.map(a => a.id === id ? { ...a, read } : a) ?? null);
+  }
+
+  /** Escape schließt zuerst die Bild-Großansicht, dann das Archiv. */
+  @HostListener('document:keydown.escape')
+  onEscape(): void {
+    if (this.lightboxImage()) {
+      this.closeLightbox();
+    } else if (this.newsArchiveOpen()) {
+      this.closeNewsArchive();
+    }
+  }
+
+  closeLightbox(): void {
+    this.lightboxImage.set(null);
+  }
+
+  toggleAnnouncement(id: string): void {
+    this.expandedAnnouncements.update(set => {
+      const next = new Set(set);
+      next.has(id) ? next.delete(id) : next.add(id);
+      return next;
+    });
+  }
+
+  /** Lange Texte zunächst gekürzt anzeigen ("Weiterlesen"). */
+  isLongAnnouncement(a: Announcement): boolean {
+    return a.body.length > 280 || a.body.split('\n').length > 4;
+  }
+
+  formatAnnouncementDate(iso: string | null): string {
+    if (!iso) return '';
+    return new Date(iso).toLocaleDateString('de-DE', { day: '2-digit', month: 'long', year: 'numeric' });
+  }
   private refreshSub?: Subscription;
 
   /**
@@ -278,6 +502,8 @@ export class DashboardComponent implements OnInit, AfterViewInit, AfterViewCheck
 
   ngOnInit(): void {
     this.fetchAll(true);
+    this.loadAnnouncements();
+    this.loadOnboarding();
 
     // Automatisch alle 60 Sekunden aktualisieren
     this.refreshSub = interval(REFRESH_INTERVAL_MS)
@@ -321,6 +547,8 @@ export class DashboardComponent implements OnInit, AfterViewInit, AfterViewCheck
 
   refresh(): void {
     this.fetchAll(false);
+    this.loadAnnouncements();
+    this.loadOnboarding();
   }
 
   /** Beide Quellen gleichzeitig laden */

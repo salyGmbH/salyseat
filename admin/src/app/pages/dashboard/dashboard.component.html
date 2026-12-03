@@ -17,11 +17,88 @@
           {{ formatUpdated(lastUpdated()!) }}
         </span>
       }
+      <!-- Neuigkeiten-Archiv: immer erreichbar, auch wenn alles gelesen ist -->
+      <button #newsBtn class="btn-refresh btn-news" (click)="openNewsArchive()" title="Alle Neuigkeiten" aria-label="Alle Neuigkeiten">
+        <mat-icon>campaign</mat-icon>
+        @if (announcements().length > 0) {
+          <span class="btn-news__dot" aria-hidden="true"></span>
+        }
+      </button>
       <button class="btn-refresh" (click)="refresh()" [title]="'reservierungsliste.refresh' | translate" [disabled]="loading()">
         <mat-icon>refresh</mat-icon>
       </button>
     </div>
   </div>
+
+  <!-- ══════════════════════════════════════════════════════════
+       EINRICHTUNGS-CHECKLISTE — führt neue Kunden durch die Grundeinrichtung.
+       Haken setzen sich automatisch, sobald der Schritt in den Daten erledigt ist.
+  ══════════════════════════════════════════════════════════ -->
+  @if (showOnboarding(); as _) {
+    @let o = onboarding()!;
+    <section class="onb" [class.onb--complete]="o.complete" aria-labelledby="onb-title">
+      <div class="onb__head">
+        <span class="onb__icon"><mat-icon>{{ o.complete ? 'celebration' : 'rocket_launch' }}</mat-icon></span>
+        <div class="onb__heading">
+          <h2 id="onb-title">{{ (o.complete ? 'onboarding.done_title' : 'onboarding.title') | translate }}</h2>
+          <p>{{ (o.complete ? 'onboarding.done_sub' : 'onboarding.sub') | translate }}</p>
+        </div>
+        <button type="button" class="onb__dismiss" (click)="dismissOnboarding()" [disabled]="onboardingBusy()"
+                [title]="'onboarding.dismiss' | translate">
+          {{ (o.complete ? 'onboarding.close' : 'onboarding.dismiss') | translate }}
+        </button>
+      </div>
+
+      <div class="onb__progress" role="progressbar" [attr.aria-valuenow]="o.doneCount" [attr.aria-valuemax]="o.total" aria-valuemin="0">
+        <div class="onb__progress-bar"><div class="onb__progress-fill" [style.width.%]="o.doneCount / o.total * 100"></div></div>
+        <span class="onb__progress-text">{{ o.doneCount }} / {{ o.total }} {{ 'onboarding.done_count' | translate }}</span>
+      </div>
+
+      @if (!o.complete) {
+        <ol class="onb__steps">
+          @for (step of o.steps; track step.key; let i = $index) {
+            @let meta = onboardingMeta[step.key];
+            <li class="onb-step" [class.is-done]="step.done" [class.is-next]="step.key === nextOnboardingStep()">
+              <span class="onb-step__check">
+                @if (step.done) { <mat-icon>check</mat-icon> } @else { {{ i + 1 }} }
+              </span>
+              <div class="onb-step__text">
+                <span class="onb-step__title"><mat-icon>{{ meta.icon }}</mat-icon> {{ ('onboarding.steps.' + step.key + '.title') | translate }}</span>
+                @if (!step.done) {
+                  <span class="onb-step__hint">{{ ('onboarding.steps.' + step.key + '.hint') | translate }}</span>
+                }
+              </div>
+              @if (!step.done) {
+                <div class="onb-step__actions">
+                  @if (step.key === 'widget_embedded') {
+                    <button type="button" class="onb-step__secondary" (click)="confirmWidgetEmbedded()" [disabled]="onboardingBusy()">
+                      {{ 'onboarding.already_done' | translate }}
+                    </button>
+                  }
+                  <a class="onb-step__cta" [routerLink]="meta.route">
+                    {{ ('onboarding.steps.' + step.key + '.cta') | translate }} <mat-icon>arrow_forward</mat-icon>
+                  </a>
+                </div>
+              }
+            </li>
+          }
+        </ol>
+      }
+
+      <!-- Admin-Nummer zum Entsperren von Mitarbeiter & Rechte — nur solange der
+           Start-Admin der einzige Mitarbeiter ist (Backend liefert sonst null). -->
+      @if (o.adminStaffNumber; as nr) {
+        <div class="onb__tip">
+          <mat-icon>key</mat-icon>
+          <span>
+            {{ 'onboarding.admin_number' | translate }} <strong>{{ nr.toString().padStart(3, '0') }}</strong>
+            <small>{{ 'onboarding.admin_number_hint' | translate }}</small>
+          </span>
+          <a class="onb__tip-link" routerLink="/einstellungen/mitarbeiter">{{ 'onboarding.admin_number_cta' | translate }}</a>
+        </div>
+      }
+    </section>
+  }
 
   <!-- ── Geburtstags-Alert ──────────────────────────────────────────────── -->
   @if (birthdayGuests().length > 0) {
@@ -98,6 +175,124 @@
     <div class="state-error">
       <mat-icon>error_outline</mat-icon>
       {{ 'dashboard.error' | translate }}
+    </div>
+  }
+
+  <!-- ══════════════════════════════════════════════════════════
+       WHAT'S NEW — Neuigkeiten der Plattform (Superadmin)
+  ══════════════════════════════════════════════════════════ -->
+  @if (announcements().length > 0) {
+    <section class="reminders-section news-section" aria-labelledby="news-title">
+      <div class="reminders-header">
+        <span class="reminders-header__icon"><mat-icon>campaign</mat-icon></span>
+        <span class="reminders-header__title" id="news-title">
+          Neuigkeiten
+          <span class="reminders-header__count">{{ announcements().length }}</span>
+        </span>
+        <button type="button" class="news-archive-link" (click)="openNewsArchive()">
+          Alle Neuigkeiten <mat-icon>chevron_right</mat-icon>
+        </button>
+      </div>
+      <div class="reminders-list">
+        @for (a of announcements(); track a.id) {
+          <ng-container *ngTemplateOutlet="newsCard; context: { $implicit: a, fly: true }" />
+        }
+      </div>
+    </section>
+  }
+
+  <!-- Eine Neuigkeiten-Karte — gemeinsam für Dashboard-Bereich und Archiv -->
+  <ng-template #newsCard let-a let-fly="fly">
+    <article #card class="reminder-card news-card" [class.is-read]="a.read">
+      <div class="news-card__icon news-card__icon--{{ a.category }}">
+        <mat-icon>{{ newsMeta(a).icon }}</mat-icon>
+      </div>
+      <div class="reminder-card__body news-card__body">
+        <div class="news-card__meta">
+          <span class="news-badge news-badge--{{ a.category }}">{{ newsMeta(a).label }}</span>
+          <span class="news-card__date">{{ formatAnnouncementDate(a.publishedAt) }}</span>
+        </div>
+        <h3 class="news-card__title">{{ a.title }}</h3>
+        @if (a.images.length) {
+          <div class="news-card__images" [class.is-single]="a.images.length === 1">
+            @for (url of a.images; track url) {
+              <button type="button" class="news-card__image" (click)="lightboxImage.set(url)" title="Bild vergrößern">
+                <img [src]="url" alt="" loading="lazy">
+              </button>
+            }
+          </div>
+        }
+        <p class="news-card__text" [class.is-clamped]="isLongAnnouncement(a) && !expandedAnnouncements().has(a.id)">{{ a.body }}</p>
+        @if (isLongAnnouncement(a)) {
+          <button type="button" class="news-card__more" (click)="toggleAnnouncement(a.id)">
+            {{ expandedAnnouncements().has(a.id) ? 'Weniger anzeigen' : 'Weiterlesen' }}
+          </button>
+        }
+      </div>
+      @if (a.read) {
+        <div class="news-card__state">
+          <span class="news-card__read-tag"><mat-icon>done_all</mat-icon> Gelesen</span>
+          <button type="button" class="news-card__unread" (click)="markAnnouncementUnread(a.id)" title="Wieder im Dashboard anzeigen">
+            Als ungelesen markieren
+          </button>
+        </div>
+      } @else {
+        <button class="news-card__read" (click)="dismissAnnouncement(a.id, fly ? card : null)" title="Als gelesen markieren">
+          <mat-icon>check</mat-icon> Gelesen
+        </button>
+      }
+    </article>
+  </ng-template>
+
+  <!-- Archiv: alle Neuigkeiten inkl. gelesener -->
+  @if (newsArchiveOpen()) {
+    <div class="news-archive" (click)="closeNewsArchive()">
+      <div class="news-archive__panel" role="dialog" aria-modal="true" aria-labelledby="news-archive-title" (click)="$event.stopPropagation()">
+        <div class="news-archive__header">
+          <span class="reminders-header__icon"><mat-icon>campaign</mat-icon></span>
+          <div class="news-archive__heading">
+            <h2 id="news-archive-title">Alle Neuigkeiten</h2>
+            <p>Neue Funktionen und Hinweise zum System — auch bereits gelesene.</p>
+          </div>
+          <button type="button" class="news-archive__close" (click)="closeNewsArchive()" aria-label="Schließen">
+            <mat-icon>close</mat-icon>
+          </button>
+        </div>
+        <div class="news-archive__body">
+          @if (newsArchive(); as list) {
+            @if (newsArchiveError()) {
+              <div class="news-archive__empty">
+                <mat-icon>error_outline</mat-icon>
+                Neuigkeiten konnten nicht geladen werden.
+              </div>
+            } @else if (list.length === 0) {
+              <div class="news-archive__empty">
+                <mat-icon>campaign</mat-icon>
+                Noch keine Neuigkeiten vorhanden.
+              </div>
+            } @else {
+              <div class="reminders-list">
+                @for (a of list; track a.id) {
+                  <ng-container *ngTemplateOutlet="newsCard; context: { $implicit: a }" />
+                }
+              </div>
+            }
+          } @else {
+            <div class="news-archive__empty">
+              <mat-icon class="news-archive__spin">sync</mat-icon>
+              Wird geladen …
+            </div>
+          }
+        </div>
+      </div>
+    </div>
+  }
+
+  <!-- Großansicht eines Neuigkeiten-Bilds -->
+  @if (lightboxImage(); as img) {
+    <div class="news-lightbox" (click)="closeLightbox()" role="dialog" aria-modal="true" aria-label="Bild vergrößert">
+      <img [src]="img" alt="" (click)="$event.stopPropagation()">
+      <button type="button" class="news-lightbox__close" (click)="closeLightbox()" aria-label="Schließen"><mat-icon>close</mat-icon></button>
     </div>
   }
 
@@ -294,6 +489,31 @@
                 }
               </div>
             </div>
+
+            <!-- Essenswünsche heute — nur mit Add-on "Speisekarte". Volle Breite,
+                 damit das 3er-Raster der übrigen Kacheln nicht aufbricht und die
+                 Top-Gerichte für die Küche lesbar nebeneinander passen. -->
+            @if (s.preorders_today; as po) {
+              <div class="hero-card hero-card--preorder" [class.hero-card--active]="po.reservations > 0">
+                <div class="hero-card__icon"><mat-icon>restaurant_menu</mat-icon></div>
+                <div class="hero-card__body">
+                  <span class="hero-card__value">{{ po.reservations }}</span>
+                  <span class="hero-card__label">Mit Essenswünschen</span>
+                </div>
+                <div class="hero-card__sub">
+                  @if (po.reservations > 0) {
+                    {{ po.dishes }} {{ po.dishes === 1 ? 'Gericht' : 'Gerichte' }} vorgemerkt (unverbindlich)
+                    <span class="hero-card__dishes">
+                      @for (d of po.top; track d.name) {
+                        <span class="hero-card__dish">{{ d.quantity }}× {{ d.name }}</span>
+                      }
+                    </span>
+                  } @else {
+                    Heute noch keine Essenswünsche
+                  }
+                </div>
+              </div>
+            }
 
           </div>
         </section>

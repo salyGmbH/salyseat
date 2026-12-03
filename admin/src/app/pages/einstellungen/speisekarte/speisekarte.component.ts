@@ -41,10 +41,11 @@ export type AllergenDef = {
 
 // ── Komponente ────────────────────────────────────────────────────────────────
 
+import { RouterLink } from '@angular/router';
 @Component({
   selector: 'app-speisekarte',
   standalone: true,
-  imports: [CommonModule, FormsModule, MatIconModule, TranslateModule, AllergenIconComponent],
+  imports: [CommonModule, FormsModule, MatIconModule, TranslateModule, AllergenIconComponent, RouterLink],
   templateUrl: './speisekarte.component.html',
   styleUrl: './speisekarte.component.scss',
 })

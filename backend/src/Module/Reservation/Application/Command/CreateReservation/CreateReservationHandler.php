@@ -16,6 +16,7 @@ use App\Module\Reservation\Domain\Repository\GuestRepositoryInterface;
 use App\Module\Reservation\Domain\Service\BookingWindowValidator;
 use App\Module\Reservation\Domain\Service\NoShowRiskScorer;
 use App\Module\Reservation\Domain\Service\PreorderSelection;
+use App\Module\Tenant\Application\Menu\PreorderMenuSource;
 use App\Module\Tenant\Domain\Entity\Tenant;
 use App\Module\Venue\Domain\Entity\Venue;
 use App\Shared\Phone\PhoneNumberNormalizer;
@@ -445,8 +446,9 @@ final class CreateReservationHandler
                 // eigenes Kontingent → kein zusätzlicher Lock nötig; gespeichert wird
                 // im selben flush wie die Reservierung (atomar).
                 $this->entitlements->assertAddon($tenant, 'speisekarte');
-                $sections = $tenant->getUiSettings()['speisekarteKonfiguration']['sections'] ?? [];
-                foreach (PreorderSelection::normalize($cmd->preorderItems, is_array($sections) ? $sections : [], $cmd->partySize) as $item) {
+                // Quelle (Speisekarten-Editor oder eigene Gerichteliste/PDF-Import) entscheidet PreorderMenuSource.
+                $sections = PreorderMenuSource::sections($tenant->getUiSettings() ?? []);
+                foreach (PreorderSelection::normalize($cmd->preorderItems, $sections, $cmd->partySize) as $item) {
                     $reservation->addPreorderItem(
                         $item['dish_id'],
                         $item['dish_name'],

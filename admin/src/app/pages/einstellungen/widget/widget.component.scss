@@ -4462,6 +4462,15 @@
   border-top: 1px solid $color-border;
   box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.06);
 
+  // Tablet (641–1200px): Die -32px gleichen ein Seiten-Padding von 32px aus —
+  // auf dem Tablet hat .admin-layout__content aber 24px links / 15px rechts
+  // (admin-layout.component.scss). Die Leiste ragte dadurch 17px über den
+  // rechten Rand und die Seite ließ sich seitlich verschieben.
+  @media (min-width: 641px) and (max-width: 1200px) {
+    margin: 0 -15px -15px -24px;
+    padding: 14px 15px 14px 24px;
+  }
+
   &__hint {
     color: $color-text-muted;
     font-size: 12px;

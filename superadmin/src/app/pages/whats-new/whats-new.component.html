@@ -1,0 +1,179 @@
+<div class="addons">
+
+  <div class="addons__header">
+    <div>
+      <h1 class="addons__title">What's new</h1>
+      <p class="addons__sub">
+        {{ publishedCount() }} von {{ items().length }} Einträgen veröffentlicht — veröffentlichte erscheinen im Dashboard aller aktiven Kunden.
+      </p>
+    </div>
+    <button class="addons__add-btn" (click)="openCreate()">
+      <mat-icon>add</mat-icon>
+      Neuigkeit anlegen
+    </button>
+  </div>
+
+  <div class="table-wrap">
+    @if (loading()) {
+      <div class="table-loading"><span class="spinner"></span></div>
+    } @else {
+      <table class="table">
+        <thead>
+          <tr>
+            <th>Neuigkeit</th>
+            <th>Kategorie</th>
+            <th>Status</th>
+            <th>Veröffentlicht</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (a of items(); track a.id) {
+            <tr class="tr-clickable" (click)="openEdit(a)">
+              <td class="td-addon">
+                <div class="addon-icon wn-icon--{{ a.category }}"><mat-icon>{{ meta(a.category).icon }}</mat-icon></div>
+                <div class="td-addon__info">
+                  <div class="td-addon__name">
+                    {{ a.title }}
+                    @if (a.images.length) { <span class="wn-img-count" [title]="a.images.length + ' Bild(er)'"><mat-icon>image</mat-icon>{{ a.images.length }}</span> }
+                  </div>
+                  <div class="wn-excerpt">{{ a.body }}</div>
+                </div>
+              </td>
+              <td><span class="wn-badge wn-badge--{{ a.category }}">{{ meta(a.category).label }}</span></td>
+              <td>
+                <span class="status-dot" [class.status-dot--active]="a.published">
+                  {{ a.published ? 'Veröffentlicht' : 'Entwurf' }}
+                </span>
+              </td>
+              <td class="wn-date">{{ a.publishedAt ? (a.publishedAt | date:'dd.MM.yyyy, HH:mm') : '—' }}</td>
+              <td class="td-actions">
+                <button class="action-btn" (click)="togglePublished(a, $event)"
+                        [title]="a.published ? 'Zurückziehen (aus den Dashboards entfernen)' : 'Veröffentlichen'">
+                  <mat-icon>{{ a.published ? 'unpublished' : 'publish' }}</mat-icon>
+                </button>
+                <button class="action-btn" (click)="remove(a, $event)" title="Löschen">
+                  <mat-icon>delete_outline</mat-icon>
+                </button>
+              </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="5" class="table-empty">Noch keine Neuigkeiten angelegt.</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    }
+  </div>
+
+</div>
+
+@if (modalOpen()) {
+  <div class="addon-overlay" (click)="closeModal()"></div>
+  <div class="addon-modal wn-modal">
+    <div class="addon-modal__header">
+      <div class="addon-modal__icon"><mat-icon>{{ editingId() ? 'edit' : 'campaign' }}</mat-icon></div>
+      <div class="addon-modal__title">{{ editingId() ? 'Neuigkeit bearbeiten' : 'Neuigkeit anlegen' }}</div>
+      <button class="addon-modal__close" (click)="closeModal()"><mat-icon>close</mat-icon></button>
+    </div>
+
+    <div class="wn-modal__grid">
+      <!-- Formular -->
+      <div class="addon-modal__body">
+        @if (error()) {
+          <div class="addon-modal__error">{{ error() }}</div>
+        }
+
+        <div class="addon-modal__field">
+          <span>Kategorie</span>
+          <div class="wn-segments">
+            @for (c of categories; track c.key) {
+              <button type="button" class="wn-segment wn-segment--{{ c.key }}" [class.is-active]="form.category === c.key"
+                      (click)="form.category = c.key">
+                <mat-icon>{{ c.icon }}</mat-icon> {{ c.label }}
+              </button>
+            }
+          </div>
+        </div>
+
+        <label class="addon-modal__field">
+          <span>Titel <em class="wn-count">{{ form.title.length }}/{{ maxTitle }}</em></span>
+          <input type="text" [(ngModel)]="form.title" [maxlength]="maxTitle" placeholder="z. B. Neu: Essenswünsche im Widget">
+        </label>
+
+        <label class="addon-modal__field">
+          <span>Text <em class="wn-count">{{ form.body.length }}/{{ maxBody }}</em></span>
+          <textarea rows="8" [(ngModel)]="form.body" [maxlength]="maxBody"
+                    placeholder="Was ist neu, und wo finden Kunden es? Zeilenumbrüche bleiben erhalten."></textarea>
+        </label>
+
+        <div class="addon-modal__field">
+          <span>Bilder <em class="wn-count">{{ form.images.length }}/{{ maxImages }} · JPEG, PNG, WebP, GIF · max. 5 MB</em></span>
+
+          @if (form.images.length || uploading()) {
+            <div class="wn-images">
+              @for (url of form.images; track url; let i = $index; let first = $first; let last = $last) {
+                <div class="wn-thumb">
+                  <img [src]="url" alt="">
+                  @if (first) { <span class="wn-thumb__badge">Titelbild</span> }
+                  <div class="wn-thumb__actions">
+                    <button type="button" (click)="moveImage(i, -1)" [disabled]="first" title="Nach vorne"><mat-icon>chevron_left</mat-icon></button>
+                    <button type="button" (click)="moveImage(i, 1)" [disabled]="last" title="Nach hinten"><mat-icon>chevron_right</mat-icon></button>
+                    <button type="button" class="is-danger" (click)="removeImage(i)" title="Entfernen"><mat-icon>delete_outline</mat-icon></button>
+                  </div>
+                </div>
+              }
+              @for (slot of uploadSlots(); track slot) {
+                <div class="wn-thumb wn-thumb--loading"><span class="spinner"></span></div>
+              }
+            </div>
+          }
+
+          @if (form.images.length + uploading() < maxImages) {
+            <label class="wn-drop" [class.is-over]="dragOver()"
+                   (dragover)="onDragOver($event)" (dragleave)="onDragLeave()" (drop)="onDrop($event)">
+              <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple (change)="onImagesSelected($event)" hidden>
+              <mat-icon>add_photo_alternate</mat-icon>
+              <span><strong>Bilder hinzufügen</strong> — hierher ziehen oder klicken</span>
+            </label>
+          }
+        </div>
+
+        <label class="wn-publish">
+          <input type="checkbox" [(ngModel)]="form.published">
+          <span>
+            <strong>Veröffentlichen</strong>
+            <small>Erscheint sofort im Dashboard aller aktiven Kunden. Ohne Haken bleibt es ein Entwurf.</small>
+          </span>
+        </label>
+      </div>
+
+      <!-- Vorschau, wie es im Kunden-Dashboard aussieht -->
+      <div class="wn-preview">
+        <div class="wn-preview__label"><mat-icon>visibility</mat-icon> Vorschau im Kunden-Dashboard</div>
+        <div class="wn-card">
+          <div class="wn-card__top">
+            <span class="wn-badge wn-badge--{{ form.category }}"><mat-icon>{{ meta(form.category).icon }}</mat-icon> {{ meta(form.category).label }}</span>
+            <span class="wn-card__date">heute</span>
+          </div>
+          <div class="wn-card__title">{{ form.title || 'Titel der Neuigkeit' }}</div>
+          @if (form.images.length) {
+            <div class="wn-card__images" [class.is-single]="form.images.length === 1">
+              @for (url of form.images; track url) { <img [src]="url" alt=""> }
+            </div>
+          }
+          <div class="wn-card__body">{{ form.body || 'Hier steht der Text, den deine Kunden im Dashboard lesen.' }}</div>
+          <div class="wn-card__action">✓ Gelesen</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="addon-modal__footer">
+      <button class="addon-modal__cancel" (click)="closeModal()">Abbrechen</button>
+      <button class="addon-modal__save" [disabled]="saving() || uploading() > 0" (click)="save()">
+        {{ saving() ? 'Speichert…' : uploading() ? 'Bilder werden hochgeladen…' : (form.published ? 'Speichern & veröffentlichen' : 'Als Entwurf speichern') }}
+      </button>
+    </div>
+  </div>
+}

@@ -336,9 +336,15 @@ $warn:     var(--color-warn);
   &--today   { background: rgba(var(--color-primary-rgb), 0.035); }
   &--weekend { background: rgba(var(--color-text-rgb), 0.01); }
   &--past    { background: rgba(var(--color-text-rgb), 0.018); }
-  &--preferred   { background: rgba(var(--color-success-rgb), 0.05); }
-  &--unavailable { background: rgba(var(--color-danger-rgb), 0.04);
-    &:hover { background: rgba(var(--color-danger-rgb), 0.07); }
+  // Leere Zellen leicht in der Farbe der Verfügbarkeit (wie die Matrix oben)
+  &--preferred   { background: rgba(var(--color-success-rgb), 0.06);
+    &:hover { background: rgba(var(--color-success-rgb), 0.10); } }
+  &--available   { background: rgba(59, 130, 246, 0.05);
+    &:hover { background: rgba(59, 130, 246, 0.09); } }
+  &--unavailable {
+    background: repeating-linear-gradient(135deg, rgba(var(--color-danger-rgb), .07) 0 2px, transparent 2px 8px),
+                rgba(var(--color-danger-rgb), 0.03);
+    &:hover { background-color: rgba(var(--color-danger-rgb), 0.07); }
   }
 }
 
@@ -346,7 +352,29 @@ $warn:     var(--color-warn);
   display: flex; align-items: center; justify-content: center; height: 100%; min-height: calc(52px * var(--fs-scale));
   gap: 4px; position: relative;
 }
-.sp__cell-avail-icon { font-size: calc(28px * var(--fs-scale)); width: calc(28px * var(--fs-scale)); height: calc(28px * var(--fs-scale)); opacity: 1; }
+// Verfügbarkeits-Etikett in leeren Zellen — gleiche Farblogik wie .sp__avail-cell
+// (Bevorzugt = kräftiges Grün, Verfügbar = Blau, Nicht da = rot schraffiert).
+// Das "+" erscheint dann erst beim Überfahren, damit die Zelle ruhig bleibt.
+.sp__cell-avail {
+  display: inline-flex; align-items: center; justify-content: center;
+  max-width: 100%; padding: 3px 9px; border-radius: 5px;
+  font-size: calc(10.5px * var(--fs-scale)); font-weight: 600; letter-spacing: .02em;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+
+  &--preferred   { background: rgba(var(--color-success-rgb), .55); border: 1px solid rgba(var(--color-success-rgb), .7); color: #fff; }
+  &--available   { background: rgba(59, 130, 246, .38); border: 1px solid rgba(59, 130, 246, .6); color: #fff; }
+  &--unavailable {
+    border: 1px solid rgba(var(--color-danger-rgb), .45); color: $danger;
+    background:
+      repeating-linear-gradient(135deg, rgba(var(--color-danger-rgb), .22) 0 2px, transparent 2px 6px),
+      rgba(var(--color-danger-rgb), .06);
+  }
+}
+.sp__cell-empty--has-avail {
+  flex-direction: column;
+  .sp__cell-add-icon { position: absolute; top: 2px; right: 2px; color: transparent; }
+}
+.sp__cell:hover .sp__cell-empty--has-avail .sp__cell-add-icon { color: rgba(var(--color-text-rgb), 0.35); }
 .sp__cell-add-icon   { font-size: calc(16px * var(--fs-scale)); width: calc(16px * var(--fs-scale)); height: calc(16px * var(--fs-scale)); color: rgba(var(--color-text-rgb), 0.1); transition: color .1s; }
 .sp__cell:hover .sp__cell-add-icon { color: rgba(var(--color-text-rgb), 0.3); }
 
@@ -427,6 +455,23 @@ $warn:     var(--color-warn);
     .sp__shift-body { align-items: center; }
   }
 }
+.sp__no-staff {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+  flex: 1; padding: 60px 20px; text-align: center;
+  p { margin: 0; max-width: 420px; color: $muted; font-size: calc(13.5px * var(--fs-scale)); line-height: 1.5; }
+
+  // Nur hier eingefärbt — .sp__btn--primary ist sonst ungestylt und wird anderswo genutzt.
+  .sp__btn {
+    text-decoration: none; font-weight: 600;
+    color: $primary; border-color: rgba(var(--color-primary-rgb), .45); background: rgba(var(--color-primary-rgb), .10);
+    &:hover { background: rgba(var(--color-primary-rgb), .18); border-color: $primary; }
+  }
+}
+.sp__no-staff-icon {
+  font-size: calc(40px * var(--fs-scale)); width: calc(40px * var(--fs-scale)); height: calc(40px * var(--fs-scale));
+  color: $primary; opacity: .8;
+}
+
 .sp__day-empty {
   padding: 60px 20px; text-align: center; color: $muted; font-size: calc(13px * var(--fs-scale));
 }
@@ -494,6 +539,29 @@ $warn:     var(--color-warn);
   mat-icon { font-size: calc(15px * var(--fs-scale)); width: calc(15px * var(--fs-scale)); height: calc(15px * var(--fs-scale)); }
   &:hover { color: $text; background: rgba(var(--color-text-rgb), 0.04); }
   &.active { color: $primary; background: rgba(var(--color-primary-rgb), .08); border-bottom: 2px solid $primary; }
+}
+// Ein-/Ausklappen des Bereichs (Pfeil rechts in der Tab-Leiste bzw. Leiste im eingeklappten Zustand)
+.sp__sidebar-collapse {
+  margin-left: auto; display: flex; align-items: center; gap: 2px;
+  padding: 7px 12px 7px 14px; border: none; background: transparent; cursor: pointer;
+  color: $muted; font-size: calc(11px * var(--fs-scale)); font-weight: 600; white-space: nowrap;
+  mat-icon { font-size: calc(20px * var(--fs-scale)); width: calc(20px * var(--fs-scale)); height: calc(20px * var(--fs-scale)); }
+  &:hover { color: $text; background: rgba(var(--color-text-rgb), 0.04); }
+}
+.sp__sidebar-expand {
+  width: 100%; display: flex; align-items: center; gap: 8px;
+  padding: 8px 14px; border: none; border-bottom: 1px solid $border;
+  background: $bg-card; color: $muted; cursor: pointer; text-align: left;
+  font-size: calc(11px * var(--fs-scale)); font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em;
+  transition: color .12s, background .12s;
+  mat-icon { font-size: calc(20px * var(--fs-scale)); width: calc(20px * var(--fs-scale)); height: calc(20px * var(--fs-scale)); }
+  &:hover { color: $text; background: rgba(var(--color-text-rgb), 0.04); mat-icon { transform: translateY(1px); } }
+  mat-icon { transition: transform .12s; }
+}
+.sp__sidebar-expand-badge {
+  margin-left: auto; padding: 2px 8px; border-radius: 999px;
+  background: rgba(var(--color-danger-rgb), .14); color: $danger;
+  text-transform: none; letter-spacing: 0; font-size: calc(10.5px * var(--fs-scale));
 }
 .sp__tab-badge {
   position: absolute; top: 5px; right: 8px;
@@ -592,43 +660,77 @@ $warn:     var(--color-warn);
 .sp__template-count { font-size: calc(10px * var(--fs-scale)); color: $muted; }
 .sp__template-actions { display: flex; gap: 4px; flex-shrink: 0; }
 
-// Verfügbarkeit-Legende
-.sp__avail-legend { flex: 0 0 200px !important; }
-.sp__avail-legend-item {
-  display: flex; align-items: center; gap: 10px;
-  padding: 6px 0; border-bottom: 1px solid $border;
-  &:last-child { border-bottom: none; }
-}
-.sp__avail-legend-text {
-  display: flex; flex-direction: column; gap: 1px;
-}
-.sp__avail-legend-label { font-size: calc(12px * var(--fs-scale)); font-weight: 600; color: $text; }
-.sp__avail-legend-desc  { font-size: calc(10.5px * var(--fs-scale)); color: $muted; line-height: 1.3; }
+// ── Verfügbarkeit: Matrix ───────────────────────────────────────────────────
+// Flächen statt Symbol-Kreise. Drei klar getrennte Farbtöne: Bevorzugt = Grün,
+// Verfügbar = Blau, Nicht da = rot schraffiert, Offen = gestrichelter Rahmen.
+// Blau bewusst fest (nicht --color-primary): die Tenant-Primärfarbe kann selbst
+// grün oder rot sein und würde dann wieder mit den anderen Zuständen verschwimmen.
+.sp__avail { display: flex; flex-direction: column; gap: 12px; }
 
-// Verfügbarkeit-Grid
-.sp__avail-hint { font-size: calc(10.5px * var(--fs-scale)); color: $muted; margin-bottom: 10px; line-height: 1.4; }
-.sp__avail-grid {
-  display: grid;
-  grid-template-columns: 110px repeat(7, 26px);
-  gap: 4px 6px;
-  align-items: center;
-  width: fit-content; // nicht strecken
+.sp__avail-bar {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px;
 }
-.sp__avail-head-emp { }
-.sp__avail-head-day { font-size: calc(9.5px * var(--fs-scale)); font-weight: 700; text-transform: uppercase; color: $muted; text-align: center; width: calc(26px * var(--fs-scale)); }
-.sp__avail-emp      { font-size: calc(11px * var(--fs-scale)); color: $text; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sp__avail-dot {
-  width: calc(26px * var(--fs-scale)); height: calc(26px * var(--fs-scale)); border-radius: 50%; border: 1px solid $border;
-  background: rgba(var(--color-text-rgb), 0.04); cursor: pointer; transition: all .12s;
-  display: flex; align-items: center; justify-content: center; flex-shrink: 0;
-  mat-icon { font-size: calc(14px * var(--fs-scale)); width: calc(14px * var(--fs-scale)); height: calc(14px * var(--fs-scale)); line-height: 1; }
-  &:hover { border-color: rgba(var(--color-text-rgb), 0.2); background: rgba(var(--color-text-rgb), 0.08); }
-  &--preferred   { background: rgba(var(--color-success-rgb), .2); border-color: $success;
-    mat-icon { color: $success; } }
-  &--available   { background: rgba(148,163,184,.15); border-color: #94a3b8;
-    mat-icon { color: #94a3b8; } }
-  &--unavailable { background: rgba(var(--color-danger-rgb), .15); border-color: $danger;
-    mat-icon { color: $danger; } }
+.sp__avail-key { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
+.sp__avail-key-item {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: calc(11.5px * var(--fs-scale)); color: $text; cursor: default;
+}
+.sp__avail-hint { font-size: calc(10.5px * var(--fs-scale)); color: $muted; }
+
+.sp__avail-grid {
+  --cell-w: calc(44px * var(--fs-scale));
+  --cell-h: calc(24px * var(--fs-scale));
+  display: grid;
+  grid-template-columns: minmax(110px, 180px) repeat(7, var(--cell-w));
+  gap: 4px;
+  align-items: center;
+  width: fit-content;
+}
+.sp__avail-head-day {
+  font-size: calc(10px * var(--fs-scale)); font-weight: 600; letter-spacing: .06em;
+  text-transform: uppercase; color: $muted; text-align: center; padding-bottom: 2px;
+}
+.sp__avail-emp {
+  font-size: calc(12px * var(--fs-scale)); color: $text; padding-right: 10px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+
+// Zelle + Legenden-Muster teilen sich die Zustände
+.sp__avail-cell,
+.sp__avail-swatch {
+  border-radius: 5px;
+  border: 1px dashed rgba(var(--color-text-rgb), 0.18);
+  background: transparent;
+
+  &--preferred   { background: rgba(var(--color-success-rgb), .55); border: 1px solid rgba(var(--color-success-rgb), .7); }
+  &--available   { background: rgba(59, 130, 246, .38); border: 1px solid rgba(59, 130, 246, .6); }
+  &--unavailable {
+    border: 1px solid rgba(var(--color-danger-rgb), .35);
+    background:
+      repeating-linear-gradient(135deg, rgba(var(--color-danger-rgb), .28) 0 2px, transparent 2px 6px),
+      rgba(var(--color-danger-rgb), .06);
+  }
+}
+.sp__avail-swatch { display: inline-block; width: 18px; height: 11px; border-radius: 3px; }
+
+.sp__avail-cell {
+  width: var(--cell-w); height: var(--cell-h); padding: 0;
+  cursor: pointer; transition: filter .12s, box-shadow .12s;
+
+  &:hover { box-shadow: 0 0 0 2px rgba(var(--color-text-rgb), 0.18); filter: brightness(1.12); }
+  &:focus-visible { outline: 2px solid $primary; outline-offset: 1px; }
+}
+
+// Summenzeile
+.sp__avail-sum-label {
+  margin-top: 4px; padding-top: 6px; border-top: 1px solid $border;
+  font-size: calc(10.5px * var(--fs-scale)); font-weight: 600; text-transform: uppercase;
+  letter-spacing: .06em; color: $muted;
+}
+.sp__avail-sum {
+  margin-top: 4px; padding-top: 6px; border-top: 1px solid $border;
+  text-align: center; font-size: calc(12px * var(--fs-scale)); font-weight: 600; color: $text;
+  font-variant-numeric: tabular-nums;
 }
 
 // ── Settings-Tab: scrollbares vertikales Layout ───────────────────────────
@@ -872,6 +974,16 @@ $warn:     var(--color-warn);
 // ═════════════════════════════════════════════════════════════════════════
 // Responsive – Tablet / Mobile
 // ═════════════════════════════════════════════════════════════════════════
+
+// Tablet (641–1200px): Die Kopf-Aktionen standen in einer Zeile und wurden
+// zusammengeschoben — „Vorwoche kopieren“, „Drucken / PDF“, „Per Mail senden“
+// brachen zweizeilig um. Stattdessen Knöpfe einzeilig lassen und die Leiste
+// bei Bedarf in eine zweite Zeile umbrechen.
+@media (min-width: 641px) and (max-width: 1200px) {
+  .sp__header-actions { flex-wrap: wrap; }
+  .sp__header-actions .sp__btn,
+  .sp__header-actions .sp__view-btn { white-space: nowrap; }
+}
 
 @media (max-width: 640px) {
   .sp__activity { padding: 8px 12px 0; }

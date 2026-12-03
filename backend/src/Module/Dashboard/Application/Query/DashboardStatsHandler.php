@@ -4,12 +4,17 @@ declare(strict_types=1);
 
 namespace App\Module\Dashboard\Application\Query;
 
+use App\Module\Tenant\Application\TenantEntitlements;
+use App\Module\Tenant\Domain\Entity\Tenant;
 use Doctrine\DBAL\Connection;
+use Doctrine\ORM\EntityManagerInterface;
 
 final class DashboardStatsHandler
 {
     public function __construct(
         private readonly Connection $dbal,
+        private readonly EntityManagerInterface $em,
+        private readonly TenantEntitlements $entitlements,
     ) {}
 
     public function __invoke(DashboardStatsQuery $query): array
@@ -26,6 +31,59 @@ final class DashboardStatsHandler
             'tomorrow' => $this->periodStats($tenantId, $tomorrowStart, $dayAfterStart),
             'week'     => $this->periodStats($tenantId, $weekStart, $weekEnd),
             'venues'   => $this->countVenues($tenantId),
+            // null = Add-on "Speisekarte" nicht gebucht → Dashboard blendet die Kachel aus.
+            'preorders_today' => $this->preordersToday($tenantId, $todayStart, $tomorrowStart),
+        ];
+    }
+
+    /**
+     * Essenswünsche für heute: wie viele Reservierungen kommen mit Wünschen,
+     * wie viele Gerichte insgesamt, und die häufigsten Gerichte (Top 5).
+     * Stornierte/No-Show-Reservierungen zählen nicht — wie in der Küchen-Übersicht.
+     * Tenant-Filter über venues (reservation_preorder_items hat keine tenant_id).
+     */
+    private function preordersToday(string $tenantId, \DateTimeImmutable $from, \DateTimeImmutable $to): ?array
+    {
+        $tenant = $this->em->find(Tenant::class, $tenantId);
+        if ($tenant === null || !$this->entitlements->hasAddon($tenant, 'speisekarte')) {
+            return null;
+        }
+
+        $rows = $this->dbal->fetchAllAssociative(
+            "SELECT p.dish_id, p.dish_name, SUM(p.quantity) AS qty
+               FROM reservation_preorder_items p
+               JOIN reservations r ON r.id = p.reservation_id
+               JOIN venues       v ON v.id = r.venue_id
+              WHERE v.tenant_id = UNHEX(REPLACE(?, '-', ''))
+                AND r.starts_at >= ?
+                AND r.starts_at <  ?
+                AND r.status NOT IN ('cancelled', 'no_show')
+              GROUP BY p.dish_id, p.dish_name
+              ORDER BY qty DESC, p.dish_name ASC",
+            [$tenantId, $from->format('Y-m-d H:i:s'), $to->format('Y-m-d H:i:s')],
+        );
+
+        // Reservierungen separat zählen — über die Gerichte summiert würde eine
+        // Reservierung mit 3 Gerichten dreimal zählen.
+        $reservations = (int) $this->dbal->fetchOne(
+            "SELECT COUNT(DISTINCT p.reservation_id)
+               FROM reservation_preorder_items p
+               JOIN reservations r ON r.id = p.reservation_id
+               JOIN venues       v ON v.id = r.venue_id
+              WHERE v.tenant_id = UNHEX(REPLACE(?, '-', ''))
+                AND r.starts_at >= ?
+                AND r.starts_at <  ?
+                AND r.status NOT IN ('cancelled', 'no_show')",
+            [$tenantId, $from->format('Y-m-d H:i:s'), $to->format('Y-m-d H:i:s')],
+        );
+
+        return [
+            'reservations' => $reservations,
+            'dishes'       => array_sum(array_map(static fn (array $r) => (int) $r['qty'], $rows)),
+            'top'          => array_map(static fn (array $r) => [
+                'name'     => (string) $r['dish_name'],
+                'quantity' => (int) $r['qty'],
+            ], array_slice($rows, 0, 5)),
         ];
     }
 

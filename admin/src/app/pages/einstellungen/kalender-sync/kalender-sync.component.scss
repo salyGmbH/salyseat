@@ -1,62 +1,160 @@
 @use '../../../../styles/variables' as *;
-// Bringt .settings-block (die Kartenfläche) und .page-hero (Seitenkopf mit
-// Trennlinie) mit. Diese Seite band bisher nur die Variablen ein und stand
-// deshalb ohne Karte auf dem Seitenhintergrund.
+// .settings-block (Kartenfläche) und .page-hero (Seitenkopf) wie auf allen Einstellungs-Unterseiten.
 @use '../_placeholder' as *;
 
+// ─────────────────────────────────────────────────────────────────────────
+//  Gleiche Bildsprache wie "Virtueller Rundgang": eingefärbte Karten mit
+//  Symbol-Kreis, nur System-Farben. Primär = Adresse & Anleitung,
+//  Erfolg = Download, Gefahr = neue Adresse (macht die alte ungültig),
+//  warmes Orange (217/119/6, wie --accent-soft-* im Hellmodus) für Hinweise.
+// ─────────────────────────────────────────────────────────────────────────
 .cal {
+  --cal-warm-rgb: 217, 119, 6;
+
   max-width: 1400px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
 }
 
-// .cal__header ist entfallen — der Seitenkopf läuft jetzt über .page-hero, wie
-// auf den übrigen Einstellungs-Unterseiten. Überschrift, Unterzeile und Symbol
-// kommen weiterhin aus .page-hero__title / .page-hero__sub in styles.scss —
-// vorher lief diese Seite auf 20px/700, die Nachbarseiten auf 17px/600.
+.cal-bubble {
+  display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+  width: 32px; height: 32px; border-radius: 9px;
+  mat-icon { font-size: 18px; width: 18px; height: 18px; }
 
-.cal__section { margin-bottom: 28px; }
-.cal__section-title {
-  font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em;
-  color: $color-text-muted; margin-bottom: 12px;
+  &--primary { background: rgba(var(--color-primary-rgb), .14); color: var(--color-primary); }
+  &--success { background: rgba(var(--color-success-rgb), .15); color: var(--color-success); }
+  &--danger  { background: rgba(var(--color-danger-rgb), .12);  color: var(--color-danger); }
+  &--accent  { background: rgba(var(--cal-warm-rgb), .16);      color: rgb(var(--cal-warm-rgb)); }
+  &--neutral { background: rgba(var(--color-text-rgb), .08);    color: $color-text; }
 }
 
-.cal__url-row { display: flex; gap: 10px; }
-.cal__url-input {
-  flex: 1; background: $color-surface; border: 1px solid $color-border;
-  border-radius: 8px; padding: 10px 12px;
-  font-size: 12.5px; color: $color-text-on-dark; font-family: monospace;
-  outline: none;
-  &:focus { border-color: $color-accent-text; }
-}
-.cal__hint { font-size: 11.5px; color: $color-text-muted; margin-top: 8px; line-height: 1.5; }
-.cal__loading { font-size: 13px; color: $color-text-muted; }
+// ── Karten ───────────────────────────────────────────────────────────────
+.cal-card {
+  --card-rgb: var(--color-primary-rgb);
+  display: flex; flex-direction: column; gap: 12px;
+  padding: 16px 18px; border-radius: 12px;
+  border: 1px solid rgba(var(--card-rgb), .20);
+  background: rgba(var(--card-rgb), .04);
 
-.cal__steps {
-  margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px;
-  font-size: 13px; color: $color-text-on-dark; line-height: 1.5;
-}
+  &--primary {
+    border-left: 4px solid var(--color-primary);
+    background: linear-gradient(90deg, rgba(var(--color-primary-rgb), .09), rgba(var(--color-primary-rgb), .03));
+  }
+  &--success { --card-rgb: var(--color-success-rgb); border-left: 4px solid var(--color-success); }
+  &--danger  { --card-rgb: var(--color-danger-rgb);  border-left: 4px solid var(--color-danger); }
 
-.cal__actions { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-top: 8px; }
-.cal__btn {
-  display: inline-flex; align-items: center; gap: 6px;
-  padding: 10px 20px; border-radius: 8px; border: none;
-  font-size: 13px; font-weight: 600; cursor: pointer; transition: all .15s;
-  mat-icon { font-size: 16px; width: 16px; height: 16px; }
-  &:disabled { opacity: .5; cursor: not-allowed; }
-
-  &--secondary { background: $color-surface; border: 1px solid $color-border; color: $color-text-on-dark; &:hover { border-color: $color-accent-text; color: $color-accent-text; } }
-  &--danger { background: rgba(239,83,80,.12); color: #ef5350; border: 1px solid rgba(239,83,80,.25); &:hover { background: rgba(239,83,80,.2); } }
+  &__head  { display: flex; align-items: center; gap: 10px; }
+  &__title { margin: 0; font-size: calc(14.5px * var(--fs-scale)); font-weight: 700; color: $color-text; }
+  &__text  { margin: 0; font-size: calc(12.5px * var(--fs-scale)); line-height: 1.55; color: $color-text-muted; }
+  &__actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; }
 }
 
-.cal__error {
-  display: flex; align-items: center; gap: 6px;
-  background: rgba(239,83,80,.1); border: 1px solid rgba(239,83,80,.3);
-  border-radius: 8px; padding: 10px 14px; font-size: 13px; color: #ef5350;
-  margin-top: 14px;
-  mat-icon { font-size: 16px; }
+.cal-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 16px;
 }
-.cal__spinner {
+
+// ── Adresse ──────────────────────────────────────────────────────────────
+.cal-url {
+  display: flex; align-items: center; gap: 8px;
+  padding: 6px 6px 6px 12px; border-radius: 10px;
+  border: 1px solid rgba(var(--color-primary-rgb), .30);
+  background: $color-surface;
+
+  &--loading { padding: 12px; gap: 10px; color: $color-text-muted; font-size: calc(13px * var(--fs-scale)); }
+
+  &__icon { color: var(--color-primary); font-size: 20px; width: 20px; height: 20px; flex-shrink: 0; }
+  &__input {
+    flex: 1; min-width: 0; border: 0; outline: none; background: transparent;
+    color: $color-text; font-family: Consolas, 'Cascadia Mono', monospace; font-size: calc(12.5px * var(--fs-scale));
+    text-overflow: ellipsis;
+  }
+}
+
+// ── Hinweise ─────────────────────────────────────────────────────────────
+.cal-note {
+  --note-rgb: var(--color-primary-rgb);
+  display: flex; align-items: flex-start; gap: 8px;
+  padding: 9px 12px; border-radius: 9px;
+  background: rgba(var(--note-rgb), .08);
+  font-size: calc(12.5px * var(--fs-scale)); line-height: 1.5; color: $color-text;
+  mat-icon { font-size: 17px; width: 17px; height: 17px; flex-shrink: 0; margin-top: 1px; color: rgb(var(--note-rgb)); }
+
+  &--warn  { --note-rgb: var(--cal-warm-rgb); }
+  &--info  { --note-rgb: var(--color-primary-rgb); }
+  &--error { --note-rgb: var(--color-danger-rgb); color: var(--color-danger); }
+}
+
+// ── Anleitungs-Kacheln ───────────────────────────────────────────────────
+.cal-providers {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
+
+.cal-provider {
+  --p-rgb: var(--color-primary-rgb);
+  display: flex; flex-direction: column; gap: 10px;
+  padding: 12px 14px; border-radius: 11px;
+  background: $color-surface;
+  border: 1px solid rgba(var(--p-rgb), .22);
+  border-top: 3px solid rgb(var(--p-rgb));
+
+  &--accent  { --p-rgb: var(--cal-warm-rgb); }
+  &--neutral { --p-rgb: var(--color-text-rgb); border-top-color: rgba(var(--color-text-rgb), .55); }
+
+  &__head { display: flex; align-items: center; gap: 10px; }
+  &__name { font-size: calc(13.5px * var(--fs-scale)); font-weight: 700; color: $color-text; }
+}
+
+.cal-path {
+  list-style: none; margin: 0; padding: 0;
+  display: flex; flex-direction: column; gap: 6px;
+
+  &__step {
+    display: flex; align-items: center; gap: 8px;
+    font-size: calc(12.5px * var(--fs-scale)); color: $color-text;
+  }
+  &__num {
+    display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+    width: 20px; height: 20px; border-radius: 50%;
+    background: rgba(var(--p-rgb), .14); color: rgb(var(--p-rgb));
+    font-size: 11px; font-weight: 700;
+  }
+}
+
+// ── Buttons ──────────────────────────────────────────────────────────────
+.cal-btn {
+  --btn-rgb: var(--color-primary-rgb);
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  height: 38px; padding: 0 16px; border-radius: 9px;
+  border: 1px solid rgba(var(--btn-rgb), .45);
+  background: rgba(var(--btn-rgb), .10); color: rgb(var(--btn-rgb));
+  font: inherit; font-size: calc(13px * var(--fs-scale)); font-weight: 600;
+  cursor: pointer; white-space: nowrap; text-decoration: none;
+  transition: background .15s, border-color .15s;
+  mat-icon { font-size: 18px; width: 18px; height: 18px; }
+
+  &:hover:not(:disabled) { border-color: rgb(var(--btn-rgb)); background: rgba(var(--btn-rgb), .18); }
+  &:disabled { opacity: .55; cursor: not-allowed; }
+
+  &--primary { --btn-rgb: var(--color-primary-rgb); }
+  &--success { --btn-rgb: var(--color-success-rgb); }
+  &--danger  { --btn-rgb: var(--color-danger-rgb); }
+  &.is-done  { --btn-rgb: var(--color-success-rgb); }
+}
+
+.cal-spinner {
   width: 14px; height: 14px; border-radius: 50%;
-  border: 2px solid rgba(0,0,0,.2); border-top-color: currentColor;
-  animation: spin .7s linear infinite; display: inline-block;
+  border: 2px solid rgba(var(--color-text-rgb), .2); border-top-color: currentColor;
+  animation: cal-spin .7s linear infinite; display: inline-block;
 }
-@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes cal-spin { to { transform: rotate(360deg); } }
+
+@media (max-width: 600px) {
+  .cal-url { flex-wrap: wrap; padding: 10px; }
+  .cal-url__input { flex-basis: calc(100% - 30px); }
+  .cal-url .cal-btn { width: 100%; }
+}

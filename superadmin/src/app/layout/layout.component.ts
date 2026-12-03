@@ -18,5 +18,6 @@ export class LayoutComponent {
     { label: 'Verträge',  route: '/vertraege', icon: 'description' },
     { label: 'Rechnungen',route: '/rechnungen',icon: 'receipt_long' },
     { label: 'Add-ons',   route: '/addons',    icon: 'extension' },
+    { label: "What's new", route: '/whats-new', icon: 'campaign' },
   ];
 }

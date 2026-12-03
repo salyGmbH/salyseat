@@ -147,7 +147,12 @@ export class FloorReservationsService {
             updatedAt: now,
             // Realer Check-out-Zeitpunkt separat festhalten — updatedAt wird
             // sonst bei jedem Reload/Patch überschrieben (siehe loadForVenue()).
-            checkedOutAt: status === 'cleanup' ? now : r.checkedOutAt,
+            // Spiegelt Reservation::startCleanup()/seat() im Backend: zurück aus
+            // "completed" (Undo von "Tisch frei") behält den alten Zeitpunkt,
+            // erneutes Einchecken (Undo von "Abschließen") löscht ihn.
+            checkedOutAt: status === 'cleanup'
+              ? (r.status === 'completed' && r.checkedOutAt ? r.checkedOutAt : now)
+              : status === 'seated' ? undefined : r.checkedOutAt,
           }
         : r),
     );

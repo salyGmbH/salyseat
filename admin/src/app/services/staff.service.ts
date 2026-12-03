@@ -49,6 +49,14 @@ export class StaffService {
     return this.http.post<VerifiedStaff>(`${this.base}/verify`, { employeeNumber });
   }
 
+  /**
+   * Nummer des Start-Admins für den Entsperren-Dialog — nur solange er der einzige
+   * Mitarbeiter ist, sonst null (Backend: BootstrapAdminNumberQuery).
+   */
+  unlockHint(): Observable<{ employeeNumber: number | null }> {
+    return this.http.get<{ employeeNumber: number | null }>(`${this.base}/unlock-hint`);
+  }
+
   create(dto: CreateStaffDto, actingEmployeeNumber: number): Observable<StaffMember> {
     return this.http.post<StaffMember>(this.base, { ...dto, actingEmployeeNumber });
   }

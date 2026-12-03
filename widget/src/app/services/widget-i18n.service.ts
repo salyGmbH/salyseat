@@ -11,6 +11,7 @@ export interface WidgetLabels {
   reset:             string;
   close:             string;
 
+  // Steps
   stepDate:          string;
   stepTime:          string;
   stepGuests:        string;
@@ -141,14 +142,10 @@ export interface WidgetLabels {
   tablesDimmedPlural:   string;
   tableSelected:        string;
   changeTable:          string;
-  tableLabel:           string;
   autoAssign:           string;
   autoAssignSub:        string;
-  autoAssignChosen:     string;
-  currentlySelectedTable: string;
   chooseSelf:           string;
   chooseSelfSub:        string;
-  chooseSelfSubTour:    string;
   creditCardTitle:      string;
   completePayment:      string;
   reservationPending:   string;
@@ -204,10 +201,6 @@ export interface WidgetLabels {
   calendarOutlook:   string;
   calendarApple:     string;
   calendarEventTitle: string;
-
-  // Anfahrt (Erfolgs-Bildschirm)
-  directionsTitle:   string;
-  directionsButton:  string;
 }
 
 const DE: WidgetLabels = {
@@ -339,14 +332,10 @@ const DE: WidgetLabels = {
   tablesDimmedPlural:   'Tische ausgegraut',
   tableSelected:        'ausgewählt',
   changeTable:          'Ändern',
-  tableLabel:           'Tisch',
   autoAssign:           'Automatisch zuweisen',
   autoAssignSub:        'Wir wählen den besten Tisch für dich',
-  autoAssignChosen:     'Automatische Tischzuteilung',
-  currentlySelectedTable: 'Aktuell ausgewählt:',
   chooseSelf:           'Tisch selbst wählen',
   chooseSelfSub:        'Wähle deinen Lieblingstisch im Grundriss',
-  chooseSelfSubTour:    'Wähle deinen Lieblingstisch im 360° Rundgang',
   creditCardTitle:      'Kreditkarte hinterlegen',
   completePayment:      'Zahlung abschließen',
   reservationPending:   'Deine Reservierung ist vorgemerkt. Bitte schließe jetzt die Zahlung ab.',
@@ -395,9 +384,6 @@ const DE: WidgetLabels = {
   calendarOutlook:   'Outlook',
   calendarApple:     'Apple',
   calendarEventTitle: 'Reservierung bei {venue}',
-
-  directionsTitle:   'Anfahrt',
-  directionsButton:  'Route planen (Google Maps)',
 };
 
 const EN: WidgetLabels = {
@@ -529,14 +515,10 @@ const EN: WidgetLabels = {
   tablesDimmedPlural:   'tables dimmed',
   tableSelected:        'selected',
   changeTable:          'Change',
-  tableLabel:           'Table',
   autoAssign:           'Auto-assign',
   autoAssignSub:        'We choose the best table for you',
-  autoAssignChosen:     'Automatic table assignment',
-  currentlySelectedTable: 'Currently selected:',
   chooseSelf:           'Choose table yourself',
   chooseSelfSub:        'Pick your favourite table from the floor plan',
-  chooseSelfSubTour:    'Pick your favourite table in the 360° tour',
   creditCardTitle:      'Add credit card',
   completePayment:      'Complete payment',
   reservationPending:   'Your reservation is pending. Please complete the payment now.',
@@ -585,9 +567,6 @@ const EN: WidgetLabels = {
   calendarOutlook:   'Outlook',
   calendarApple:     'Apple',
   calendarEventTitle: 'Reservation at {venue}',
-
-  directionsTitle:   'Directions',
-  directionsButton:  'Get directions (Google Maps)',
 };
 
 const DICT: Record<WidgetLang, WidgetLabels> = { de: DE, en: EN };

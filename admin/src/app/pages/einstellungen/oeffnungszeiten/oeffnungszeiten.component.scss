@@ -312,6 +312,24 @@
   }
 }
 
+// ── Tablet (641–1200px): Pausen unter die Öffnungszeiten ─────────────────────
+// Rechts daneben (margin-left: auto) standen die Pausen ohne Überschrift in
+// einer eigenen Spalte, die Felder waren mit 90px zu schmal für die Uhrzeit,
+// und Tage mit Pausen wurden deutlich höher als die ohne. Auf dem Tablet
+// rücken sie deshalb in eine eigene Zeile direkt unter „Öffnet – Schließt“,
+// bündig zu deren Feldern und gleich breit.
+@media (min-width: 641px) and (max-width: 1200px) {
+  .day-row__breaks {
+    flex-basis: 100%;
+    margin-left: 200px; // Breite .day-row__label (180px) + gap (20px)
+    margin-top: -6px;
+  }
+
+  .break-row { gap: 8px; }
+
+  .time-input--sm { width: 110px; }
+}
+
 // ── Icon buttons ──────────────────────────────────────────────────────────────
 .icon-btn {
   display: inline-flex;

@@ -1,4 +1,5 @@
 import { Component, signal, computed, inject, OnInit } from '@angular/core';
+import { ActivatedRoute } from '@angular/router';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { MatIconModule } from '@angular/material/icon';
@@ -10,11 +11,13 @@ import { RoomsService } from '../../../services/rooms.service';
 import { WidgetFunctionalService } from '../../../services/widget-functional.service';
 import { PlacedTable, PlacedWall, PlacedDecor, TableType, getLabelWidth } from '../../../services/room.types';
 import { OpenDatePickerDirective } from '../../../shared/directives/open-date-picker.directive';
+import { PreorderMenuEditorComponent } from '../../../shared/preorder-menu-editor/preorder-menu-editor.component';
+import { PreorderMenuService } from '../../../services/preorder-menu.service';
 
 @Component({
   selector: 'app-widget-einstellungen',
   standalone: true,
-  imports: [CommonModule, FormsModule, MatIconModule, TranslateModule, OpenDatePickerDirective],
+  imports: [CommonModule, FormsModule, MatIconModule, TranslateModule, OpenDatePickerDirective, PreorderMenuEditorComponent],
   templateUrl: './widget-einstellungen.component.html',
   styleUrl: './widget-einstellungen.component.scss'
 })
@@ -24,8 +27,48 @@ export class WidgetEinstellungenComponent implements OnInit {
   private readonly roomsService        = inject(RoomsService);
   private readonly widgetFunctionalSvc = inject(WidgetFunctionalService);
   private readonly translate           = inject(TranslateService);
+  private readonly preorderMenuSvc     = inject(PreorderMenuService);
+  private readonly route               = inject(ActivatedRoute);
+
+  /** Per Link angesprungener Block (#speisekarte) — kurz hervorgehoben. */
+  readonly focusedBlock = signal<string | null>(null);
+
+  /**
+   * Sprung zu einem Block per URL-Fragment (z. B. /einstellungen/widget-einstellungen#speisekarte).
+   * Bewusst lokal statt global per Router-anchorScrolling, um das Scrollverhalten
+   * der übrigen Seiten nicht zu verändern.
+   */
+  private scrollToFragment(): void {
+    const id = this.route.snapshot.fragment;
+    if (!id) return;
+    setTimeout(() => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      this.focusedBlock.set(id);
+      setTimeout(() => this.focusedBlock.set(null), 2200);
+    }, 150);
+  }
+
+  // ── Essenswünsche: eigene Gerichteliste (z. B. PDF-Import) ─────────────
+  readonly preorderEditorOpen = signal(false);
+  /** null = noch nicht geladen bzw. Add-on fehlt (Endpoint 403). */
+  readonly preorderListCount  = signal<number | null>(null);
+
+  private loadPreorderListCount(): void {
+    this.preorderMenuSvc.load().subscribe({
+      next: st => this.preorderListCount.set(st.sections.reduce((n, s) => n + s.gerichte.length, 0)),
+      error: () => this.preorderListCount.set(null),
+    });
+  }
+
+  onPreorderEditorClosed(savedCount: number | null): void {
+    this.preorderEditorOpen.set(false);
+    if (savedCount !== null) this.preorderListCount.set(savedCount);
+  }
 
   constructor() {
+    this.loadPreorderListCount();
     toObservable(this.widgetFunctionalSvc.isLoaded)
       .pipe(filter(loaded => loaded), take(1))
       .subscribe(() => {
@@ -85,6 +128,7 @@ export class WidgetEinstellungenComponent implements OnInit {
     speisekarteUrl: '',
     speisekartePdfName: '',
     essenswuensche: false,
+    essenswuenscheQuelle: 'editor' as 'editor' | 'eigene_liste',
 
     // 3. Package-Buchung
     packageBuchung: false,
@@ -170,6 +214,7 @@ export class WidgetEinstellungenComponent implements OnInit {
   readonly venues = this.venueService.venues;
 
   ngOnInit(): void {
+    this.scrollToFragment();
     if (!this.venueService.loaded()) {
       this.venueService.load().subscribe(() => {
         this.initRaumauswahl();

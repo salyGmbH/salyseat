@@ -1,0 +1,160 @@
+@if (open) {
+  <div class="pme-backdrop" (click)="close()">
+    <div class="pme" role="dialog" aria-modal="true" aria-labelledby="pme-title" (click)="$event.stopPropagation()">
+
+      <!-- ── Kopf ─────────────────────────────────────────────────────── -->
+      <header class="pme-head">
+        <span class="pme-head__icon"><mat-icon>restaurant_menu</mat-icon></span>
+        <div class="pme-head__titles">
+          <h3 id="pme-title" class="pme-head__title">Gerichteliste für Essenswünsche</h3>
+          <p class="pme-head__sub">Diese Gerichte können Gäste im Widget unverbindlich vormerken. Gäste sehen weiterhin deine eigene Speisekarte.</p>
+        </div>
+        <button type="button" class="pme-icon-btn" (click)="close()" [disabled]="importing() || saving()" title="Schließen" aria-label="Schließen">
+          <mat-icon>close</mat-icon>
+        </button>
+      </header>
+
+      <div class="pme-scroll">
+
+        <!-- ── PDF-Import (Ablagefläche) ─────────────────────────────── -->
+        @if (importAvailable()) {
+          <label class="pme-drop"
+                 [class.is-over]="dragOver()"
+                 [class.is-busy]="importing()"
+                 (dragover)="onDragOver($event)" (dragleave)="onDragLeave()" (drop)="onDrop($event)">
+            <input type="file" accept="application/pdf,.pdf" (change)="onPdfSelected($event)" [disabled]="importing() || saving()" hidden>
+            @if (importing()) {
+              <span class="pme-drop__icon"><span class="pme-spinner"></span></span>
+              <span class="pme-drop__text">
+                <strong>Speisekarte wird gelesen …</strong>
+                <small>Bei Bild-PDFs kann das bis zu einer Minute dauern.</small>
+              </span>
+            } @else {
+              <span class="pme-drop__icon"><mat-icon>upload_file</mat-icon></span>
+              <span class="pme-drop__text">
+                <strong>Speisekarte als PDF hochladen</strong>
+                <small>Hierher ziehen oder klicken · Text- und Bild-PDFs · max. 15 MB · wird auf unserem Server ausgelesen</small>
+              </span>
+              <span class="pme-drop__cta">PDF wählen</span>
+            }
+          </label>
+        } @else {
+          <div class="pme-note">
+            <mat-icon>info</mat-icon>
+            <span>Der PDF-Import ist auf diesem Server nicht eingerichtet — Gerichte bitte manuell erfassen.</span>
+          </div>
+        }
+
+        <!-- ── Hinweise ──────────────────────────────────────────────── -->
+        @if (fromImport()) {
+          <div class="pme-note pme-note--info">
+            <mat-icon>fact_check</mat-icon>
+            <span>
+              <strong>Automatisch erkannt — bitte prüfen.</strong>
+              Fehlende Gerichte ergänzen, Falsches löschen, Preise kontrollieren, Allergene setzen.
+              @if (checkCount() > 0) {
+                <span class="pme-pill pme-pill--warn">{{ checkCount() }} {{ checkCount() === 1 ? 'Stelle' : 'Stellen' }} markiert</span>
+              }
+            </span>
+          </div>
+        }
+        @if (error()) {
+          <div class="pme-note pme-note--error"><mat-icon>error_outline</mat-icon><span>{{ error() }}</span></div>
+        }
+
+        <!-- ── Rubriken & Gerichte ───────────────────────────────────── -->
+        @if (loading()) {
+          <div class="pme-empty"><span class="pme-spinner"></span> Lädt …</div>
+        } @else {
+          @for (section of sections(); track $index; let si = $index) {
+            <section class="pme-section" [class.is-collapsed]="isCollapsed(si)">
+              <div class="pme-section__head">
+                <button type="button" class="pme-icon-btn pme-section__toggle" (click)="toggleSection(si)"
+                        [attr.aria-expanded]="!isCollapsed(si)" [title]="isCollapsed(si) ? 'Aufklappen' : 'Einklappen'">
+                  <mat-icon>{{ isCollapsed(si) ? 'chevron_right' : 'expand_more' }}</mat-icon>
+                </button>
+                <input class="pme-section__title" [(ngModel)]="section.title" (ngModelChange)="touch()"
+                       placeholder="Rubrik benennen, z. B. Vorspeisen" maxlength="120" aria-label="Name der Rubrik">
+                @if (sectionCheckCount(si) > 0) {
+                  <span class="pme-pill pme-pill--warn" title="Markierte Gerichte prüfen">{{ sectionCheckCount(si) }} prüfen</span>
+                }
+                <span class="pme-pill">{{ section.gerichte.length }} {{ section.gerichte.length === 1 ? 'Gericht' : 'Gerichte' }}</span>
+                <button type="button" class="pme-icon-btn pme-icon-btn--danger" (click)="removeSection(si)" title="Rubrik entfernen" aria-label="Rubrik entfernen">
+                  <mat-icon>delete_outline</mat-icon>
+                </button>
+              </div>
+
+              @if (!isCollapsed(si)) {
+                <div class="pme-dishes">
+                  @for (dish of section.gerichte; track $index; let di = $index) {
+                    <article class="pme-dish" [class.pme-dish--check]="needsCheck(dish)">
+                      @if (needsCheck(dish); as hint) {
+                        <div class="pme-dish__check"><mat-icon>warning_amber</mat-icon> {{ hint }}</div>
+                      }
+                      <div class="pme-dish__grid">
+                        <input class="pme-field pme-field--name" [(ngModel)]="dish.name" (ngModelChange)="touch()"
+                               placeholder="Name des Gerichts" maxlength="120" aria-label="Name des Gerichts">
+                        <div class="pme-price">
+                          <input class="pme-field pme-field--price" [(ngModel)]="dish.price" (ngModelChange)="touch()"
+                                 placeholder="0,00" maxlength="32" inputmode="decimal" aria-label="Preis">
+                          <span class="pme-price__unit">€</span>
+                        </div>
+                        <button type="button" class="pme-icon-btn pme-icon-btn--danger" (click)="removeDish(si, di)" title="Gericht entfernen" aria-label="Gericht entfernen">
+                          <mat-icon>close</mat-icon>
+                        </button>
+                      </div>
+                      <textarea class="pme-field pme-field--desc" rows="2" [(ngModel)]="dish.description" (ngModelChange)="touch()"
+                                placeholder="Beschreibung (optional), z. B. mit Rucola und Parmesan" maxlength="500" aria-label="Beschreibung"></textarea>
+                      @if (allergens().length) {
+                        <div class="pme-allergens">
+                          @for (a of dish.allergene; track a) {
+                            <span class="pme-chip">{{ allergenLabel(a) }}
+                              <button type="button" (click)="removeAllergen(si, di, a)" [attr.aria-label]="allergenLabel(a) + ' entfernen'"><mat-icon>close</mat-icon></button>
+                            </span>
+                          }
+                          <label class="pme-chip pme-chip--add">
+                            <mat-icon>add</mat-icon> Allergen
+                            <select #sel (change)="addAllergen(si, di, sel.value); sel.value = ''" aria-label="Allergen hinzufügen">
+                              <option value="">Allergen wählen …</option>
+                              @for (a of allergens(); track a.key) {
+                                @if (!dish.allergene.includes(a.key)) { <option [value]="a.key">{{ a.label }}</option> }
+                              }
+                            </select>
+                          </label>
+                        </div>
+                      }
+                    </article>
+                  }
+                  <button type="button" class="pme-add" (click)="addDishAndOpen(si)"><mat-icon>add</mat-icon> Gericht hinzufügen</button>
+                </div>
+              }
+            </section>
+          }
+
+          @if (!sections().length) {
+            <div class="pme-empty">
+              <span class="pme-empty__icon"><mat-icon>menu_book</mat-icon></span>
+              <strong>Noch keine Gerichte</strong>
+              <span>Lade oben deine Speisekarte als PDF hoch oder lege die erste Rubrik manuell an.</span>
+            </div>
+          }
+
+          <button type="button" class="pme-add pme-add--section" (click)="addSection()"><mat-icon>playlist_add</mat-icon> Rubrik hinzufügen</button>
+        }
+      </div>
+
+      <!-- ── Fuß ──────────────────────────────────────────────────────── -->
+      <footer class="pme-foot">
+        <span class="pme-foot__summary">
+          <strong>{{ dishCount() }}</strong> {{ dishCount() === 1 ? 'Gericht' : 'Gerichte' }} in
+          <strong>{{ sections().length }}</strong> {{ sections().length === 1 ? 'Rubrik' : 'Rubriken' }}
+          @if (dirty()) { <span class="pme-foot__dirty">· ungespeichert</span> }
+        </span>
+        <button type="button" class="pme-btn-ghost" (click)="close()" [disabled]="importing() || saving()">Abbrechen</button>
+        <button type="button" class="save-button" (click)="save()" [disabled]="importing() || saving() || loading()">
+          @if (saving()) { <span class="pme-spinner pme-spinner--sm"></span> Speichert … } @else { <mat-icon>check</mat-icon> Speichern }
+        </button>
+      </footer>
+    </div>
+  </div>
+}

@@ -1,4 +1,4 @@
-import { Component, EventEmitter, HostListener, Input, Output, inject, signal } from '@angular/core';
+import { Component, EventEmitter, HostListener, Input, OnChanges, Output, SimpleChanges, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { MatIconModule } from '@angular/material/icon';
@@ -18,7 +18,7 @@ import { StaffService, VerifiedStaff } from '../../services/staff.service';
   templateUrl: './staff-id-prompt.component.html',
   styleUrl: './staff-id-prompt.component.scss',
 })
-export class StaffIdPromptComponent {
+export class StaffIdPromptComponent implements OnChanges {
   private readonly staffService = inject(StaffService);
 
   @Input() open = false;
@@ -32,6 +32,32 @@ export class StaffIdPromptComponent {
   numberInput = signal('');
   verifying   = signal(false);
   error       = signal<string | null>(null);
+
+  /**
+   * Erstes Entsperren: Nummer des automatisch angelegten Admins, damit ein neuer
+   * Kunde nicht vor dem Schloss steht. Nur bei Admin-Abfragen und nur solange der
+   * Start-Admin der einzige Mitarbeiter ist — das entscheidet das Backend.
+   */
+  adminHint   = signal<string | null>(null);
+
+  ngOnChanges(changes: SimpleChanges): void {
+    if (!changes['open'] || !this.open) return;
+    this.adminHint.set(null);
+    if (this.requireRole !== 'admin') return;
+
+    // Hinweis ist reine Hilfe — Fehler ignorieren, Dialog funktioniert auch ohne.
+    this.staffService.unlockHint().subscribe({
+      next: ({ employeeNumber }) =>
+        this.adminHint.set(employeeNumber ? String(employeeNumber).padStart(3, '0') : null),
+      error: () => {},
+    });
+  }
+
+  /** Klick auf den Hinweis trägt die Nummer ein (spart Tippen beim allerersten Mal). */
+  useAdminHint(): void {
+    const hint = this.adminHint();
+    if (hint) this.numberInput.set(hint);
+  }
 
   @HostListener('document:keydown.escape')
   onEsc(): void {

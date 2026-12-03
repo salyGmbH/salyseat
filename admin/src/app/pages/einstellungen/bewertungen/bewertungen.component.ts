@@ -31,6 +31,13 @@ export class BewertungenComponent implements OnInit {
   saving = false;
   saved  = false;
 
+  /** Zuletzt gespeicherter Stand — für "Ungespeicherte Änderungen" in der Einstellungs-Leiste. */
+  private savedEnabled = false;
+  private savedDelay: '2min' | '1h' | '4h' | '24h' | '3d' = '24h';
+  get dirty(): boolean {
+    return this.reviewEnabled !== this.savedEnabled || (this.reviewEnabled && this.reviewDelay !== this.savedDelay);
+  }
+
   // ── Filter/Sortierung der Liste ────────────────────────────────────────
   activeFilter: 'all' | 'bad' | 'good' = 'all';
   private readonly expandedComments = new Set<string>();
@@ -81,6 +88,8 @@ export class BewertungenComponent implements OnInit {
         this.reviewEnabled = rs.enabled;
         this.reviewDelay   = rs.delay;
       }
+      this.savedEnabled = this.reviewEnabled;
+      this.savedDelay   = this.reviewDelay;
     });
 
     this.reviewSvc.load().subscribe(reviews => {
@@ -107,6 +116,13 @@ export class BewertungenComponent implements OnInit {
   /** Farbliche Einstufung je Bewertung — damit schlechte Bewertungen sofort auffallen. */
   ratingTier(review: { ratingService: number | null; ratingFood: number | null; ratingAmbiance: number | null; ratingValue: number | null }): 'good' | 'warn' | 'bad' {
     const avg = this.averageFor(review);
+    if (avg >= 4) return 'good';
+    if (avg >= 3) return 'warn';
+    return 'bad';
+  }
+
+  /** Farbstufe für einen Schnitt 0–5 (Balken & Zahlen): gleiche Grenzen wie ratingTier(). */
+  scoreTone(avg: number): 'good' | 'warn' | 'bad' {
     if (avg >= 4) return 'good';
     if (avg >= 3) return 'warn';
     return 'bad';
@@ -155,6 +171,8 @@ export class BewertungenComponent implements OnInit {
       next: () => {
         this.saving = false;
         this.saved  = true;
+        this.savedEnabled = this.reviewEnabled;
+        this.savedDelay   = this.reviewDelay;
         setTimeout(() => this.saved = false, 2000);
       },
       error: () => { this.saving = false; },

@@ -81,6 +81,18 @@ export class GetraenkeReminderService implements OnDestroy {
   // No-op-sicher: wird auch für Reservierungen aufgerufen, die nie einen
   // Timer hatten (siehe Aufräum-Effect in raum-detail), daher nur bei
   // tatsächlicher Änderung ins Local Storage schreiben.
+  /** Fälligkeitszeitpunkt des laufenden Timers (für Rückgängig nach Abschließen). */
+  dueAtFor(reservationId: string): number | undefined {
+    return this.dueAt.get(reservationId);
+  }
+
+  /** Timer mit altem Fälligkeitszeitpunkt wieder aufnehmen statt neu zu starten. */
+  restoreTimer(reservationId: string, dueAt: number): void {
+    if (!this.enabled()) return;
+    this.cancelTimer(reservationId);
+    this._arm(reservationId, dueAt);
+  }
+
   cancelTimer(reservationId: string): void {
     const h = this.timers.get(reservationId);
     if (h) { clearTimeout(h); this.timers.delete(reservationId); }

@@ -9,17 +9,14 @@
   display: flex; align-items: center; justify-content: space-between;
   gap: 16px; flex-wrap: wrap; margin-bottom: 32px;
 }
-.gd__head-left {
-  display: flex; align-items: center; gap: 14px;
-}
-.gd__head-icon {
-  width: 42px; height: 42px; border-radius: 10px; flex-shrink: 0;
-  background: var(--accent-soft-bg);
-  display: flex; align-items: center; justify-content: center;
-  mat-icon { font-size: 22px; width: 22px; height: 22px; color: $color-accent-text; }
-}
-.gd__title { margin: 0 0 3px; font-size: 20px; font-weight: 700; color: $color-text-on-dark; }
-.gd__sub   { margin: 0; font-size: 13px; color: $color-text-muted; }
+// .gd__head-left und .gd__head-icon sind entfallen: das Symbol sitzt jetzt im
+// Titel selbst (siehe .page-title in styles.scss), der eingefärbte Kasten
+// dahinter ist weg.
+// .gd__title und .gd__sub sind entfallen — die Kopfzeile benutzt jetzt
+// .page-title / .page-subtitle aus styles.scss. Eine lokale Kopie hier würde
+// die Seite wegen Angulars [_ngcontent]-Attribut still von der globalen
+// Definition abkoppeln; genau das war der Grund, warum hier 20px standen und
+// überall sonst 24px.
 .gd__btn {
   display: inline-flex; align-items: center; gap: 6px;
   padding: 9px 18px; border-radius: 8px; border: none;
@@ -60,6 +57,15 @@
   background: $color-bg;
   border-top: 1px solid $color-border;
   box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.06);
+
+  // Tablet (641–1200px): Die -32px gleichen ein Seiten-Padding von 32px aus —
+  // auf dem Tablet hat .admin-layout__content aber 24px links / 15px rechts
+  // (admin-layout.component.scss). Die Leiste ragte dadurch 17px über den
+  // rechten Rand und die Seite ließ sich seitlich verschieben.
+  @media (min-width: 641px) and (max-width: 1200px) {
+    margin: 24px -15px -15px -24px;
+    padding: 14px 15px 14px 24px;
+  }
 }
 
 .gd__actions-hint {

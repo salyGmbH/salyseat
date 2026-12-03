@@ -1,9 +1,14 @@
 <!-- ── Header ───────────────────────────────────────────────────────────── -->
-<div class="settings-block">
-  <div class="page-hero">
-    <div style="flex:1">
-      <h2 class="page-hero__title"><mat-icon>groups</mat-icon> {{ 'kunden.title' | translate }}</h2>
-      <p class="page-hero__sub">{{ 'kunden.subtitle' | translate }}</p>
+<!-- Kunden steht seit dem Routen-Umbau direkt in der Hauptnavigation (tägliche
+     Arbeit, keine Einstellung) und hängt nicht mehr unter der Einstellungs-
+     Hülle — bringt seinen Kopf also selbst mit, wie Notizen/Bewertungen.
+     Vorher: .page-hero in einer .settings-block-Karte (Muster für Unterseiten
+     *innerhalb* der Einstellungen). -->
+<div class="kunden-header">
+  <div class="page-header">
+    <div>
+      <h1 class="page-title"><mat-icon>groups</mat-icon> {{ 'kunden.title' | translate }}</h1>
+      <p class="page-subtitle">{{ 'kunden.subtitle' | translate }}</p>
     </div>
     <button class="info-button" [class.active]="infoOpen()" (click)="infoOpen.set(!infoOpen())">
       <mat-icon class="icon-info">info</mat-icon>

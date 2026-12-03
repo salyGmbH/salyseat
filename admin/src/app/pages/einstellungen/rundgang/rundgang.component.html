@@ -1,0 +1,288 @@
+<div class="rg settings-block">
+
+  <div class="page-hero">
+    <div>
+      <h2 class="page-hero__title"><mat-icon>360</mat-icon> Virtueller Rundgang</h2>
+      <p class="page-hero__sub">Gäste sehen sich vor der Buchung per 360°-Foto in deinem Restaurant um – wie bei Street View.</p>
+    </div>
+  </div>
+
+  <!-- Im Widget anzeigen -->
+  <div class="rg-switch-row" [class.is-on]="widgetEnabled()">
+    <span class="rg-bubble rg-bubble--primary"><mat-icon>widgets</mat-icon></span>
+    <div class="rg-switch-row__text">
+      <div class="rg-switch-row__title">Im Buchungs-Widget anzeigen</div>
+      <div class="rg-switch-row__sub">
+        Gäste sehen im Widget den Button „360° Rundgang ansehen“.
+        @if (scenes().length === 0) { Erscheint erst, wenn mindestens ein Standpunkt angelegt ist. }
+      </div>
+    </div>
+    <label class="rg-switch">
+      <input type="checkbox" [checked]="widgetEnabled()" [disabled]="!widgetLoaded()" (change)="toggleWidget()">
+      <span class="rg-switch__slider"></span>
+    </label>
+  </div>
+
+  @if (venues().length > 1) {
+    <div class="rg-venues" role="tablist" aria-label="Raum">
+      @for (v of venues(); track v.id) {
+        <button type="button" role="tab" class="rg-venue" [class.is-active]="v.id === venueId()"
+                [attr.aria-selected]="v.id === venueId()" (click)="selectVenue(v.id)">
+          <mat-icon>meeting_room</mat-icon> {{ v.name }}
+        </button>
+      }
+    </div>
+  }
+
+  @if (error(); as err) {
+    <div class="rg-alert rg-alert--error"><mat-icon>error_outline</mat-icon><span>{{ err }}</span>
+      <button type="button" class="rg-alert__close" (click)="error.set(null)" aria-label="Schließen"><mat-icon>close</mat-icon></button>
+    </div>
+  }
+  @if (notice(); as n) {
+    <div class="rg-alert rg-alert--ok"><mat-icon>check_circle</mat-icon><span>{{ n }}</span></div>
+  }
+
+  @if (loading()) {
+    <div class="rg-empty">Wird geladen …</div>
+  } @else if (venues().length === 0) {
+    <div class="rg-empty">Lege zuerst unter „Restaurantplan“ einen Raum an.</div>
+  } @else {
+    <div class="rg-layout">
+
+      <!-- ── Linke Spalte: Standpunkte ── -->
+      <aside class="rg-list">
+        <div class="rg-list__head">
+          <mat-icon>photo_library</mat-icon>
+          <span>Standpunkte</span>
+          <span class="rg-list__count">{{ scenes().length }}</span>
+        </div>
+
+        @for (s of scenes(); track s.id; let i = $index; let last = $last) {
+          <div class="rg-scene" [class.is-active]="s.id === selectedId()" (click)="selectScene(s.id)">
+            <img class="rg-scene__thumb" [src]="s.previewUrl" alt="" loading="lazy">
+            <div class="rg-scene__info">
+              <span class="rg-scene__name">
+                {{ s.name || 'Ohne Namen' }}
+                @if (isSceneDirty(s.id)) { <span class="rg-dirty-dot" title="Ungespeicherte Änderungen"></span> }
+              </span>
+              <span class="rg-scene__meta">
+                @if (s.isStart) { <span class="rg-tag"><mat-icon>flag</mat-icon> Einstieg</span> }
+                <span class="rg-scene__stat" title="Pfeile"><mat-icon>call_made</mat-icon>{{ s.links.length }}</span>
+                @if (s.tableMarkers?.length) {
+                  <span class="rg-scene__stat rg-scene__stat--success" title="Markierte Tische"><mat-icon>table_restaurant</mat-icon>{{ s.tableMarkers?.length }}</span>
+                }
+              </span>
+            </div>
+            <div class="rg-scene__order" (click)="$event.stopPropagation()">
+              <button type="button" [disabled]="i === 0" (click)="move(s, -1)" title="Nach oben"><mat-icon>keyboard_arrow_up</mat-icon></button>
+              <button type="button" [disabled]="last" (click)="move(s, 1)" title="Nach unten"><mat-icon>keyboard_arrow_down</mat-icon></button>
+            </div>
+          </div>
+        }
+
+        <label class="rg-drop" [class.is-over]="dragOver()" [class.is-busy]="!!uploading()"
+               (dragover)="$event.preventDefault(); dragOver.set(true)"
+               (dragleave)="dragOver.set(false)" (drop)="onDrop($event)">
+          <input type="file" accept="image/jpeg,image/webp,image/png" multiple hidden
+                 [disabled]="!!uploading()" (change)="onFileInput($event)">
+          @if (uploading(); as status) {
+            <span class="rg-drop__spinner"></span>
+            <span class="rg-drop__title">{{ status }}</span>
+          } @else {
+            <span class="rg-bubble rg-bubble--primary"><mat-icon>add_photo_alternate</mat-icon></span>
+            <span class="rg-drop__title">360°-Foto hinzufügen</span>
+            <span class="rg-drop__sub">Hierher ziehen oder klicken · JPEG, 2:1</span>
+          }
+        </label>
+      </aside>
+
+      <!-- ── Rechte Spalte: Bearbeiten ── -->
+      <section class="rg-edit">
+        @if (selected(); as sel) {
+          <div class="rg-edit__bar">
+            <div class="rg-field">
+              <mat-icon>edit</mat-icon>
+              <input class="rg-input" [ngModel]="sel.name" (ngModelChange)="setName($event)"
+                     maxlength="80" aria-label="Name des Standpunkts" placeholder="Name, z. B. Eingang, Terrasse, Bar">
+            </div>
+            <button type="button" class="rg-btn rg-btn--primary" (click)="previewOpen.set(true)">
+              <mat-icon>visibility</mat-icon> Vorschau
+            </button>
+            <button type="button" class="rg-btn rg-btn--icon rg-btn--danger" (click)="deleteScene(sel)" [disabled]="busy() || saving()" title="Standpunkt löschen">
+              <mat-icon>delete_outline</mat-icon>
+            </button>
+          </div>
+
+          <div class="rg-edit__viewer">
+            <app-tour-scene-editor [scene]="sel" [sceneNames]="sceneNames()" [tableLabels]="tableLabels()"
+                                   [placing]="!!placing()" [placingHint]="placingHint()"
+                                   (placed)="onPlaced($event)" (linkClicked)="focusLink($event)" (tableClicked)="focusTable($event)" />
+          </div>
+
+          <div class="rg-edit__tools">
+            <!-- Startblick & Einstieg -->
+            <div class="rg-tool rg-tool--primary">
+              <div class="rg-tool__title"><span class="rg-bubble rg-bubble--primary"><mat-icon>explore</mat-icon></span> Startblick</div>
+              <p class="rg-tool__text">Drehe das Bild so, wie Gäste den Standpunkt zuerst sehen sollen.</p>
+              <div class="rg-tool__actions">
+                <button type="button" class="rg-btn rg-btn--primary" (click)="setStartView()">
+                  <mat-icon>center_focus_strong</mat-icon> Aktuelle Ansicht übernehmen
+                </button>
+                @if (sel.isStart) {
+                  <span class="rg-tag rg-tag--lg"><mat-icon>flag</mat-icon> Einstieg des Rundgangs</span>
+                } @else {
+                  <button type="button" class="rg-btn rg-btn--ghost" (click)="makeStart()"><mat-icon>outlined_flag</mat-icon> Als Einstieg festlegen</button>
+                }
+              </div>
+            </div>
+
+            <!-- Pfeile -->
+            <div class="rg-tool rg-tool--accent">
+              <div class="rg-tool__title"><span class="rg-bubble rg-bubble--accent"><mat-icon>call_made</mat-icon></span> Pfeile zu anderen Standpunkten</div>
+              @if (scenes().length < 2) {
+                <p class="rg-tool__text">Lade ein weiteres 360°-Foto hoch, um Standpunkte mit Pfeilen zu verbinden.</p>
+              } @else {
+                @if (sel.links.length) {
+                  <ul class="rg-links">
+                    @for (l of sel.links; track l.target) {
+                      <li class="rg-link">
+                        <button type="button" class="rg-link__name" (click)="focusLink(l.target)" title="Im Bild zeigen">
+                          <mat-icon>arrow_forward</mat-icon> {{ sceneNames()[l.target] }}
+                        </button>
+                        @if (missingBackLink(l.target)) {
+                          <button type="button" class="rg-link__warn" (click)="selectScene(l.target)"
+                                  title="Von dort führt noch kein Pfeil zurück — Gäste kommen nicht zurück.">
+                            <mat-icon>u_turn_left</mat-icon> Rückweg fehlt
+                          </button>
+                        }
+                        <button type="button" class="rg-link__remove" (click)="removeLink(l.target)" title="Pfeil entfernen">
+                          <mat-icon>close</mat-icon>
+                        </button>
+                      </li>
+                    }
+                  </ul>
+                }
+                @if (placing()?.kind === 'link') {
+                  <div class="rg-tool__actions">
+                    <span class="rg-tool__text rg-tool__text--strong">Jetzt ins Bild klicken …</span>
+                    <button type="button" class="rg-btn rg-btn--ghost" (click)="placing.set(null)">Abbrechen</button>
+                  </div>
+                } @else if (linkTargets().length) {
+                  <div class="rg-tool__actions">
+                    <select class="rg-select" #target aria-label="Ziel des neuen Pfeils">
+                      @for (t of linkTargets(); track t.id) { <option [value]="t.id">{{ t.name }}</option> }
+                    </select>
+                    <button type="button" class="rg-btn rg-btn--accent" (click)="startPlacing(target.value)" [disabled]="!!placing()">
+                      <mat-icon>add</mat-icon> Pfeil setzen
+                    </button>
+                  </div>
+                } @else {
+                  <p class="rg-tool__text">Von hier führen bereits Pfeile zu allen anderen Standpunkten.</p>
+                }
+              }
+            </div>
+
+            <!-- Phase 2: Tische im Rundgang wählbar -->
+            <div class="rg-tool rg-tool--success rg-tool--wide">
+              <div class="rg-tool__title"><span class="rg-bubble rg-bubble--success"><mat-icon>table_restaurant</mat-icon></span> Tische im Bild markieren</div>
+              <p class="rg-tool__text">
+                Markierte Tische können Gäste im Rundgang direkt auswählen, wenn sie „Tisch selbst wählen“ nutzen.
+                Belegte oder unpassende Tische zeigt das Widget automatisch als nicht wählbar.
+              </p>
+              @if (venueTables().length === 0) {
+                <p class="rg-tool__text">Für diesen Raum ist noch kein Tischplan angelegt (Einstellungen → Restaurantplan).</p>
+              } @else {
+                @if (sel.tableMarkers?.length) {
+                  <ul class="rg-links rg-links--chips">
+                    @for (m of sel.tableMarkers; track m.tableId) {
+                      <li class="rg-link rg-link--table" [class.is-orphan]="!tableLabels()[m.tableId]">
+                        <button type="button" class="rg-link__name" (click)="focusTable(m.tableId)" title="Im Bild zeigen">
+                          <mat-icon>{{ tableLabels()[m.tableId] ? 'place' : 'warning' }}</mat-icon>
+                          {{ tableLabels()[m.tableId] ?? 'Tisch #' + m.tableId + ' existiert nicht mehr' }}
+                        </button>
+                        <button type="button" class="rg-link__remove" (click)="removeTableMarker(m.tableId)" title="Markierung entfernen">
+                          <mat-icon>close</mat-icon>
+                        </button>
+                      </li>
+                    }
+                  </ul>
+                }
+                @if (placing()?.kind === 'table') {
+                  <div class="rg-tool__actions">
+                    <span class="rg-tool__text rg-tool__text--strong">Jetzt im Bild auf die Tischplatte klicken …</span>
+                    <button type="button" class="rg-btn rg-btn--ghost" (click)="placing.set(null)">Abbrechen</button>
+                  </div>
+                } @else if (markableTables().length) {
+                  <div class="rg-tool__actions">
+                    <select class="rg-select" #tableSel aria-label="Tisch, der markiert werden soll">
+                      @for (t of markableTables(); track t.id) { <option [value]="t.id">{{ t.label }} · {{ t.seats }} Plätze</option> }
+                    </select>
+                    <button type="button" class="rg-btn rg-btn--success" (click)="startTablePlacing(tableSel.value)" [disabled]="!!placing()">
+                      <mat-icon>add_location_alt</mat-icon> Tisch markieren
+                    </button>
+                  </div>
+                } @else {
+                  <p class="rg-tool__text">Alle Tische dieses Raums sind in diesem Standpunkt markiert.</p>
+                }
+                @if (unmarkedTableCount() > 0) {
+                  <p class="rg-tool__text rg-tool__text--muted">
+                    <mat-icon>info</mat-icon>
+                    {{ unmarkedTableCount() }} {{ unmarkedTableCount() === 1 ? 'Tisch ist' : 'Tische sind' }} in noch keinem Standpunkt markiert –
+                    die bleiben im Widget über den normalen Tischplan wählbar.
+                  </p>
+                }
+              }
+            </div>
+          </div>
+        } @else {
+          <div class="rg-intro">
+            <span class="rg-bubble rg-bubble--primary rg-bubble--lg"><mat-icon>360</mat-icon></span>
+            <h3>So entsteht dein Rundgang</h3>
+            <ol class="rg-steps">
+              <li><span class="rg-steps__num">1</span><div><strong>Fotografieren:</strong> mit einer 360°-Kamera (z. B. Insta360 X-Serie oder Ricoh Theta) auf Stativ in etwa 1,5 m Höhe – je Bereich ein Standpunkt (Eingang, Gastraum, Terrasse, Bar …).</div></li>
+              <li><span class="rg-steps__num">2</span><div><strong>Exportieren:</strong> in der Kamera-App als 360°-Foto (JPEG, doppelt so breit wie hoch).</div></li>
+              <li><span class="rg-steps__num">3</span><div><strong>Hochladen</strong>, je Standpunkt <strong>Pfeile</strong> und auf Wunsch <strong>Tische</strong> markieren, speichern – fertig.</div></li>
+            </ol>
+            <p class="rg-intro__note"><mat-icon>privacy_tip</mat-icon> Fotos werden vor dem Hochladen automatisch verkleinert; Standortdaten der Kamera werden dabei entfernt. Bitte keine Gäste erkennbar fotografieren.</p>
+          </div>
+        }
+      </section>
+    </div>
+
+    <!-- Speichern-Leiste (wie auf der Rechte-Seite) -->
+    <div class="rg-footer" [class.is-dirty]="dirty()">
+      <div class="rg-footer__status">
+        @if (dirty()) {
+          <span class="rg-footer__dirty"><span class="rg-dirty-dot"></span> Ungespeicherte Änderungen · {{ dirtyLabel() }}</span>
+        } @else {
+          <span class="rg-footer__hint"><mat-icon>cloud_done</mat-icon> Alles gespeichert. Fotos, Löschen und Reihenfolge werden sofort übernommen.</span>
+        }
+      </div>
+      @if (dirty()) {
+        <button type="button" class="ghost-button rg-footer__discard" [disabled]="saving()" (click)="discard()">Verwerfen</button>
+      }
+      <button type="button" class="save-button" [class.saved]="saved()"
+              [disabled]="(!dirty() && !saved()) || saving()" (click)="save()">
+        @if (saving()) { <mat-icon class="spin">sync</mat-icon> Speichert … }
+        @else if (saved()) { <mat-icon>check</mat-icon> Gespeichert }
+        @else { <mat-icon>save</mat-icon> Speichern }
+      </button>
+    </div>
+  }
+</div>
+
+<!-- Vorschau: so sehen Gäste den Rundgang (inkl. ungespeicherter Änderungen) -->
+@if (previewOpen()) {
+  <div class="rg-preview" (click)="previewOpen.set(false)">
+    <div class="rg-preview__panel" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" aria-label="Vorschau Rundgang">
+      <div class="rg-preview__head">
+        <span><mat-icon>visibility</mat-icon> Vorschau – so sehen Gäste den Rundgang</span>
+        <button type="button" class="rg-btn rg-btn--icon" (click)="previewOpen.set(false)" aria-label="Schließen"><mat-icon>close</mat-icon></button>
+      </div>
+      <div class="rg-preview__body">
+        <app-tour-viewer [scenes]="scenes()" [startSceneId]="selectedId()" />
+      </div>
+    </div>
+  </div>
+}

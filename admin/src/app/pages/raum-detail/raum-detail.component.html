@@ -172,11 +172,36 @@
       </div>
     }
 
+    <!-- ── Rückgängig-Meldung (5 s nach Einchecken/Abschließen/Tisch frei) ── -->
+    @if (undoToast(); as ut) {
+      <div class="undo-toast" role="status">
+        <span class="undo-toast__text">{{ ut.text }}</span>
+        <button type="button" class="undo-toast__btn" (click)="runUndo()">
+          <mat-icon>undo</mat-icon> {{ 'raum_detail.undo' | translate }}
+        </button>
+      </div>
+    }
+
     <!-- ── Hauptbereich: Links Reservierungen / Rechts Plan ────────────── -->
     <div class="raum-detail__body" [class.res-panel-collapsed]="resPanelCollapsed()">
 
       <!-- ─── Linkes Panel ─── -->
       <aside class="res-panel" [class.res-panel--collapsed]="resPanelCollapsed()" [class.raum-detail__mobile-hide]="mobilePanel() === 'plan'" (click)="closeMenu()">
+
+        <!-- Griff zum Ein-/Ausklappen der Liste — sitzt direkt an der Grenze
+             zum Plan statt (wie früher) als Auge in der Sidebar-Fußzeile.
+             Eingeklappt füllt er den schmalen Streifen und zeigt die Anzahl
+             aktiver Reservierungen. -->
+        <button type="button" class="res-panel__handle"
+                [title]="(resPanelCollapsed() ? 'raum_detail.list_show' : 'raum_detail.list_hide') | translate"
+                [attr.aria-label]="(resPanelCollapsed() ? 'raum_detail.list_show' : 'raum_detail.list_hide') | translate"
+                [attr.aria-expanded]="!resPanelCollapsed()"
+                (click)="$event.stopPropagation(); toggleResPanel()">
+          <mat-icon>{{ resPanelCollapsed() ? 'chevron_right' : 'chevron_left' }}</mat-icon>
+          @if (resPanelCollapsed() && statusFilterCounts().active > 0) {
+            <span class="res-panel__handle-count">{{ statusFilterCounts().active }}</span>
+          }
+        </button>
 
         <!-- Datum-Karte -->
         <div class="date-card" [class.date-card--blocked]="selectedDayVenueBlock()">
@@ -218,8 +243,19 @@
           } @else if (isSelectedDayClosed()) {
             <div class="date-card__closed-banner">
               <mat-icon>block</mat-icon>
-              {{ 'raum_detail.closed' | translate }}
+              <span>
+                {{ 'raum_detail.closed' | translate }}
+                @if (selectedDayClosedReason(); as cr) {
+                  <span class="date-card__block-reason"> · {{ cr.kind === 'weekday'
+                    ? ('raum_detail.closed_weekday' | translate)
+                    : (cr.reason ?? ('raum_detail.closed_special' | translate)) }}</span>
+                }
+              </span>
             </div>
+            <!-- Erklärt die deaktivierten Buttons darunter und zeigt, wo man es ändert -->
+            <a class="date-card__closed-link" routerLink="/einstellungen/oeffnungszeiten">
+              <mat-icon>schedule</mat-icon> {{ 'raum_detail.closed_edit_hours' | translate }}
+            </a>
           }
 
           @if (selectedDate() !== todayIsoPublic()) {
@@ -231,11 +267,12 @@
 
         <!-- Neue Reservierung + Walk-In (50/50 nebeneinander) -->
         <div class="btn-row">
-          <button class="btn-new" [disabled]="isSelectedDayClosed()" (click)="openNewDialog()">
+          <!-- An geschlossenen Tagen nicht deaktiviert: Rückfrage, dann trotzdem buchbar -->
+          <button class="btn-new" (click)="startNewReservation(false)">
             <mat-icon>add</mat-icon>
             <span>{{ 'raum_detail.new_reservation' | translate }}</span>
           </button>
-          <button class="btn-new btn-new--walkin" [disabled]="isSelectedDayClosed()" (click)="openWalkInDialog()">
+          <button class="btn-new btn-new--walkin" (click)="startNewReservation(true)">
             <mat-icon>directions_walk</mat-icon>
             <span>{{ 'raum_detail.walk_in' | translate }}</span>
           </button>
@@ -245,28 +282,22 @@
         <div class="status-bar">
           @if (!searchOpen()) {
             <div class="status-bar__row">
-              <div class="status-bar__chips">
-                <button class="sub-filter__chip"
-                        [class.sub-filter__chip--active]="statusFilter() === 'active'"
-                        (click)="statusFilter.set('active')">
-                  {{ 'raum_detail.active' | translate }}
-                  @if (stats().upcoming + stats().seated > 0) {
-                    <span class="filter-panel__count">{{ stats().upcoming + stats().seated }}</span>
-                  }
-                </button>
-                <!-- Bleibt aktiv, solange ein Panel-Status gesetzt ist —
-                     die Panel-Filter sind Unterfilter von "Alle". -->
-                <button class="sub-filter__chip"
-                        [class.sub-filter__chip--active]="filterPanelAvailable()"
-                        (click)="statusFilter.set('all')">
-                  {{ 'raum_detail.all' | translate }}
-                </button>
-                <button class="sub-filter__chip"
-                        [class.sub-filter__chip--active]="statusFilter() === 'completed'"
-                        (click)="statusFilter.set('completed')">
-                  {{ 'raum_detail.completed' | translate }}
-                </button>
-              </div>
+              <!-- Status-Filter als Dropdown (wie vorher das Filter-Panel):
+                   Button zeigt den aktiven Filter, aufgeklappt stehen alle
+                   Filter samt Zähler zur Auswahl. "Warteliste" nutzt das
+                   (pro Tenant umbenennbare) Status-Label. -->
+              <button class="filter-toggle-btn"
+                      [class.filter-toggle-btn--open]="filterPanelOpen()"
+                      (click)="filterPanelOpen.set(!filterPanelOpen())">
+                <mat-icon>filter_list</mat-icon>
+                <span>{{ statusFilter() === 'waiting' ? labelFor('upcoming') : (statusFilterI18n[statusFilter()] | translate) }}</span>
+                @if (statusFilterCounts()[statusFilter()] > 0) {
+                  <span class="filter-panel__count">{{ statusFilterCounts()[statusFilter()] }}</span>
+                }
+                <mat-icon class="filter-toggle-btn__arrow">
+                  {{ filterPanelOpen() ? 'expand_less' : 'expand_more' }}
+                </mat-icon>
+              </button>
               <!-- Reservierungssuche: bewusst als eigenständiger Icon-Button statt
                    dauerhaft eingeblendetem Suchfeld — in der schmalen Seitenleiste
                    bliebe sonst kaum Platz für die Status-Tabs. -->
@@ -302,78 +333,20 @@
           }
         </div>
 
-        <!-- Filter-Button (bei "Alle" und bei aktivem Panel-Status) -->
-        @if (filterPanelAvailable()) {
-          <div class="filter-toggle-wrap">
-            <button class="filter-toggle-btn"
-                    [class.filter-toggle-btn--open]="filterPanelOpen()"
-                    (click)="filterPanelOpen.set(!filterPanelOpen())">
-              <mat-icon>filter_list</mat-icon>
-              <span>{{ 'raum_detail.filter' | translate }}</span>
-              <mat-icon class="filter-toggle-btn__arrow">
-                {{ filterPanelOpen() ? 'expand_less' : 'expand_more' }}
-              </mat-icon>
-            </button>
-          </div>
-        }
-
-        @if (filterPanelAvailable() && filterPanelOpen()) {
+        @if (filterPanelOpen() && !searchOpen()) {
           <div class="filter-panel">
-
-            <!-- Sortierung -->
-            <div class="filter-panel__group">
-              <span class="filter-panel__label">{{ 'raum_detail.sort_display' | translate }}</span>
-              <div class="filter-panel__chips">
+            <div class="filter-panel__chips">
+              @for (f of statusFilterOptions; track f) {
                 <button class="sub-filter__chip"
-                        [class.sub-filter__chip--active]="sortDir() === 'asc'"
-                        (click)="sortDir.set(sortDir() === 'asc' ? 'default' : 'asc')">
-                  {{ 'raum_detail.time_asc' | translate }}
+                        [class.sub-filter__chip--active]="statusFilter() === f"
+                        (click)="selectStatusFilter(f)">
+                  {{ f === 'waiting' ? labelFor('upcoming') : (statusFilterI18n[f] | translate) }}
+                  @if (statusFilterCounts()[f] > 0) {
+                    <span class="filter-panel__count">{{ statusFilterCounts()[f] }}</span>
+                  }
                 </button>
-                <button class="sub-filter__chip"
-                        [class.sub-filter__chip--active]="sortDir() === 'desc'"
-                        (click)="sortDir.set(sortDir() === 'desc' ? 'default' : 'desc')">
-                  {{ 'raum_detail.time_desc' | translate }}
-                </button>
-              </div>
+              }
             </div>
-
-            <!-- Status-Filter -->
-            <div class="filter-panel__group">
-              <span class="filter-panel__label">Status</span>
-              <div class="filter-panel__chips">
-                <button class="sub-filter__chip"
-                        [class.sub-filter__chip--active]="statusFilter() === 'no-show'"
-                        (click)="togglePanelStatus('no-show')">
-                  {{ 'raum_detail.no_shows' | translate }}
-                </button>
-                <button class="sub-filter__chip"
-                        [class.sub-filter__chip--active]="statusFilter() === 'cancelled'"
-                        (click)="togglePanelStatus('cancelled')">
-                  {{ 'raum_detail.cancelled' | translate }}
-                </button>
-                <button class="sub-filter__chip"
-                        [class.sub-filter__chip--active]="statusFilter() === 'late'"
-                        (click)="togglePanelStatus('late')">
-                  {{ 'raum_detail.late' | translate }}
-                </button>
-                <button class="sub-filter__chip"
-                        [class.sub-filter__chip--active]="statusFilter() === 'confirmed'"
-                        (click)="togglePanelStatus('confirmed')">
-                  {{ 'raum_detail.upcoming' | translate }}
-                </button>
-                <button class="sub-filter__chip"
-                        [class.sub-filter__chip--active]="statusFilter() === 'upcoming'"
-                        (click)="togglePanelStatus('upcoming')">
-                  {{ 'raum_detail.waitlist' | translate }}
-                </button>
-                <button class="sub-filter__chip"
-                        [class.sub-filter__chip--active]="statusFilter() === 'seated'"
-                        (click)="togglePanelStatus('seated')">
-                  {{ 'raum_detail.walk_in' | translate }}
-                </button>
-              </div>
-            </div>
-
           </div>
         }
 
@@ -1764,8 +1737,9 @@
               <!-- Vorname -->
               <div class="field">
                 <span class="field__label">
-                  Vorname
-                  @if (formSubmitAttempted() && !form.vorname.trim()) {
+                  <!-- Pflicht laut Widget-Einstellungen → Pflichtfelder (siehe vornameRequired) -->
+                  Vorname@if (!editDialogOpen() && !vornameRequired()) { (optional)}
+                  @if (vornameMissing()) {
                     <span class="field__required-hint">{{ 'common.required' | translate }}</span>
                   }
                 </span>
@@ -1776,7 +1750,7 @@
                          [(ngModel)]="form.vorname"
                          (ngModelChange)="newDialogOpen() && onVornameInput($event)"
                          (blur)="hideSuggestionsDelayed()"
-                         [class.field__input--invalid]="formSubmitAttempted() && !form.vorname.trim()" />
+                         [class.field__input--invalid]="vornameMissing()" />
                   @if (showSuggestions() && newDialogOpen()) {
                     <div class="guest-suggestions">
                       @for (g of guestSuggestions(); track g.id) {
@@ -1803,14 +1777,20 @@
 
               <!-- Nachname -->
               <div class="field">
-                <span class="field__label">Nachname</span>
+                <span class="field__label">
+                  Nachname@if (isNewWalkIn()) { (optional)}
+                  @if (nachnameMissing()) {
+                    <span class="field__required-hint">{{ 'common.required' | translate }}</span>
+                  }
+                </span>
                 <div class="guest-autocomplete">
                   <input class="field__input"
                          name="gast_nn" type="text" maxlength="80"
                          placeholder="z. B. Mustermann" autocomplete="off" autocorrect="off" spellcheck="false"
                          [(ngModel)]="form.nachname"
                          (ngModelChange)="newDialogOpen() && onNachnameInput($event)"
-                         (blur)="hideSuggestionsDelayed()" />
+                         (blur)="hideSuggestionsDelayed()"
+                         [class.field__input--invalid]="nachnameMissing()" />
                   @if (showSuggestionsNachname() && newDialogOpen()) {
                     <div class="guest-suggestions">
                       @for (g of guestSuggestions(); track g.id) {
@@ -1897,18 +1877,30 @@
                 </div>
               </label>
 
-              <label class="field">
+              <!-- Dauer: Schnellwahl der gastroüblichen Werte + ±15-min-Feinjustierung
+                   statt Dropdown mit 14 Einträgen. Zeigt jeden Wert an — auch eine
+                   Standarddauer außerhalb der Schnellwahl (vorher: leeres Select). -->
+              <div class="field rf-duration">
                 <span class="field__label">{{ 'raum_detail.duration' | translate }}</span>
-                <select class="field__input field__input--select" name="duration" [(ngModel)]="form.durationMinutes" (ngModelChange)="formDurationMinutes.set(+$event)">
-                  <option [value]="30">30 min</option><option [value]="45">45 min</option>
-                  <option [value]="60">1 Std.</option><option [value]="75">1 Std. 15</option>
-                  <option [value]="90">1 Std. 30</option><option [value]="105">1 Std. 45</option>
-                  <option [value]="120">2 Std.</option><option [value]="135">2 Std. 15</option>
-                  <option [value]="150">2 Std. 30</option><option [value]="180">3 Std.</option>
-                  <option [value]="210">3 Std. 30</option><option [value]="240">4 Std.</option>
-                  <option [value]="300">5 Std.</option><option [value]="360">6 Std.</option>
-                </select>
-              </label>
+                <div class="picker-row">
+                  @for (m of durationPresets; track m) {
+                    <button type="button" class="table-inline__card picker-row__card rf-duration__chip"
+                            [class.table-inline__card--selected]="form.durationMinutes === m"
+                            (click)="setDuration(m)">
+                      <span class="table-inline__num">{{ durationLabel(m) }}</span>
+                    </button>
+                  }
+                </div>
+                <div class="rf-kinderstuehle__row rf-duration__stepper">
+                  <button type="button" class="rf-kinderstuehle__btn"
+                          [disabled]="form.durationMinutes <= DURATION_MIN"
+                          (click)="setDuration(form.durationMinutes - 15)">–</button>
+                  <span class="rf-duration__value">{{ durationLabel(form.durationMinutes) }}</span>
+                  <button type="button" class="rf-kinderstuehle__btn"
+                          [disabled]="form.durationMinutes >= DURATION_MAX"
+                          (click)="setDuration(form.durationMinutes + 15)">+</button>
+                </div>
+              </div>
 
               <label class="field rf-notes">
                 <span class="field__label">{{ 'raum_detail.note_optional' | translate }}</span>
@@ -2270,6 +2262,39 @@
         <div class="dialog__actions">
           <button class="dialog__btn dialog__btn--secondary" (click)="closeTablePicker()">{{ 'common.cancel' | translate }}</button>
           <button class="dialog__btn dialog__btn--primary"   (click)="skipTableAndCheckIn()">{{ 'raum_detail.checkin_no_table' | translate }}</button>
+        </div>
+      </div>
+    }
+
+    <!-- ── Rückfrage: Buchung an geschlossenem Tag ───────────────────── -->
+    @if (closedDayConfirm()) {
+      <div class="dialog-backdrop dialog-backdrop--conflict" (click)="cancelClosedDayBooking()"></div>
+      <div class="dialog dialog--conflict">
+        <div class="dialog__title-row">
+          <span class="dialog__conflict-icon"><mat-icon>event_busy</mat-icon></span>
+          <h3 class="dialog__title">{{ 'raum_detail.closed_confirm_title' | translate }}</h3>
+          <button type="button" class="dialog__close" (click)="cancelClosedDayBooking()"><mat-icon>close</mat-icon></button>
+        </div>
+        <p class="dialog__conflict-text">
+          @if (selectedDayClosedReason(); as cr) {
+            {{ cr.kind === 'weekday'
+              ? ('raum_detail.closed_weekday' | translate)
+              : (cr.reason ?? ('raum_detail.closed_special' | translate)) }}.
+          }
+          {{ 'raum_detail.closed_confirm_text' | translate }}
+        </p>
+        <div class="dialog__conflict-actions">
+          <button type="button" class="dialog__conflict-btn dialog__conflict-btn--place" (click)="confirmClosedDayBooking()">
+            <mat-icon>add_circle</mat-icon>
+            <span>
+              <strong>{{ 'raum_detail.closed_confirm_yes' | translate }}</strong>
+              <small>{{ 'raum_detail.closed_confirm_yes_hint' | translate }}</small>
+            </span>
+          </button>
+          <button type="button" class="dialog__conflict-btn dialog__conflict-btn--cancel" (click)="cancelClosedDayBooking()">
+            <mat-icon>cancel</mat-icon>
+            <span><strong>{{ 'common.cancel' | translate }}</strong></span>
+          </button>
         </div>
       </div>
     }

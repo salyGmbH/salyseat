@@ -23,45 +23,85 @@
     {{ 'bewertungen.info' | translate }}
   </div>
 
+  <!-- ── Einstellungen: oben als kompakte Leiste (vorher ganz unten unter der Liste) ── -->
+  <section class="bw-mail" [class.is-on]="reviewEnabled">
+    <span class="bw-bubble bw-bubble--primary"><mat-icon>forward_to_inbox</mat-icon></span>
+
+    <div class="bw-mail__text">
+      <span class="bw-mail__title">{{ 'bewertungen.enable_label' | translate }}</span>
+      <span class="bw-mail__sub">{{ 'bewertungen.enable_sub' | translate }}</span>
+    </div>
+
+    @if (reviewEnabled) {
+      <label class="bw-mail__delay">
+        <mat-icon>schedule</mat-icon>
+        <select class="bw-select" [(ngModel)]="reviewDelay" [attr.aria-label]="'bewertungen.delay_label' | translate">
+          <option value="2min">{{ 'bewertungen.delay_2min' | translate }}</option>
+          <option value="1h">{{ 'bewertungen.delay_1h' | translate }}</option>
+          <option value="4h">{{ 'bewertungen.delay_4h' | translate }}</option>
+          <option value="24h">{{ 'bewertungen.delay_24h' | translate }}</option>
+          <option value="3d">{{ 'bewertungen.delay_3d' | translate }}</option>
+        </select>
+      </label>
+    }
+
+    <label class="bw-switch">
+      <input type="checkbox" [(ngModel)]="reviewEnabled" [attr.aria-label]="'bewertungen.enable_label' | translate">
+      <span class="bw-switch__slider"></span>
+    </label>
+
+    <div class="bw-mail__save">
+      @if (dirty) {
+        <span class="bw-dirty" [title]="'bewertungen.unsaved' | translate"><span class="bw-dirty__dot"></span>{{ 'bewertungen.unsaved' | translate }}</span>
+      }
+      <button class="save-btn" [class.saved]="saved" [disabled]="saving || (!dirty && !saved)" (click)="save()">
+        @if (saving) {
+          <mat-icon class="spin">sync</mat-icon>
+        } @else if (saved) {
+          <mat-icon>check</mat-icon>
+        }
+        {{ 'bewertungen.save' | translate }}
+      </button>
+    </div>
+  </section>
+
   <!-- ── Übersicht ────────────────────────────────────────────────────── -->
   @if (totalCount() > 0) {
-    <div class="overview-card">
+    <section class="bw-overview">
 
-      <div class="overview-hero">
-        <div class="overview-hero__value">{{ overallAverage().toFixed(1) }}</div>
-        <div class="overview-hero__stars">
-          @for (s of stars(overallAverage()); track s) {
-            <mat-icon>star</mat-icon>
+      <div class="bw-hero bw-tone--{{ scoreTone(overallAverage()) }}">
+        <div class="bw-hero__value">{{ overallAverage().toFixed(1) }}</div>
+        <div class="bw-stars">
+          @for (s of [1,2,3,4,5]; track s) {
+            <mat-icon [class.is-off]="s > stars(overallAverage()).length">star</mat-icon>
           }
         </div>
-        <div class="overview-hero__sub">{{ totalCount() }} {{ 'bewertungen.total' | translate }}</div>
+        <div class="bw-hero__sub">{{ totalCount() }} {{ 'bewertungen.total' | translate }}</div>
       </div>
 
-      <div class="overview-bars">
+      <div class="bw-block">
+        <div class="bw-block__title"><span class="bw-bubble bw-bubble--accent"><mat-icon>insights</mat-icon></span> {{ 'bewertungen.by_category' | translate }}</div>
         @for (c of categoryStats(); track c.key) {
-          <div class="overview-bar-row">
-            <span class="overview-bar-row__label">{{ c.label | translate }}</span>
-            <div class="overview-bar-row__track">
-              <div class="overview-bar-row__fill" [style.width.%]="c.avg / 5 * 100"></div>
-            </div>
-            <span class="overview-bar-row__value">{{ c.avg.toFixed(1) }}</span>
+          <div class="bw-bar bw-tone--{{ scoreTone(c.avg) }}">
+            <span class="bw-bar__label">{{ c.label | translate }}</span>
+            <div class="bw-bar__track"><div class="bw-bar__fill" [style.width.%]="c.avg / 5 * 100"></div></div>
+            <span class="bw-bar__value">{{ c.avg.toFixed(1) }}</span>
           </div>
         }
       </div>
 
-      <div class="overview-distribution">
+      <div class="bw-block">
+        <div class="bw-block__title"><span class="bw-bubble bw-bubble--accent"><mat-icon>bar_chart</mat-icon></span> {{ 'bewertungen.distribution' | translate }}</div>
         @for (d of ratingDistribution(); track d.stars) {
-          <div class="overview-bar-row">
-            <span class="overview-bar-row__label">{{ d.stars }} ★</span>
-            <div class="overview-bar-row__track">
-              <div class="overview-bar-row__fill" [style.width.%]="d.pct"></div>
-            </div>
-            <span class="overview-bar-row__value">{{ d.count }}</span>
+          <div class="bw-bar bw-tone--{{ scoreTone(d.stars) }}">
+            <span class="bw-bar__label">{{ d.stars }} <mat-icon class="bw-bar__star">star</mat-icon></span>
+            <div class="bw-bar__track"><div class="bw-bar__fill" [style.width.%]="d.pct"></div></div>
+            <span class="bw-bar__value">{{ d.count }}</span>
           </div>
         }
       </div>
 
-    </div>
+    </section>
   }
 
   <!-- ── Liste ────────────────────────────────────────────────────────── -->
@@ -72,7 +112,7 @@
     </div>
   } @else if (reviewSvc.reviews().length === 0) {
     <div class="state-box">
-      <mat-icon class="state-box__icon">rate_review</mat-icon>
+      <span class="bw-bubble bw-bubble--primary bw-bubble--lg"><mat-icon>rate_review</mat-icon></span>
       <span>{{ 'bewertungen.empty' | translate }}</span>
     </div>
   } @else {
@@ -98,18 +138,23 @@
         @for (r of filteredReviews; track r.id) {
           <div class="review-card" [class]="'review-card--' + ratingTier(r)">
             <div class="review-card__top">
-              <span class="review-card__name">{{ r.guestName }}</span>
-              <div class="review-card__stars">
-                @for (s of stars(averageFor(r)); track s) {
-                  <mat-icon>star</mat-icon>
-                }
+              <span class="review-card__name">
+                <span class="bw-avatar">{{ (r.guestName || '?').charAt(0).toUpperCase() }}</span>
+                {{ r.guestName }}
+              </span>
+              <div class="review-card__score bw-tone--{{ ratingTier(r) }}">
+                <span class="bw-stars">
+                  @for (s of [1,2,3,4,5]; track s) {
+                    <mat-icon [class.is-off]="s > stars(averageFor(r)).length">star</mat-icon>
+                  }
+                </span>
                 <span class="review-card__avg">{{ averageFor(r).toFixed(1) }}</span>
               </div>
             </div>
 
             <div class="review-card__categories">
               @for (c of categories; track c.key) {
-                <div class="review-card__category">
+                <div class="review-card__category bw-tone--{{ scoreTone(r[c.key] ?? 0) }}">
                   <span class="review-card__category-label">{{ c.label | translate }}</span>
                   <span class="review-card__dots">
                     @for (n of [1,2,3,4,5]; track n) {
@@ -122,7 +167,8 @@
 
             @if (r.comment) {
               <p class="review-card__comment">
-                „{{ isLongComment(r.comment) && !isCommentExpanded(r.id) ? truncatedComment(r.comment) : r.comment }}"
+                <mat-icon class="review-card__quote">format_quote</mat-icon>
+                {{ isLongComment(r.comment) && !isCommentExpanded(r.id) ? truncatedComment(r.comment) : r.comment }}
                 @if (isLongComment(r.comment)) {
                   <button class="review-card__comment-toggle" (click)="toggleComment(r.id)">
                     {{ (isCommentExpanded(r.id) ? 'bewertungen.comment_less' : 'bewertungen.comment_more') | translate }}
@@ -131,51 +177,11 @@
               </p>
             }
 
-            <span class="review-card__date">{{ r.submittedAt | date:'dd.MM.yyyy HH:mm' }}</span>
+            <span class="review-card__date"><mat-icon>event</mat-icon> {{ r.submittedAt | date:'dd.MM.yyyy HH:mm' }}</span>
           </div>
         }
       </div>
     }
   }
-
-  <!-- ── Einstellungen ────────────────────────────────────────────────── -->
-  <div class="settings-card">
-    <div class="settings-card__row">
-      <div class="settings-card__label">
-        <span>{{ 'bewertungen.enable_label' | translate }}</span>
-        <span class="settings-card__sub">{{ 'bewertungen.enable_sub' | translate }}</span>
-      </div>
-      <label class="switch">
-        <input type="checkbox" [(ngModel)]="reviewEnabled">
-        <span class="slider"></span>
-      </label>
-    </div>
-
-    @if (reviewEnabled) {
-      <div class="settings-card__row">
-        <div class="settings-card__label">
-          <span>{{ 'bewertungen.delay_label' | translate }}</span>
-        </div>
-        <select class="delay-select" [(ngModel)]="reviewDelay">
-          <option value="2min">{{ 'bewertungen.delay_2min' | translate }}</option>
-          <option value="1h">{{ 'bewertungen.delay_1h' | translate }}</option>
-          <option value="4h">{{ 'bewertungen.delay_4h' | translate }}</option>
-          <option value="24h">{{ 'bewertungen.delay_24h' | translate }}</option>
-          <option value="3d">{{ 'bewertungen.delay_3d' | translate }}</option>
-        </select>
-      </div>
-    }
-
-    <div class="settings-card__footer">
-      <button class="save-btn" [disabled]="saving" (click)="save()">
-        @if (saving) {
-          <mat-icon class="spin">sync</mat-icon>
-        } @else if (saved) {
-          <mat-icon>check</mat-icon>
-        }
-        {{ 'bewertungen.save' | translate }}
-      </button>
-    </div>
-  </div>
 
 </div>

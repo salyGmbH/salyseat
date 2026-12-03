@@ -468,10 +468,14 @@ body.dim-theme {
 //  DIM-THEME — Reservierungsliste: Texte + Action-Icons heller
 // ─────────────────────────────────────────────────────────────────────────
 body.dim-theme {
-  // "Tote" Status-Rows (No-Show, Cancelled, Completed) weniger transparent
-  .res-row--no-show,
-  .res-row--cancelled,
-  .res-row--completed { opacity: 0.85 !important; }
+  // "Tote" Status-Rows (No-Show, Cancelled, Completed) weniger transparent.
+  // Nicht bei geöffnetem Kebab-Menü: opacity < 1 erzeugt einen eigenen
+  // Stacking-Context, das Menü läge dann hinter dem nächsten sticky
+  // Stunden-Header (siehe .res-row--menu-open in raum-detail.component.scss —
+  // das !important hier hat diesen Fix bisher ausgehebelt).
+  .res-row--no-show:not(.res-row--menu-open),
+  .res-row--cancelled:not(.res-row--menu-open),
+  .res-row--completed:not(.res-row--menu-open) { opacity: 0.85 !important; }
 
   // Sehr schwacher Muted-Text (0.4) → lesbarer
   .res-row__sub .muted { color: var(--color-text-muted) !important; }

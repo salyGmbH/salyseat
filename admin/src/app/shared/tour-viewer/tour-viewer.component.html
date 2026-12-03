@@ -1,0 +1,31 @@
+<div class="tv">
+  <div class="tv-stage">
+    <div #host class="tv-host"></div>
+
+    @if (failed()) {
+      <div class="tv-overlay">
+        <span class="tv-overlay__icon">!</span>
+        {{ txt.failed }}
+      </div>
+    } @else if (loading()) {
+      <div class="tv-overlay tv-overlay--loading">
+        <span class="tv-spinner"></span>
+        {{ txt.loading }}
+      </div>
+    }
+  </div>
+
+  @if (sceneList().length > 1) {
+    <div class="tv-strip" role="list" [attr.aria-label]="txt.scenes">
+      @for (s of sceneList(); track s.id) {
+        <button type="button" class="tv-thumb" role="listitem"
+                [class.is-active]="s.id === currentId()"
+                [attr.aria-current]="s.id === currentId() ? 'true' : null"
+                (click)="goTo(s)">
+          <img [src]="s.previewUrl" alt="" loading="lazy">
+          <span class="tv-thumb__name">{{ s.name }}</span>
+        </button>
+      }
+    </div>
+  }
+</div>

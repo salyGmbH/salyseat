@@ -53,6 +53,30 @@ export class RestaurantPlanComponent implements OnInit {
   zoomOut() { this.zoom.update(z => Math.max(this.ZOOM_MIN, +(z - this.ZOOM_STEP).toFixed(2))); }
   zoomReset() { this.zoom.set(1); this.panX.set(0); this.panY.set(0); }
 
+  // ── Ansichts-Einstellungen (wie Raumübersicht → Einstellungen) ───────────
+  // Bewusst dieselben localStorage-Schlüssel wie in raum-detail: es ist eine
+  // persönliche Vorliebe („ich will den Plan nicht versehentlich verschieben“),
+  // die für beide Pläne gelten soll, statt sie an zwei Stellen zu pflegen.
+  // Default wie dort: aktiv, nur ein explizites 'false' schaltet ab.
+  private readonly PLAN_PAN_KEY  = 'salyseat_plan_pan_enabled';
+  private readonly PLAN_ZOOM_KEY = 'salyseat_plan_zoom_enabled';
+
+  planPanEnabled  = signal<boolean>(localStorage.getItem(this.PLAN_PAN_KEY)  !== 'false');
+  planZoomEnabled = signal<boolean>(localStorage.getItem(this.PLAN_ZOOM_KEY) !== 'false');
+  viewSettingsOpen = signal(false);
+
+  togglePlanPan(enabled: boolean): void {
+    this.planPanEnabled.set(enabled);
+    try { localStorage.setItem(this.PLAN_PAN_KEY, String(enabled)); } catch { /* ignore */ }
+    if (!enabled && !this.planZoomEnabled()) this.zoomReset();
+  }
+
+  togglePlanZoom(enabled: boolean): void {
+    this.planZoomEnabled.set(enabled);
+    try { localStorage.setItem(this.PLAN_ZOOM_KEY, String(enabled)); } catch { /* ignore */ }
+    if (!enabled && !this.planPanEnabled()) this.zoomReset();
+  }
+
   /** Konvertiert Client-Koordinaten in Welt-Koordinaten (berücksichtigt Pan & Zoom). */
   private clientToWorld(clientX: number, clientY: number): { x: number; y: number } {
     const rect = this.canvasRef.nativeElement.getBoundingClientRect();
@@ -590,13 +614,36 @@ export class RestaurantPlanComponent implements OnInit {
 
   // ── Selektion ─────────────────────────────────────────────────────────────
 
-  onCanvasMouseDown(event: PointerEvent) {
-    if ((event.target as HTMLElement) !== this.canvasRef.nativeElement) return;
+  // Maus-Pan: Klick-und-Ziehen auf freier Fläche verschiebt den Plan (Finger
+  // und Trackpad laufen über onTouch*/onCanvasWheel). Ein Klick auf freie
+  // Fläche hat hier aber schon eine Bedeutung (ausgewählten Tisch dorthin
+  // setzen bzw. Auswahl aufheben) — deshalb erst ab 4px Bewegung als Pan
+  // werten und den Klick sonst beim Loslassen wie bisher ausführen.
+  // Freie Fläche = Canvas selbst ODER .canvas-inner (überdeckt den Canvas
+  // vollständig, wie bei onTouchStart). Der bisherige Klick-Effekt bleibt
+  // auf den Canvas selbst beschränkt (tap), so wie vorher.
+  private mousePan: { startX: number; startY: number; lastX: number; lastY: number; moved: boolean; tap: boolean } | null = null;
 
+  onCanvasMouseDown(event: PointerEvent) {
+    const target = event.target as HTMLElement;
+    const onCanvas = target === this.canvasRef.nativeElement;
+    const onFree   = onCanvas || target.classList.contains('canvas-inner');
+
+    if (onFree && event.pointerType === 'mouse' && event.button === 0 && this.planPanEnabled()) {
+      event.preventDefault();
+      this.mousePan = { startX: event.clientX, startY: event.clientY, lastX: event.clientX, lastY: event.clientY, moved: false, tap: onCanvas };
+      return;
+    }
+    if (!onCanvas) return;
+    this.applyCanvasTap(event.clientX, event.clientY);
+  }
+
+  /** Klick/Tipp auf freie Fläche: ausgewählten Tisch dorthin setzen bzw. Auswahl aufheben. */
+  private applyCanvasTap(clientX: number, clientY: number): void {
     const selectedTable = this.selectedTableId();
     if (selectedTable !== null) {
       // Ausgewählten Tisch zur angeklickten Stelle verschieben (zentriert)
-      const { x: cx, y: cy } = this.clientToWorld(event.clientX, event.clientY);
+      const { x: cx, y: cy } = this.clientToWorld(clientX, clientY);
       this.placedTables.update(ts => ts.map(t => {
         if (t.id !== selectedTable) return t;
         const { w, h } = this.getTableSize(t.type);
@@ -621,6 +668,7 @@ export class RestaurantPlanComponent implements OnInit {
     event.preventDefault();
 
     if (event.ctrlKey) {
+      if (!this.planZoomEnabled()) return;
       // Trackpad-Pinch oder Ctrl+Scroll → Zoom um Cursor-Position
       const rect   = this.canvasRef.nativeElement.getBoundingClientRect();
       const mx     = event.clientX - rect.left;
@@ -632,6 +680,7 @@ export class RestaurantPlanComponent implements OnInit {
       this.zoom.set(+newZ.toFixed(3));
     } else {
       // Zwei-Finger-Scroll (Trackpad) oder Mausrad → Pan
+      if (!this.planPanEnabled()) return;
       this.panX.update(p => p - event.deltaX);
       this.panY.update(p => p - event.deltaY);
     }
@@ -649,6 +698,7 @@ export class RestaurantPlanComponent implements OnInit {
     if (this.activeDrag) return;
 
     if (event.touches.length === 2) {
+      if (!this.planZoomEnabled() && !this.planPanEnabled()) return;
       event.preventDefault();
       const t0 = event.touches[0], t1 = event.touches[1];
       const dist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
@@ -659,7 +709,7 @@ export class RestaurantPlanComponent implements OnInit {
     } else if (event.touches.length === 1) {
       const target = event.target as HTMLElement;
       // 1-Finger-Pan nur auf dem Canvas-Hintergrund (nicht auf Elementen)
-      if (target === this.canvasRef.nativeElement || target.classList.contains('canvas-inner')) {
+      if (this.planPanEnabled() && (target === this.canvasRef.nativeElement || target.classList.contains('canvas-inner'))) {
         const t = event.touches[0];
         this.touchPan = { id: t.identifier, lastX: t.clientX, lastY: t.clientY };
       }
@@ -680,15 +730,19 @@ export class RestaurantPlanComponent implements OnInit {
       const midX    = (t0.clientX + t1.clientX) / 2 - rect.left;
       const midY    = (t0.clientY + t1.clientY) / 2 - rect.top;
       const scale   = dist / this.pinch.lastDist;
-      const newZ    = Math.min(this.ZOOM_MAX, Math.max(this.ZOOM_MIN, this.zoom() * scale));
-      this.panX.update(p => midX - (midX - p) * (newZ / this.zoom()));
-      this.panY.update(p => midY - (midY - p) * (newZ / this.zoom()));
-      this.zoom.set(+newZ.toFixed(3));
+      if (this.planZoomEnabled()) {
+        const newZ    = Math.min(this.ZOOM_MAX, Math.max(this.ZOOM_MIN, this.zoom() * scale));
+        this.panX.update(p => midX - (midX - p) * (newZ / this.zoom()));
+        this.panY.update(p => midY - (midY - p) * (newZ / this.zoom()));
+        this.zoom.set(+newZ.toFixed(3));
+      }
       // Pan vom Pinch-Mittelpunkt
-      const dmx = midX - (this.pinch.lastMidX - rect.left);
-      const dmy = midY - (this.pinch.lastMidY - rect.top);
-      this.panX.update(p => p + dmx);
-      this.panY.update(p => p + dmy);
+      if (this.planPanEnabled()) {
+        const dmx = midX - (this.pinch.lastMidX - rect.left);
+        const dmy = midY - (this.pinch.lastMidY - rect.top);
+        this.panX.update(p => p + dmx);
+        this.panY.update(p => p + dmy);
+      }
       this.pinch.lastDist = dist;
       this.pinch.lastMidX = t0.clientX + (t1.clientX - t0.clientX) / 2;
       this.pinch.lastMidY = t0.clientY + (t1.clientY - t0.clientY) / 2;
@@ -1462,6 +1516,17 @@ export class RestaurantPlanComponent implements OnInit {
 
   @HostListener('document:pointermove', ['$event'])
   onMouseMove(event: PointerEvent) {
+    // ── Maus-Pan auf freier Fläche (siehe onCanvasMouseDown) ──
+    if (this.mousePan) {
+      const mp = this.mousePan;
+      if (!mp.moved && Math.hypot(event.clientX - mp.startX, event.clientY - mp.startY) < 4) return;
+      mp.moved = true;
+      this.panX.update(p => p + event.clientX - mp.lastX);
+      this.panY.update(p => p + event.clientY - mp.lastY);
+      mp.lastX = event.clientX;
+      mp.lastY = event.clientY;
+      return;
+    }
     // ── Palette-Pointer: Element direkt beim Eintreten in den Canvas platzieren ──
     if (this.palettePointerType && !this.activeDrag && this.canvasRef) {
       const r = this.canvasRef.nativeElement.getBoundingClientRect();
@@ -1599,6 +1664,12 @@ export class RestaurantPlanComponent implements OnInit {
 
   @HostListener('document:pointerup')
   onMouseUp() {
+    if (this.mousePan) {
+      // Nicht gezogen → war ein normaler Klick auf freie Fläche
+      const mp = this.mousePan;
+      this.mousePan = null;
+      if (!mp.moved && mp.tap) this.applyCanvasTap(mp.startX, mp.startY);
+    }
     if (this.activeDrag?.mode === 'move-table') {
       this.checkMerge(this.activeDrag.id);
     }

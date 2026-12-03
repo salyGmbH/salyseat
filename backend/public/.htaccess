@@ -1,0 +1,63 @@
+# ─────────────────────────────────────────────────────────────────────────────
+#  Apache-Konfiguration fürs Live-System (Mittwald). Lokal läuft nginx
+#  (docker/nginx/default.conf) — dort wird diese Datei ignoriert.
+#
+#  Inhalt entspricht dem offiziellen Symfony-Rezept (symfony/apache-pack),
+#  bewusst als Datei statt als Composer-Paket, damit keine neue Abhängigkeit
+#  dazukommt. Ohne diese Datei liefert Apache für jede Adresse außer "/" einen
+#  404 — die komplette API wäre nicht erreichbar.
+#
+#  KEINE php_value-Zeilen hier: bei PHP-FPM (Mittwald) führen sie zu einem
+#  500er. Upload-Größe & Laufzeit werden im mStudio bei den PHP-Einstellungen
+#  gesetzt (siehe docs/GO-LIVE-MITTWALD.pdf, Abschnitt 4.1).
+# ─────────────────────────────────────────────────────────────────────────────
+
+DirectoryIndex index.php
+
+# Keine automatische Content-Negotiation (würde z. B. /index auf index.php mappen)
+<IfModule mod_negotiation.c>
+    Options -MultiViews
+</IfModule>
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # Basis-Pfad ermitteln — funktioniert auch, wenn die App in einem Unterordner liegt.
+    RewriteCond %{REQUEST_URI}::$0 ^(/.+)/(.*)::\2$
+    RewriteRule .* - [E=BASE:%1]
+
+    # Authorization-Header an PHP weiterreichen. Apache/PHP-FPM verwirft ihn sonst —
+    # dann käme der JWT-Token nie an und JEDER Admin-Aufruf endete mit 401.
+    RewriteCond %{HTTP:Authorization} .+
+    RewriteRule ^ - [E=HTTP_AUTHORIZATION:%0]
+
+    # /index.php/xyz → /xyz (keine doppelten URLs)
+    RewriteCond %{ENV:REDIRECT_STATUS} =""
+    RewriteRule ^index\.php(?:/(.*)|$) %{ENV:BASE}/$1 [R=301,L]
+
+    # Vorhandene Dateien (z. B. /uploads/...) direkt ausliefern
+    RewriteCond %{REQUEST_FILENAME} -f
+    RewriteRule ^ - [L]
+
+    # Alles andere an den Symfony-Front-Controller
+    RewriteRule ^ %{ENV:BASE}/index.php [L]
+</IfModule>
+
+<IfModule !mod_rewrite.c>
+    <IfModule mod_alias.c>
+        RedirectMatch 307 ^/$ /index.php/
+    </IfModule>
+</IfModule>
+
+# Andere PHP-Dateien als index.php nicht ausführen (wie im lokalen nginx:
+# "Alle anderen .php blockieren") — z. B. eine vergessene Test-Datei.
+<FilesMatch "\.(?:php|phtml|phar)$">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+</FilesMatch>
+<Files "index.php">
+    <IfModule mod_authz_core.c>
+        Require all granted
+    </IfModule>
+</Files>

@@ -31,11 +31,31 @@ import { PerformedBy, StaffIdAction, StaffIdCheckService } from '../../services/
 import { AuditHistoryComponent } from '../../shared/audit-history/audit-history.component';
 import { DayChangesModalComponent } from '../../shared/day-changes-modal/day-changes-modal.component';
 import { PreorderModalComponent } from '../../shared/preorder-modal/preorder-modal.component';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { LayoutService } from '../../layout/layout.service';
 import { OpenDatePickerDirective } from '../../shared/directives/open-date-picker.directive';
 
-type StatusFilter = 'all' | 'active' | FloorReservationStatus;
+/**
+ * Filter der Reservierungsliste — bewusst wenige, operativ gedachte Gruppen
+ * statt eines Filters pro Einzelstatus (vorher: Aktiv/Alle/Beendet + Panel mit
+ * 6 weiteren Status, nur unter "Alle" erreichbar).
+ *   active    = alles, was operativ noch im Restaurant ansteht/läuft
+ *   waiting   = Warteliste (pending ohne Tisch)
+ *   at_table  = Gäste sitzen (inkl. Dauer überschritten)
+ *   completed = Beendet
+ *   dropped   = Storniert + No-Show
+ */
+type StatusFilter = 'all' | 'active' | 'waiting' | 'at_table' | 'completed' | 'dropped';
+
+const STATUS_FILTER_MATCH: Record<StatusFilter, ReadonlyArray<FloorReservationStatus>> = {
+  // "Alle" = jeder Status des Tages, inkl. beendeter und stornierter Reservierungen
+  all:       ['upcoming', 'confirmed', 'late', 'seated', 'expired', 'cleanup', 'completed', 'cancelled', 'no-show'],
+  active:    ['upcoming', 'confirmed', 'late', 'seated', 'expired', 'cleanup'],
+  waiting:   ['upcoming'],
+  at_table:  ['seated', 'expired'],
+  completed: ['completed'],
+  dropped:   ['cancelled', 'no-show'],
+};
 
 @Component({
   selector: 'app-raum-detail',
@@ -68,6 +88,7 @@ export class RaumDetailComponent implements OnInit, OnDestroy {
   private readonly apiReservations     = inject(ReservationsService);
   private readonly statusColors        = inject(StatusColorsService);
   private readonly timing              = inject(ReservationTimingService);
+  private readonly translate           = inject(TranslateService);
   private readonly guestsService       = inject(GuestsService);
   private readonly waitlistService     = inject(WaitlistService);
   private readonly tenantSettings      = inject(TenantSettingsService);
@@ -539,6 +560,30 @@ export class RaumDetailComponent implements OnInit, OnDestroy {
   /** Personen-Karten: 1–6, darüber → Eingabefeld */
   readonly partyOptions = Array.from({ length: 6 }, (_, i) => i + 1);
 
+  /** Schnellwahl Aufenthaltsdauer — gastroübliche Werte (Mittag, Standard, Abend, Gruppe). */
+  readonly durationPresets = [60, 90, 120, 180];
+  /** Grenzen der ±15-min-Feinjustierung — gleicher Bereich wie die Standarddauer
+   *  in Einstellungen → Reservierungen (15–480 min), damit jeder dort erlaubte
+   *  Wert auch hier einstellbar ist. */
+  readonly DURATION_MIN = 15;
+  readonly DURATION_MAX = 480;
+
+  setDuration(minutes: number): void {
+    const m = Math.min(this.DURATION_MAX, Math.max(this.DURATION_MIN, minutes));
+    this.form.durationMinutes = m;
+    this.formDurationMinutes.set(m);
+  }
+
+  /** 90 → "1,5 Std.", 105 → "1 Std. 45", 45 → "45 min". */
+  durationLabel(minutes: number): string {
+    if (minutes < 60) return `${minutes} min`;
+    const h = Math.floor(minutes / 60);
+    const rest = minutes % 60;
+    if (rest === 0) return `${h} Std.`;
+    if (rest === 30) return `${h},5 Std.`;
+    return `${h} Std. ${rest}`;
+  }
+
   /** Zeitslots basierend auf dem konfigurierten Intervall (08:00–23:30). */
   get timeSlots(): string[] {
     const step = this.tenantSettings.snapshot.widgetFunctional?.intervall ?? 30;
@@ -770,24 +815,18 @@ export class RaumDetailComponent implements OnInit, OnDestroy {
   readonly venuesLoaded = this.roomsService.loaded;
 
   ngOnDestroy(): void {
-    // Toggle-Button wieder aus der Sidebar-Fußzeile entfernen, sobald die
-    // Seite verlassen wird.
-    this.layout.resPanelToggleVisible.set(false);
-
     // Offene Timer aufräumen — sonst feuert z. B. ein Long-Press-Timeout noch
     // nach dem Verlassen der Seite und hinterlässt Stuck-State (Drag-Modus,
     // Suggestions-Liste) beim nächsten Öffnen der Komponente.
     if (this.tlLongPressTimer) { clearTimeout(this.tlLongPressTimer); this.tlLongPressTimer = null; }
     if (this.longPressTimer)   { clearTimeout(this.longPressTimer);   this.longPressTimer = null; }
     if (this.searchTimeout)    { clearTimeout(this.searchTimeout);    this.searchTimeout = null; }
+    if (this.undoTimer)        { clearTimeout(this.undoTimer);        this.undoTimer = null; }
     document.removeEventListener('visibilitychange', this.onVisibilityChange);
     this.stopLivePoll();
   }
 
   ngOnInit(): void {
-    // Res-Panel-Toggle in der Sidebar-Fußzeile nur zeigen, während diese
-    // Seite aktiv ist.
-    this.layout.resPanelToggleVisible.set(true);
     this.tenantSettings.load().subscribe(s => {
       if (s.gasttypen?.length) this.availableGasttypen.set(s.gasttypen);
       if (s.hinweise?.length)  this.availableHinweise.set(s.hinweise);
@@ -927,6 +966,20 @@ export class RaumDetailComponent implements OnInit, OnDestroy {
     return this.closedWeekdays().includes(weekday);
   });
 
+  /**
+   * Grund, warum der gewählte Tag geschlossen ist — für den Hinweis unter dem
+   * Datum, damit klar ist, warum "Neue Reservierung"/"Walk-In" deaktiviert sind
+   * und wo man es ändert. Gleiche Prüf-Reihenfolge wie isSelectedDayClosed().
+   */
+  readonly selectedDayClosedReason = computed<{ kind: 'special'; reason: string | null } | { kind: 'weekday' } | null>(() => {
+    const iso = this.selectedDate();
+    const sc = this.specialClosings().find(s => iso >= s.date_from && iso <= s.date_to);
+    if (sc?.full_day) return { kind: 'special', reason: sc.reason?.trim() || null };
+    const [y, m, d] = iso.split('-').map(Number);
+    const weekday = (new Date(y, m - 1, d).getDay() + 6) % 7;
+    return this.closedWeekdays().includes(weekday) ? { kind: 'weekday' } : null;
+  });
+
   /** Ganztägige Raum-Sperrzeit (siehe Raumplan → "Raum sperren"), die den
    *  gerade ausgewählten Tag abdeckt — oder null, wenn keine aktiv ist.
    *  Nur ganztägige Sperren zählen hier, da bei einer Teil-Sperre der Tag
@@ -937,22 +990,49 @@ export class RaumDetailComponent implements OnInit, OnDestroy {
     return vb?.full_day ? vb : null;
   });
 
-  readonly dateFilter = (d: Date | null): boolean => {
-    if (!d) return true;
-    const iso = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
-    const sc = this.specialClosings().find(s => iso >= s.date_from && iso <= s.date_to);
-    if (sc?.full_day) return false;
-    const weekday = (d.getDay() + 6) % 7;
-    return !this.closedWeekdays().includes(weekday);
-  };
+  // Geschlossene Tage bleiben im Datepicker wählbar — sonst kommt man nie auf
+  // einen Ruhetag, um dort eine geschlossene Gesellschaft o. Ä. einzutragen
+  // (siehe confirmClosedDayBooking). Der Hinweis-Banner zeigt den Ruhetag an.
+  readonly dateFilter = (d: Date | null): boolean => true;
+
+  // ── Buchung an geschlossenem Tag ──────────────────────────────────────
+  /**
+   * Datum, für das der Admin bestätigt hat, trotz Ruhetag/Sonderschließung zu
+   * buchen. Nur für genau diesen Tag gelten dann im Dialog alle Uhrzeiten
+   * (08–24 Uhr) statt keiner. Wird beim Schließen des Dialogs zurückgesetzt.
+   * Backend: die Admin-API prüft keine Öffnungszeiten (nur das Widget), daher
+   * ist dort nichts freizuschalten.
+   */
+  closedDayOverrideDate = signal<string | null>(null);
+  /** Offene Rückfrage "Trotzdem anlegen?" — merkt sich, ob Walk-in gewünscht war. */
+  closedDayConfirm = signal<{ walkIn: boolean } | null>(null);
+
+  /** Einstieg der Buttons "Neue Reservierung"/"Walk-In". */
+  startNewReservation(walkIn: boolean): void {
+    if (this.isSelectedDayClosed()) {
+      this.closedDayConfirm.set({ walkIn });
+      return;
+    }
+    walkIn ? this.openWalkInDialog() : this.openNewDialog();
+  }
+
+  confirmClosedDayBooking(): void {
+    const pending = this.closedDayConfirm();
+    this.closedDayConfirm.set(null);
+    if (!pending) return;
+    this.closedDayOverrideDate.set(this.selectedDate());
+    pending.walkIn ? this.openWalkInDialog() : this.openNewDialog();
+  }
+
+  cancelClosedDayBooking(): void {
+    this.closedDayConfirm.set(null);
+  }
 
   // ── Reservierungs-State ────────────────────────────────────────────────
   selectedDate    = signal<string>(this.todayIso());
   statusFilter    = signal<StatusFilter>('active');
   /** Letzter "room-id|date"-Schlüssel — zum Erkennen eines Raum-/Datumswechsels (siehe Konstruktor). */
   private _statusFilterResetKey: string | null = null;
-  sortDir         = signal<'default' | 'asc' | 'desc'>('default');
-  filterPanelOpen = signal(false);
 
   // ── Reservierungs-Suche (Status-Bar) ──────────────────────────────────
   /** Suchfeld auf-/zugeklappt (spart Platz in der schmalen Seitenleiste,
@@ -978,27 +1058,37 @@ export class RaumDetailComponent implements OnInit, OnDestroy {
     this.resSearchInputRef?.nativeElement.focus();
   }
 
-  /**
-   * Detail-Status, die ausschließlich über das Filter-Panel gesetzt werden
-   * (die Status-Bar kennt nur 'active' | 'all' | 'completed').
-   */
-  private static readonly PANEL_STATUS: StatusFilter[] =
-    ['no-show', 'cancelled', 'late', 'confirmed', 'upcoming', 'seated'];
+  /** Dropdown mit den Status-Filtern auf-/zugeklappt. */
+  filterPanelOpen = signal(false);
 
-  /**
-   * Filter-Button + Panel bleiben sichtbar, solange ein Panel-Status aktiv ist.
-   * Vorher hing beides an `statusFilter() === 'all'` — sobald man z. B.
-   * "Verspätet" wählte, verschwand der Button und die Auswahl war beim
-   * erneuten Öffnen scheinbar verloren.
-   */
-  filterPanelAvailable = computed(() =>
-    this.statusFilter() === 'all' ||
-    RaumDetailComponent.PANEL_STATUS.includes(this.statusFilter()));
-
-  /** Klick auf einen Panel-Status: erneuter Klick wählt wieder ab → 'all'. */
-  togglePanelStatus(s: StatusFilter): void {
-    this.statusFilter.set(this.statusFilter() === s ? 'all' : s);
+  /** Filter wählen und Dropdown direkt schließen — Liste wird sofort sichtbar. */
+  selectStatusFilter(f: StatusFilter): void {
+    this.statusFilter.set(f);
+    this.filterPanelOpen.set(false);
   }
+
+  readonly statusFilterOptions: ReadonlyArray<StatusFilter> =
+    ['all', 'active', 'waiting', 'at_table', 'completed', 'dropped'];
+
+  /** i18n-Keys der Filter-Pills — 'waiting' nutzt stattdessen das Status-Label (labelFor). */
+  readonly statusFilterI18n: Record<StatusFilter, string> = {
+    all:       'raum_detail.all',
+    active:    'raum_detail.active',
+    waiting:   'raum_detail.waitlist',
+    at_table:  'raum_detail.at_table',
+    completed: 'raum_detail.completed',
+    dropped:   'raum_detail.cancelled_no_show',
+  };
+
+  /** Anzahl Reservierungen des Tages je Filter — für die Zähler an den Pills. */
+  statusFilterCounts = computed<Record<StatusFilter, number>>(() => {
+    const list = this.allReservationsForDay();
+    const counts = { all: 0, active: 0, waiting: 0, at_table: 0, completed: 0, dropped: 0 } as Record<StatusFilter, number>;
+    for (const f of Object.keys(STATUS_FILTER_MATCH) as StatusFilter[]) {
+      counts[f] = list.filter(r => STATUS_FILTER_MATCH[f].includes(r.status)).length;
+    }
+    return counts;
+  });
 
   // ── Widget-Warteliste (Gäste, die sich für einen ausgebuchten Slot im
   //    Widget eingetragen haben — eigenständige Daten, keine Reservierungen) ──
@@ -1219,6 +1309,7 @@ export class RaumDetailComponent implements OnInit, OnDestroy {
     const closedWds  = this.closedWeekdays();    // Signal-Abhängigkeit
     const specials   = this.specialClosings();   // Signal-Abhängigkeit
     const venueBlocks = this.venueBlocks();      // Signal-Abhängigkeit
+    const closedOverride = this.closedDayOverrideDate(); // Signal-Abhängigkeit
 
     // Vorausbuchungslimit: wie viele Tage in die Zukunft darf das Admin-Team buchen?
     // Im Admin ohne Limit — wir lassen beliebig weit in die Zukunft zu.
@@ -1241,7 +1332,7 @@ export class RaumDetailComponent implements OnInit, OnDestroy {
       const isToday = iso === today;
       // hasAvailableSlotsForDate prüft Wochentag-Schließung, Sonderschließung,
       // Öffnungszeiten UND ob heute noch Slots in der Zukunft liegen.
-      const isClosed  = !isPast && !this.hasAvailableSlotsForDate(iso);
+      const isClosed  = !isPast && iso !== closedOverride && !this.hasAvailableSlotsForDate(iso);
       // Ganztägige Raum-Sperrzeit separat markieren, damit sie im Kalender
       // rot mit Schloss-Icon statt generisch grau/durchgestrichen erscheint.
       const isBlocked = !isPast && venueBlocks.some(b => b.full_day && iso >= b.date_from && iso <= b.date_to);
@@ -1328,7 +1419,11 @@ export class RaumDetailComponent implements OnInit, OnDestroy {
       const vb = this.venueBlocks().find(b => formDateVal >= b.date_from && formDateVal <= b.date_to);
       if (vb?.full_day) return [];
 
-      if (sc?.full_day) {
+      // Admin hat für diesen Tag "Trotzdem anlegen" bestätigt → Ruhetag bzw.
+      // ganztägige Sonderschließung ignorieren, alle Uhrzeiten anbieten.
+      const closedOverride = this.closedDayOverrideDate() === formDateVal;
+
+      if (sc?.full_day && !closedOverride) {
         // Vollständig geschlossen → keine Slots
         return [];
       }
@@ -1345,8 +1440,9 @@ export class RaumDetailComponent implements OnInit, OnDestroy {
       } else if (!sc) {
         // Reguläre Wochentagszeiten
         const dayHours = this.allDayHours().find(h => h.weekday === weekday);
-        if (dayHours && !dayHours.open) return [];
-        if (dayHours?.open_time && dayHours?.close_time) {
+        if (dayHours && !dayHours.open) {
+          if (!closedOverride) return [];
+        } else if (dayHours?.open_time && dayHours?.close_time) {
           const [oh, om] = dayHours.open_time.split(':').map(Number);
           const [ch, cm] = dayHours.close_time.split(':').map(Number);
           openMin  = oh * 60 + om;
@@ -1444,9 +1540,14 @@ export class RaumDetailComponent implements OnInit, OnDestroy {
   /** Reservierungs-Panel (linke Spalte) auf Tablet ein-/ausklappbar machen,
    *  damit auf dem iPad mehr Platz für den Tischplan bleibt. Auf Desktop
    *  und Mobile ohne Wirkung (dort per CSS ausgeblendet/ignoriert). State
-   *  liegt im LayoutService, damit der Toggle-Button in der Sidebar-Fußzeile
-   *  denselben Stand anzeigen/steuern kann. */
+   *  liegt im LayoutService (bleibt beim Seitenwechsel erhalten). Umschalten
+   *  über den Griff am rechten Rand des Panels. */
   resPanelCollapsed = this.layout.resPanelCollapsed;
+
+  toggleResPanel(): void {
+    this.closeMenu();
+    this.layout.toggleResPanel();
+  }
 
   tablePickerFor      = signal<string | null>(null);
   editingId           = signal<string | null>(null);
@@ -1752,16 +1853,8 @@ export class RaumDetailComponent implements OnInit, OnDestroy {
       });
     }
 
-    const f = this.statusFilter();
-    if (f === 'all') return list;
-    // 'active' = alles, was operativ noch im Restaurant ist:
-    // Geplant, eingecheckt, Standard-Dauer überschritten ("expired"),
-    // oder Tisch wird gerade gereinigt ("cleanup").
-    if (f === 'active') return list.filter(r =>
-      r.status === 'upcoming' || r.status === 'confirmed' || r.status === 'late' ||
-      r.status === 'seated'   || r.status === 'expired'  || r.status === 'cleanup'
-    );
-    return list.filter(r => r.status === f);
+    const match = STATUS_FILTER_MATCH[this.statusFilter()];
+    return list.filter(r => match.includes(r.status));
   });
 
   reservationsByTable = computed(() => {
@@ -2086,8 +2179,7 @@ export class RaumDetailComponent implements OnInit, OnDestroy {
   // Reihenfolge: Warteliste immer ganz oben (muss erst bestätigt werden,
   // unabhängig von der Uhrzeit), dann Abgelaufen, dann Verspätet, dann
   // Bevorstehend, dann Aktiv — der Rest (Reinigung/Beendet/Storniert/
-  // No-Show) ist untereinander egal. Gilt nur für die Standard-Sortierung —
-  // im Tab "Alle" mit aktivem Filter greift stattdessen die Filterung.
+  // No-Show) ist untereinander egal.
   private statusSortWeight(status: FloorReservationStatus): number {
     switch (status) {
       case 'upcoming':   return 0; // Warteliste ganz oben
@@ -2108,17 +2200,12 @@ export class RaumDetailComponent implements OnInit, OnDestroy {
   // dann in Stunden-Gruppen zusammenfassen — so bleibt die Status-Reihenfolge erhalten
   // und es gibt keine Vermischung von Bevorstehend und Aktiv in der Gruppen-Sortierung.
   timeGroups = computed<Array<{ hour: string; reservations: FloorReservation[] }>>(() => {
-    // default = Status-Gewicht primär, Uhrzeit asc sekundär (wie bisher).
-    // asc / desc = explizit vom Nutzer gewählt → rein nach Uhrzeit sortieren.
-    const dir = this.sortDir();
+    // Status-Gewicht primär, Uhrzeit aufsteigend sekundär. Die frühere
+    // manuelle Zeit-Sortierung (auf-/absteigend) im Filter-Panel ist entfallen.
     const sorted = [...this.filteredReservations()].sort((a, b) => {
-      if (dir === 'default') {
-        const sw = this.statusSortWeight(a.status) - this.statusSortWeight(b.status);
-        if (sw !== 0) return sw;
-        return a.time.localeCompare(b.time);
-      }
-      const timeCmp = a.time.localeCompare(b.time);
-      return dir === 'asc' ? timeCmp : -timeCmp;
+      const sw = this.statusSortWeight(a.status) - this.statusSortWeight(b.status);
+      if (sw !== 0) return sw;
+      return a.time.localeCompare(b.time);
     });
 
     // 2. In Stunden-Gruppen zusammenfassen.
@@ -2136,10 +2223,9 @@ export class RaumDetailComponent implements OnInit, OnDestroy {
     // Lösung: Warteliste/Abgelaufen-Einträge bekommen jeweils eine eigene
     // Stunden-Gruppe, getrennt von den "normalen" Einträgen derselben Stunde,
     // damit sie keine niedriger priorisierten Geschwister mit nach oben
-    // ziehen. Nur im Default-Sortiermodus relevant — bei explizitem
-    // Zeit-Sort (asc/desc) zählt ohnehin nur die Uhrzeit.
+    // ziehen.
     const isPromoted = (r: FloorReservation) =>
-      dir === 'default' && (r.status === 'upcoming' || r.status === 'expired');
+      r.status === 'upcoming' || r.status === 'expired';
 
     const groupOrder: string[] = [];
     const groupMap = new Map<string, FloorReservation[]>();
@@ -2415,7 +2501,11 @@ export class RaumDetailComponent implements OnInit, OnDestroy {
 
   openNewDialog(preset?: Partial<typeof this.form>) {
     // Nächsten verfügbaren Tag ermitteln — heute könnte schon vorbei sein
-    const startDate = this.firstAvailableDate(this.selectedDate());
+    // Bestätigte Buchung am geschlossenen Tag: genau diesen Tag nehmen statt
+    // zum nächsten offenen Tag zu springen.
+    const startDate = this.closedDayOverrideDate() === this.selectedDate()
+      ? this.selectedDate()
+      : this.firstAvailableDate(this.selectedDate());
     const [cy, cm] = startDate.split('-').map(Number);
     this.formDate.set(startDate);
     this.calendarYear.set(cy);
@@ -2465,9 +2555,10 @@ export class RaumDetailComponent implements OnInit, OnDestroy {
     } else {
       this.tablePreset = true;
     }
-    // Falls preset einen kombinierten guestName mitbringt → in vorname übernehmen
-    if (this.form.guestName && !this.form.vorname) {
-      this.form.vorname = this.form.guestName;
+    // Falls preset einen kombinierten guestName mitbringt → auf Vor-/Nachname
+    // verteilen (vorher komplett in vorname — dann fehlte der Pflicht-Nachname).
+    if (this.form.guestName && !this.form.vorname && !this.form.nachname) {
+      this.fillNameFields(this.form.guestName);
     }
     this.formDurationMinutes.set(this.form.durationMinutes);
     this.formError.set(null);
@@ -3021,6 +3112,7 @@ export class RaumDetailComponent implements OnInit, OnDestroy {
   }
 
   closeFormDialog() {
+    this.closedDayOverrideDate.set(null);
     this.newDialogOpen.set(false);
     this.editDialogOpen.set(false);
     this.editingId.set(null);
@@ -3032,6 +3124,65 @@ export class RaumDetailComponent implements OnInit, OnDestroy {
     this.showSuggestions.set(false);
     this.mobileStep.set(1);
     this.waitlistConversionEntryId = null;
+  }
+
+  /** Platzhaltername für Walk-ins ohne Gastdaten (identisch zum Backend-Fallback). */
+  private static readonly WALK_IN_FALLBACK_NAME = 'Walk-In';
+
+  /**
+   * Neuer Walk-in (nicht beim Bearbeiten — dort ist der Walk-In-Umschalter
+   * ausgeblendet und form.isWalkIn ohnehin false). Steuert, dass Vor-/Nachname
+   * keine Pflichtfelder sind.
+   */
+  isNewWalkIn(): boolean {
+    return this.form.isWalkIn && !this.editDialogOpen();
+  }
+
+  /**
+   * Namens-Pflichtfelder bei neuer (Nicht-Walk-in-)Reservierung folgen den
+   * Widget-Einstellungen → Pflichtfelder: "Name" (= Nachname) ist dort immer
+   * Pflicht, "Vorname" nur wenn aktiviert. Beim Bearbeiten nicht — dort steht
+   * der komplette Bestandsname im Vornamen-Feld (siehe openEditDialog), es
+   * reicht also weiterhin irgendein Name.
+   */
+  vornameRequired(): boolean {
+    if (this.editDialogOpen() || this.form.isWalkIn) return false;
+    return (this.tenantSettings.snapshot.widgetFunctional?.pflichtfelder ?? []).includes('vorname');
+  }
+
+  nachnameRequired(): boolean {
+    return !this.editDialogOpen() && !this.form.isWalkIn;
+  }
+
+  vornameMissing(): boolean {
+    if (!this.formSubmitAttempted() || this.form.vorname.trim()) return false;
+    return this.vornameRequired() || (this.editDialogOpen() && !this.form.nachname.trim());
+  }
+
+  nachnameMissing(): boolean {
+    if (!this.formSubmitAttempted() || this.form.nachname.trim()) return false;
+    return this.nachnameRequired() || (this.editDialogOpen() && !this.form.vorname.trim());
+  }
+
+  /** Fehlertext für fehlende Namensangaben, null wenn alles passt. */
+  private nameError(): string | null {
+    if (this.isNewWalkIn()) return null;
+    const vn = this.form.vorname.trim();
+    const nn = this.form.nachname.trim();
+    if (this.editDialogOpen()) return vn || nn ? null : 'Bitte gib einen Namen ein.';
+    if (this.nachnameRequired() && !nn) return 'Bitte gib einen Nachnamen ein.';
+    if (this.vornameRequired() && !vn) return 'Bitte gib einen Vornamen ein.';
+    return null;
+  }
+
+  /**
+   * Kompletten Namen auf die zwei Felder verteilen. Einzelnes Wort → Nachname,
+   * weil der Nachname bei neuen Reservierungen Pflicht ist (z. B. "Müller").
+   */
+  private fillNameFields(full: string): void {
+    const parts = full.trim().split(/\s+/).filter(Boolean);
+    this.form.vorname  = parts.length > 1 ? parts[0] : '';
+    this.form.nachname = parts.length > 1 ? parts.slice(1).join(' ') : (parts[0] ?? '');
   }
 
   nextMobileStep(): void {
@@ -3053,8 +3204,7 @@ export class RaumDetailComponent implements OnInit, OnDestroy {
       return /^\d{2}:\d{2}$/.test(this.form.time) && this.form.partySize >= 1;
     }
     if (step === 3) {
-      const name = [this.form.vorname.trim(), this.form.nachname.trim()].filter(Boolean).join(' ').trim();
-      return !!name;
+      return this.nameError() === null;
     }
     return true;
   }
@@ -3086,9 +3236,7 @@ export class RaumDetailComponent implements OnInit, OnDestroy {
   }
 
   selectGuest(guest: Guest): void {
-    const parts          = guest.name.trim().split(/\s+/);
-    this.form.vorname    = parts[0] ?? '';
-    this.form.nachname   = parts.slice(1).join(' ');
+    this.fillNameFields(guest.name);
     this.form.guestName  = guest.name;
     // Gast aus der Autocomplete-Liste: generierte Platzhalter-Adresse
     // (…@noemail.local, siehe openNewDialog) nicht übernehmen — Feld bleibt leer,
@@ -3219,10 +3367,13 @@ export class RaumDetailComponent implements OnInit, OnDestroy {
     this.formError.set(null);
     this.formSubmitAttempted.set(true);
 
-    // Vor- und Nachname zusammensetzen
+    // Vor- und Nachname zusammensetzen. Walk-ins: alle Gastdaten optional —
+    // ohne Namen wird mit demselben Platzhalter angelegt, den auch das Backend
+    // für source=walk_in ohne guest_name vergibt.
     this.form.guestName = [this.form.vorname.trim(), this.form.nachname.trim()].filter(Boolean).join(' ');
-    const name = this.form.guestName.trim();
-    if (!name) { this.formError.set('Bitte gib einen Namen ein.'); return; }
+    const name = this.form.guestName.trim() || (this.isNewWalkIn() ? RaumDetailComponent.WALK_IN_FALLBACK_NAME : '');
+    const nameErr = this.nameError();
+    if (nameErr || !name) { this.formError.set(nameErr ?? 'Bitte gib einen Namen ein.'); return; }
     if (this.form.partySize < 1) { this.formError.set('Personenanzahl muss mindestens 1 sein.'); return; }
     if (!/^\d{2}:\d{2}$/.test(this.form.time)) { this.formError.set('Bitte eine gültige Uhrzeit eingeben.'); return; }
 
@@ -3486,6 +3637,12 @@ export class RaumDetailComponent implements OnInit, OnDestroy {
     }
     this.reservationsService.setStatus(res.id, 'seated');
     this.getraenke.startTimer(res.id);
+    // Direkter Check-in gibt es nur mit Tisch, also aus "Geplant"/"Verspätet" —
+    // Rückweg ist daher immer "confirmed" (Verspätet setzt der Heartbeat neu).
+    this.offerUndo(res, 'raum_detail.undo_checked_in', () => {
+      this.getraenke.cancelTimer(res.id);
+      this.reservationsService.setStatus(res.id, 'confirmed');
+    });
   }
 
   assignTableAndCheckIn(tableId: number) {
@@ -3569,16 +3726,56 @@ export class RaumDetailComponent implements OnInit, OnDestroy {
    *   • Cleanup AUS → Status sofort auf 'completed'.
    */
   markCompleted(res: FloorReservation) {
+    const drinksDueAt = this.getraenke.dueAtFor(res.id);
     this.getraenke.cancelTimer(res.id);
     this.reservationsService.setStatus(
       res.id,
       this.timing.cleanupEnabled() ? 'cleanup' : 'completed',
     );
+    // Zurück auf "Am Tisch" (auch aus "Zeit abgelaufen" — den Status setzt der
+    // Heartbeat bei überschrittener Dauer direkt wieder). Getränke-Timer läuft
+    // mit seiner alten Restzeit weiter.
+    this.offerUndo(res, 'raum_detail.undo_completed', () => {
+      this.reservationsService.setStatus(res.id, 'seated');
+      if (drinksDueAt !== undefined) this.getraenke.restoreTimer(res.id, drinksDueAt);
+    });
   }
 
   /** Cleanup abbrechen / Tisch sofort als frei markieren. */
   markCleanupDone(res: FloorReservation) {
     this.reservationsService.setStatus(res.id, 'completed');
+    this.offerUndo(res, 'raum_detail.undo_table_free', () => {
+      this.reservationsService.setStatus(res.id, 'cleanup');
+    });
+  }
+
+  // ── Rückgängig-Meldung ────────────────────────────────────────────────
+  // Nach Einchecken / Abschließen / "Tisch frei" für 5 s eine Meldung mit
+  // "Rückgängig" — fängt Fehlklicks ab (z. B. Doppel-Tipp: der Abschließen-
+  // Button sitzt an derselben Stelle wie vorher der Check-in-Button), ohne den
+  // Normalablauf mit einer Rückfrage zu bremsen. Bewusst NICHT für No-Show/
+  // Storno: dort hängen Zähler, Auto-Sperre und Mails dran, und die
+  // Mitarbeiter-ID-Abfrage sichert sie bereits ab.
+  undoToast = signal<{ text: string; undo: () => void } | null>(null);
+  private undoTimer: ReturnType<typeof setTimeout> | null = null;
+
+  private offerUndo(res: FloorReservation, key: string, undo: () => void): void {
+    if (this.undoTimer) clearTimeout(this.undoTimer);
+    // Ohne Tisch (z. B. Gast an der Bar) gibt es eine Textvariante ohne Tischnummer.
+    const table = res.tableId ? this.tableNumberLabel(res.tableId) : '';
+    this.undoToast.set({
+      text: this.translate.instant(table ? key : `${key}_no_table`, { name: res.guestName, table }),
+      undo,
+    });
+    this.undoTimer = setTimeout(() => this.undoToast.set(null), 5000);
+  }
+
+  runUndo(): void {
+    const t = this.undoToast();
+    if (this.undoTimer) clearTimeout(this.undoTimer);
+    this.undoTimer = null;
+    this.undoToast.set(null);
+    t?.undo();
   }
 
   markNoShow(res: FloorReservation) {

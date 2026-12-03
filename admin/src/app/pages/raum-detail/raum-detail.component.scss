@@ -1188,6 +1188,20 @@
     opacity: 0.85;
   }
 
+  &__closed-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-top: 6px;
+    font-size: 12px;
+    color: $color-text-muted;
+    text-decoration: none;
+
+    mat-icon { font-size: 14px; width: 14px; height: 14px; }
+
+    &:hover { color: $color-primary; text-decoration: underline; }
+  }
+
   // Ganze Karte rot einfärben, wenn für den gewählten Tag eine ganztägige
   // Raum-Sperrzeit aktiv ist (siehe Raumplan → "Raum sperren").
   &--blocked {
@@ -5617,6 +5631,76 @@
   }
 }
 
+// ── Rückgängig-Meldung ───────────────────────────────────────────────────
+// Bewusst in beiden Themes dunkel (klassische Snackbar) — hebt sich so von
+// hellem wie dunklem Hintergrund ab. Unten mittig, über Plan und Liste.
+.undo-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  z-index: 1200;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  max-width: calc(100vw - 32px);
+  padding: 10px 10px 10px 18px;
+  background: #1f2633;
+  color: #ffffff;
+  border-radius: 10px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
+  font-size: 14px;
+  animation: undo-toast-in 0.18s ease-out;
+
+  &__text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &__btn {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 14px;
+    border: none;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.10);
+    color: #ffc107;
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+
+    mat-icon { font-size: 18px; width: 18px; height: 18px; }
+
+    &:hover { background: rgba(255, 255, 255, 0.18); }
+  }
+}
+
+@keyframes undo-toast-in {
+  from { opacity: 0; transform: translate(-50%, 8px); }
+  to   { opacity: 1; transform: translate(-50%, 0); }
+}
+
+// ── Dauer-Schnellwahl (Chips + ±15-min-Stepper) ──────────────────────────
+.rf-duration {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+
+  &__chip { flex: 1 1 0; }
+
+  &__value {
+    min-width: 84px;
+    text-align: center;
+    font-size: 14px;
+    font-weight: 700;
+  }
+}
+
 // ── Mobile-Header: kompakter Titel + Menü-Button ─────────────────────────
 // Basis-Regel (unconditional) MUSS hier VOR der @media-Regel stehen, die
 // gleich unten "display: flex/block" setzt — sonst gewinnt bei gleicher
@@ -5759,6 +5843,19 @@
 .rf-mob-nav { display: none !important; }
 .rf-desktop-actions { display: flex !important; }
 
+// Hauptaktion des Reservierungsdialogs (Anlegen/Speichern) gefüllt in der
+// Theme-Primärfarbe (hell: Blau, dim/dark: Akzent-Gelb) — vorher nur
+// transparent getönt und damit unauffälliger als Umschalter/Tischauswahl.
+.rf-desktop-actions .dialog__btn--primary {
+  background: var(--btn-primary-bg);
+  color: var(--btn-primary-fg);
+  border: none;
+  font-weight: 700;
+
+  &:hover:not(:disabled) { background: var(--btn-primary-bg-hover); }
+  &:disabled { opacity: 0.6; cursor: default; }
+}
+
 // ── Tablet-Layout (641px – 1200px) ───────────────────────────────────────
 // Obergrenze einheitlich mit Sidebar-Standard-Einklapplogik halten (siehe
 // sidebar.component.ts) — ab 1200px ist alles wie auf Desktop aufgeklappt.
@@ -5873,9 +5970,73 @@
 // ── Reservierungs-Panel aufklappbar machen ─────────────────────────────────
 // Ab 641px (Tablet UND Desktop) nutzbar — auf Mobile (≤640px) ist die Spalte
 // eh ausgeblendet bzw. erzwungen einspaltig (siehe ≤640px-Block), da macht
-// Ein-/Ausklappen keinen Sinn. Der Toggle-Button selbst sitzt fest in der
-// Sidebar-Fußzeile, siehe sidebar.component.html/.scss.
+// Ein-/Ausklappen keinen Sinn. Umschalten über .res-panel__handle.
+.res-panel__handle { display: none; }
+
 @media (min-width: 641px) {
+  // Ausgeklappt: runder Griff auf der rechten Kante des Panels (halb über dem
+  // Plan) — auf derselben Höhe wie der Einklapp-Pfeil der Sidebar
+  // (.sidebar__toggle, Mitte ~68px über dem unteren Rand: Restaurant-Zeile
+  // ~47px + halbe Toggle-Höhe 20px), damit beide Pfeile auf einer Linie liegen.
+  // Ändert sich die Sidebar-Fußzeile, diesen Wert mitziehen.
+  .res-panel__handle {
+    position: absolute;
+    bottom: calc(68px - 14px);
+    right: -14px;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border-radius: 50%;
+    border: 1px solid $color-border;
+    background: $color-surface;
+    color: $color-text-muted;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s, border-color 0.15s;
+
+    mat-icon { font-size: 20px; width: 20px; height: 20px; }
+
+    &:hover {
+      color: $color-text-on-dark;
+      border-color: rgba(var(--color-primary-rgb), 0.5);
+    }
+  }
+
+  // Eingeklappt: der ganze 44px-Streifen ist klickbar (große Touch-Fläche).
+  // Pfeil unten auf derselben Höhe wie oben beschrieben (20px-Icon →
+  // padding-bottom 58px), Anzahl aktiver Reservierungen direkt darüber.
+  .res-panel--collapsed > .res-panel__handle {
+    position: static;
+    flex-direction: column-reverse;
+    justify-content: flex-start;
+    gap: 6px;
+    width: 100%;
+    height: 100%;
+    padding-bottom: 58px;
+    border: none;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+
+    &:hover { background: rgba(var(--color-text-rgb), 0.05); }
+  }
+
+  .res-panel__handle-count {
+    min-width: 20px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: var(--accent-soft-bg);
+    color: $color-accent-text;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1.6;
+    text-align: center;
+  }
+
   .raum-detail__body {
     transition: grid-template-columns 0.2s ease;
 
@@ -5887,7 +6048,7 @@
   .res-panel--collapsed {
     overflow: hidden;
 
-    > * {
+    > *:not(.res-panel__handle) {
       display: none;
     }
   }
@@ -6260,21 +6421,9 @@
     gap: 8px;
   }
 
-  &__chips {
-    flex: 1;
-    min-width: 0;
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    background: transparent;
-    border-bottom: 1px solid rgba(var(--color-text-rgb), 0.10);
-    gap: 0;
-  }
-
-  // Icon-Button, der die Tabs zur Suche umschaltet — bewusst außerhalb des
-  // Grids, damit die 3 Status-Tabs ihre gewohnte Breite behalten.
+  // Icon-Button, der den Filter-Button zur Suche umschaltet.
   &__search-toggle {
     flex-shrink: 0;
-    margin-bottom: 1px; // gleicht die Trennlinie unter den Tabs optisch aus
 
     svg { width: 18px; height: 18px; }
   }
@@ -6335,13 +6484,11 @@
   }
 }
 
-// ── Filter-Toggle ────────────────────────────────────────────────────────────
-.filter-toggle-wrap {
-  padding: 0 14px 6px;
-}
-
+// ── Status-Filter-Dropdown (Button) ─────────────────────────────────────────
+// Zeigt den aktiven Filter samt Zähler; klappt das Filter-Panel auf.
 .filter-toggle-btn {
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -6363,7 +6510,14 @@
     flex-shrink: 0;
   }
 
-  > span { flex: 1; text-align: left; }
+  > span:not(.filter-panel__count) {
+    flex: 1;
+    min-width: 0;
+    text-align: left;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
 
   &:hover {
     background: rgba(var(--color-primary-rgb), 0.08);
@@ -6382,36 +6536,17 @@
     font-size: 16px !important;
     width: 16px !important;
     height: 16px !important;
-    margin-left: auto;
     transition: transform 0.2s ease;
   }
 }
 
-// ── Filter-Panel ─────────────────────────────────────────────────────────────
+// ── Filter-Panel (aufgeklappt) ───────────────────────────────────────────────
 .filter-panel {
-  margin: 0 14px 8px;
+  margin: -8px 14px 12px;
   padding: 12px 14px;
   background: rgba(0, 0, 0, 0.18);
   border: 1px solid $color-border;
   border-radius: 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-
-  &__group {
-    display: flex;
-    flex-direction: column;
-    gap: 0;
-  }
-
-  &__label {
-    font-size: 10px;
-    font-weight: 700;
-    color: $color-text-muted;
-    text-transform: uppercase;
-    letter-spacing: 0.07em;
-    margin-bottom: 10px;
-  }
 
   &__chips {
     display: flex;
@@ -6440,7 +6575,6 @@
         color: $color-text-on-dark;
       }
 
-      // Aktiv: Fläche + kräftigerer Rahmen statt Unterstrich
       &--active {
         background: var(--accent-soft-bg);
         border-color: var(--accent-soft-border);
@@ -6744,13 +6878,7 @@
     border-color: rgba(0, 0, 0, 0.10);
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
 
-    &__label {
-      color: rgba(0, 0, 0, 0.40);
-    }
-
     // Pills im Panel: weißer Grund + Rahmen, Fläche nur im Aktiv-Zustand.
-    // border-bottom-color muss explizit zurückgesetzt werden, sonst schlägt
-    // die blaue Tab-Unterstreichung aus .sub-filter__chip--active durch.
     &__chips .sub-filter__chip {
       background: #ffffff;
       border-color: rgba(0, 0, 0, 0.16);
@@ -6767,22 +6895,6 @@
         color: #000000;
       }
     }
-  }
-
-  // ── Status-Bar Chips (Aktiv / Verspätet / …) ─────────────────────────────
-  .sub-filter__chip {
-    color: rgba(0, 0, 0, 0.40);
-
-    &:hover {
-      color: rgba(0, 0, 0, 0.70);
-    }
-  }
-
-  .sub-filter__chip--active {
-    color: #000000;
-    border-bottom-color: var(--color-primary);
-    // Der gelbe Glow aus dem Basis-Style passt nicht zum blauen Indikator
-    filter: none;
   }
 
   // ── Filter-Panel Count-Badge (Anzahl neben Chips) ─────────────────────────
@@ -6961,6 +7073,13 @@
       border-color: rgba(var(--color-primary-rgb), 0.40);
       color: var(--color-primary);
       &:hover { background: rgba(var(--color-primary-rgb), 0.18); border-color: rgba(var(--color-primary-rgb), 0.65); }
+    }
+    // Hauptaktion auch im Hellmodus gefüllt (siehe .rf-desktop-actions oben)
+    .rf-desktop-actions .dialog__btn--primary {
+      background: var(--btn-primary-bg);
+      border: none;
+      color: var(--btn-primary-fg);
+      &:hover:not(:disabled) { background: var(--btn-primary-bg-hover); }
     }
   }
 

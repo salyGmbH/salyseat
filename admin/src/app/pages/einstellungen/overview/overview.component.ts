@@ -13,6 +13,12 @@ interface SettingsItem {
   addonKey?: string;
 }
 
+interface SettingsGroup {
+  /** i18n-Key der Gruppen-Überschrift */
+  title: string;
+  items: SettingsItem[];
+}
+
 @Component({
   selector: 'app-overview',
   standalone: true,
@@ -64,39 +70,62 @@ export class OverviewComponent {
     return item.requiresFeature ? this.plan.minPlanLabel(item.requiresFeature) : '';
   }
 
-  rows(): number {
-    return Math.ceil(this.items.length / 3);
-  }
-
-  items: SettingsItem[] = [
-    { label: 'settings.abo',               route: 'abo',                    icon: 'workspace_premium' },  // Abo & Pakete
-    { label: 'settings.general',           route: 'allgemein',              icon: 'tune' },               // Allgemeine Einstellungen
-    // Gäste-Bewertungen bewusst NICHT als Kachel: die Seite hängt bereits als
-    // eigener Punkt in der linken Navigation (sidebar.component.html) — inkl.
-    // Ungelesen-Zähler. Die Route /einstellungen/bewertungen bleibt bestehen.
-    { label: 'settings.permissions',       route: 'rechte',                 icon: 'admin_panel_settings' },// Berechtigungen
-    { label: 'settings.emails',            route: 'emails',                 icon: 'mail',          requiresFeature: 'email-design' }, // E-Mails
-    // Gutschein-Designer bewusst NICHT als Kachel — gleicher Grund wie bei den
-    // Bewertungen darüber: die Seite hängt als Unterpunkt von "Gutscheine" in
-    // der linken Navigation (sidebar.component.html, Zeile mit
-    // /einstellungen/gutschein-designer). Zwei Wege zu derselben Seite, von
-    // denen einer unter "Einstellungen" einsortiert ist, obwohl die Seite dort
-    // nicht mehr hingehört. Die Route bleibt bestehen.
-    { label: 'Kalender-Sync',              route: 'kalender-sync',          icon: 'event' }, // Kalender-Sync (Google/iCal)
-    { label: 'settings.customers',         route: 'kunden',                 icon: 'groups' },             // Kunden / Gäste
-    { label: 'settings.login',             route: 'login',                  icon: 'lock' },               // Login & Sicherheit (Sitzungsdauer, Passwort ändern)
-    { label: 'settings.staff',             route: 'mitarbeiter',            icon: 'group' },              // Mitarbeiterverwaltung
-    { label: 'settings.opening_hours',     route: 'oeffnungszeiten',        icon: 'schedule' },           // Öffnungszeiten
-    { label: 'settings.packages',          route: 'packages',               icon: 'inventory_2',    addonKey: 'packages' }, // Packages
-    { label: 'PMS Integration',            route: 'pms-anbindung',          icon: 'hotel',  addonKey: 'pms' }, // PMS Integration
-    { label: 'settings.reservations',      route: 'reservierungen',         icon: 'event_available' },    // Reservierungen
-    { label: 'settings.reservation_list',  route: 'reservierungsliste',     icon: 'list_alt' },           // Reservierungsliste
-    { label: 'settings.menu',              route: 'speisekarte',            icon: 'menu_book',      addonKey: 'speisekarte' }, // Speisekarte
-    { label: 'settings.languages',         route: 'sprachen',               icon: 'translate' },          // Sprachen
-    { label: 'settings.status_labels',     route: 'status-kennzeichnungen', icon: 'flag' },               // Status, Hinweise & Gäste-Typen
-    { label: 'WhatsApp-Reservierung',      route: 'whatsapp-anbindung',     icon: 'chat',   addonKey: 'whatsapp' }, // WhatsApp-Reservierung
-    { label: 'settings.widget_settings',   route: 'widget-einstellungen',   icon: 'widgets' },            // Widget Einstellungen
-    { label: 'settings.widget_designer',   route: 'widget',                 icon: 'palette' },            // Widget-Designer
-    { label: 'settings.payments',          route: 'kreditkarte',            icon: 'credit_card' },        // Zahlungen & Stripe
+  /**
+   * Kacheln nach Aufgabe gruppiert statt alphabetisch: alphabetisch riss
+   * Zusammengehöriges auseinander (z. B. standen die beiden "Online-Buchung"-
+   * Seiten, Zahlungen und E-Mails weit verstreut). Innerhalb einer Gruppe
+   * bewusst feste Reihenfolge nach Häufigkeit der Nutzung, nicht alphabetisch.
+   *
+   * Bewusst KEINE Kacheln (stehen in der linken Navigation, Routen bleiben):
+   *  - Bewertungen (inkl. Ungelesen-Zähler)
+   *  - Gutschein-Designer (Unterpunkt von "Gutscheine")
+   *  - Reservierungsliste ("Reservierungen") und Kunden ("Kunden") —
+   *    tägliche Arbeit, keine Einstellung.
+   */
+  readonly groups: SettingsGroup[] = [
+    {
+      title: 'settings.group_operations',
+      items: [
+        { label: 'settings.opening_hours',     route: 'oeffnungszeiten',        icon: 'schedule' },
+        { label: 'settings.reservations',      route: 'reservierungen',         icon: 'event_available' },    // Buchungsregeln (Dauer, Clean-up) — nicht die Reservierungsliste
+        { label: 'settings.status_labels',     route: 'status-kennzeichnungen', icon: 'flag' },               // Status, Hinweise & Gäste-Typen
+        { label: 'settings.packages',          route: 'packages',               icon: 'inventory_2',    addonKey: 'packages' },
+      ],
+    },
+    {
+      title: 'settings.group_online',
+      items: [
+        { label: 'settings.widget_settings',   route: 'widget-einstellungen',   icon: 'widgets' },            // Online-Buchung: Einstellungen (Widget-Regeln)
+        { label: 'settings.widget_designer',   route: 'widget',                 icon: 'palette' },            // Online-Buchung: Aussehen (Widget-Designer)
+        { label: 'settings.payments',          route: 'kreditkarte',            icon: 'credit_card' },        // Zahlungen & Stripe
+        { label: 'settings.emails',            route: 'emails',                 icon: 'mail',          requiresFeature: 'email-design' },
+        { label: 'settings.menu',              route: 'speisekarte',            icon: 'menu_book',      addonKey: 'speisekarte' },
+        { label: 'Virtueller Rundgang',        route: 'rundgang',               icon: '360',            addonKey: 'rundgang' },    // 360°-Rundgang fürs Widget
+      ],
+    },
+    {
+      title: 'settings.group_team',
+      items: [
+        { label: 'settings.staff',             route: 'mitarbeiter',            icon: 'group' },
+        { label: 'settings.permissions',       route: 'rechte',                 icon: 'admin_panel_settings' },
+        { label: 'settings.login',             route: 'login',                  icon: 'lock' },               // Login & Sicherheit (Sitzungsdauer, Passwort ändern)
+      ],
+    },
+    {
+      title: 'settings.group_integrations',
+      items: [
+        { label: 'Kalender-Sync',              route: 'kalender-sync',          icon: 'event' },              // Google/iCal
+        { label: 'PMS Integration',            route: 'pms-anbindung',          icon: 'hotel',          addonKey: 'pms' },
+        { label: 'WhatsApp-Reservierung',      route: 'whatsapp-anbindung',     icon: 'chat',           addonKey: 'whatsapp' },
+      ],
+    },
+    {
+      title: 'settings.group_account',
+      items: [
+        { label: 'settings.abo',               route: 'abo',                    icon: 'workspace_premium' },  // Abo & Pakete
+        { label: 'settings.general',           route: 'allgemein',              icon: 'tune' },               // Darstellung, gebuchte Module
+        { label: 'settings.languages',         route: 'sprachen',               icon: 'translate' },
+      ],
+    },
   ];
 }

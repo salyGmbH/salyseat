@@ -154,6 +154,10 @@ class ShiftPlanController extends AbstractController
         if ($employeeId === '' || $type === '') {
             return $this->json(['error' => 'employee_id und type sind erforderlich.'], Response::HTTP_UNPROCESSABLE_ENTITY);
         }
+        $employeeId = $this->knownEmployeeId($employeeId, $tenant);
+        if ($employeeId === null) {
+            return $this->unknownEmployee();
+        }
 
         $startTime = ($data['start_time'] ?? '') !== '' ? (string) $data['start_time'] : null;
         $endTime   = ($data['end_time']   ?? '') !== '' ? (string) $data['end_time']   : null;
@@ -203,7 +207,8 @@ class ShiftPlanController extends AbstractController
             return $this->json(['error' => 'Array erwartet.'], Response::HTTP_UNPROCESSABLE_ENTITY);
         }
 
-        $result = [];
+        $result   = [];
+        $staffIds = null; // erst bei Bedarf einmal laden
         foreach ($items as $data) {
             try {
                 $date = new \DateTimeImmutable((string) ($data['date'] ?? ''));
@@ -214,6 +219,10 @@ class ShiftPlanController extends AbstractController
             $employeeId = trim((string) ($data['employee_id'] ?? ''));
             $type       = trim((string) ($data['type']        ?? ''));
             if ($employeeId === '' || $type === '') continue;
+            // Unbekannte/fremde Mitarbeiter überspringen wie andere ungültige Zeilen —
+            // z. B. Vorlage, die noch einen inzwischen gelöschten Mitarbeiter enthält.
+            $employeeId = $this->knownEmployeeId($employeeId, $tenant, $staffIds ??= $this->staffIdSet($tenant));
+            if ($employeeId === null) continue;
 
             $startTime = ($data['start_time'] ?? '') !== '' ? (string) $data['start_time'] : null;
             $endTime   = ($data['end_time']   ?? '') !== '' ? (string) $data['end_time']   : null;
@@ -301,6 +310,10 @@ class ShiftPlanController extends AbstractController
         if ($employeeId === '') {
             return $this->json(['error' => 'employee_id erforderlich.'], Response::HTTP_UNPROCESSABLE_ENTITY);
         }
+        $employeeId = $this->knownEmployeeId($employeeId, $tenant);
+        if ($employeeId === null) {
+            return $this->unknownEmployee();
+        }
 
         $fmt    = $this->shiftFormatter($tenant);
         $before = $fmt->describe($shift);
@@ -349,6 +362,10 @@ class ShiftPlanController extends AbstractController
 
         if ($employeeId === '' || $weekday < 0 || $weekday > 6 || $type === '') {
             return $this->json(['error' => 'employee_id, weekday (0-6) und type erforderlich.'], Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+        $employeeId = $this->knownEmployeeId($employeeId, $tenant);
+        if ($employeeId === null) {
+            return $this->unknownEmployee();
         }
 
         $avail = $this->em->getRepository(ShiftAvailability::class)->findOneBy([
@@ -515,6 +532,11 @@ class ShiftPlanController extends AbstractController
     {
         $tenant = $this->requireTenant($user);
         if ($tenant === null) return $this->noTenant();
+
+        $employeeId = $this->knownEmployeeId($employeeId, $tenant);
+        if ($employeeId === null) {
+            return $this->unknownEmployee();
+        }
 
         $data = json_decode($request->getContent(), true) ?? [];
         $rate = isset($data['hourly_rate']) ? (float) $data['hourly_rate'] : null;
@@ -1081,6 +1103,11 @@ class ShiftPlanController extends AbstractController
         if ($from === '' || $to === '') {
             return $this->json(['error' => 'from_employee_id und to_employee_id erforderlich.'], Response::HTTP_UNPROCESSABLE_ENTITY);
         }
+        $from = $this->knownEmployeeId($from, $tenant);
+        $to   = $this->knownEmployeeId($to, $tenant);
+        if ($from === null || $to === null) {
+            return $this->unknownEmployee();
+        }
 
         $note = ($data['note'] ?? '') !== '' ? (string) $data['note'] : null;
         $swap = new ShiftSwapRequest($tenant, $from, $to, $date, $note);
@@ -1247,6 +1274,43 @@ class ShiftPlanController extends AbstractController
         $s = $this->em->getRepository(Staff::class)->find($uuid);
         if ($s === null || $s->getTenant()->getId()->toRfc4122() !== $tenant->getId()->toRfc4122()) return null;
         return $s;
+    }
+
+    /**
+     * employee_id aus dem Request gegen die Mitarbeiter DIESES Tenants prüfen.
+     *
+     * Vorher wurde jeder beliebige Text gespeichert — u. a. landeten so die
+     * Demo-Mitarbeiter des Frontends ("demo-1" …) als echte Verfügbarkeiten in
+     * der DB, und eine ID eines fremden Tenants wäre ebenfalls angenommen worden.
+     * Liefert die normalisierte ID (RFC4122, klein) zurück, damit Lookups per
+     * employeeId nicht an Groß-/Kleinschreibung scheitern; null = unbekannt.
+     *
+     * @param array<string, true>|null $staffIds vorab geladene IDs (Bulk), sonst Einzel-Lookup
+     */
+    private function knownEmployeeId(string $employeeId, Tenant $tenant, ?array $staffIds = null): ?string
+    {
+        if ($staffIds !== null) {
+            if (!Uuid::isValid($employeeId)) return null;
+            $normalized = Uuid::fromString($employeeId)->toRfc4122();
+            return isset($staffIds[$normalized]) ? $normalized : null;
+        }
+
+        return $this->resolveStaff($employeeId, $tenant)?->getId()->toRfc4122();
+    }
+
+    /** @return array<string, true> IDs aller Mitarbeiter des Tenants (für Bulk-Prüfung ohne N Queries) */
+    private function staffIdSet(Tenant $tenant): array
+    {
+        $ids = [];
+        foreach ($this->em->getRepository(Staff::class)->findBy(['tenant' => $tenant]) as $s) {
+            $ids[$s->getId()->toRfc4122()] = true;
+        }
+        return $ids;
+    }
+
+    private function unknownEmployee(): JsonResponse
+    {
+        return $this->json(['error' => 'Mitarbeiter nicht gefunden. Bitte die Seite neu laden.'], Response::HTTP_UNPROCESSABLE_ENTITY);
     }
 
     /** @return array<string, string> employeeId (RFC4122) => Name */

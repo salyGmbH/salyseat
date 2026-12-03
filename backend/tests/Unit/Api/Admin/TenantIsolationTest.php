@@ -54,6 +54,20 @@ final class TenantIsolationTest extends TestCase
         $this->venueB = new Venue($this->tenantB, 'Saal B', 'restaurant');
     }
 
+    /**
+     * Audit-Abhängigkeiten der Controller: echte (finale) Klassen mit Stub-Repositories —
+     * für die Mandantentrennung ist nur relevant, dass sie nicht stören.
+     */
+    private function actorResolver(): AuditActorResolver
+    {
+        return new AuditActorResolver($this->createStub(DoctrineStaffRepository::class));
+    }
+
+    private function auditLogger(): AuditLogger
+    {
+        return new AuditLogger($this->createStub(AuditLogRepositoryInterface::class), new NullLogger(), new StaffIdCheckPolicy());
+    }
+
     private function reservationIn(Venue $venue): Reservation
     {
         $r = new Reservation(
@@ -61,8 +75,8 @@ final class TenantIsolationTest extends TestCase
             guestName:  'Max Mustermann',
             guestEmail: 'max@example.com',
             partySize:  2,
-            startsAt:   new \DateTimeImmutable('2026-12-02 19:00:00'),
-            endsAt:     new \DateTimeImmutable('2026-12-02 21:00:00'),
+            startsAt:   new \DateTimeImmutable('2026-12-03 19:00:00'),
+            endsAt:     new \DateTimeImmutable('2026-12-03 21:00:00'),
         );
         $r->setPaymentIntent('pi_test_123', 'manual');
         $r->markPaymentAuthorized(); // setPaymentIntent() setzt nur 'pending'; 'authorized' kommt vom Stripe-Webhook
@@ -99,7 +113,8 @@ final class TenantIsolationTest extends TestCase
         $controller = $this->withContainer(new ReservationPaymentController(
             $gateway,
             $this->emReturning($this->reservationIn($this->venueB)),
-            ...$this->auditDeps(),
+            $this->actorResolver(),
+            $this->auditLogger(),
         ));
 
         $response = $controller->capture('0190f0a0-0000-7000-8000-000000000001', new Request(), $this->adminA);
@@ -115,7 +130,8 @@ final class TenantIsolationTest extends TestCase
         $controller = $this->withContainer(new ReservationPaymentController(
             $gateway,
             $this->emReturning($this->reservationIn($this->venueB)),
-            ...$this->auditDeps(),
+            $this->actorResolver(),
+            $this->auditLogger(),
         ));
 
         $response = $controller->release('0190f0a0-0000-7000-8000-000000000001', new Request(), $this->adminA);
@@ -129,7 +145,7 @@ final class TenantIsolationTest extends TestCase
         $gateway->expects(self::once())->method('capturePayment')->with('pi_test_123');
 
         $em = $this->emReturning($this->reservationIn($this->venueA));
-        $controller = $this->withContainer(new ReservationPaymentController($gateway, $em, ...$this->auditDeps()));
+        $controller = $this->withContainer(new ReservationPaymentController($gateway, $em, $this->actorResolver(), $this->auditLogger()));
 
         $response = $controller->capture('0190f0a0-0000-7000-8000-000000000001', new Request(), $this->adminA);
 
@@ -144,7 +160,8 @@ final class TenantIsolationTest extends TestCase
         $controller = $this->withContainer(new ReservationPaymentController(
             $gateway,
             $this->emReturning($this->reservationIn($this->venueA)),
-            ...$this->auditDeps(),
+            $this->actorResolver(),
+            $this->auditLogger(),
         ));
 
         $platformAdmin = new User('platform@example.com', ['ROLE_PLATFORM_ADMIN']);
@@ -217,7 +234,8 @@ final class TenantIsolationTest extends TestCase
         $controller = $this->withContainer(new TenantSettingsController(
             $tenants,
             $this->createStub(DoctrineStaffRepository::class),
-            ...$this->auditDeps(),
+            $this->actorResolver(),
+            $this->auditLogger(),
         ));
 
         $controller->put($this->adminA, new Request(content: json_encode([
@@ -230,14 +248,5 @@ final class TenantIsolationTest extends TestCase
         self::assertSame(['reviews'], $saved['addons']);
         self::assertArrayNotHasKey('_publicKey', $saved);
         self::assertSame(['layout' => 'sidebar'], $saved['widgetDesign']);
-    }
-
-    /** AuditActorResolver/AuditLogger sind final → echte Instanzen mit Stub-Abhängigkeiten. */
-    private function auditDeps(): array
-    {
-        return [
-            new AuditActorResolver($this->createStub(DoctrineStaffRepository::class)),
-            new AuditLogger($this->createStub(AuditLogRepositoryInterface::class), new NullLogger(), new StaffIdCheckPolicy()),
-        ];
     }
 }

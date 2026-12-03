@@ -69,6 +69,41 @@
   color: $color-text-muted;
 }
 
+// Hinweis beim ersten Entsperren (Nummer des Start-Admins) — Systemfarbe Primär
+.admin-hint {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  text-align: left;
+  font: inherit;
+  font-size: 13px;
+  color: $color-text-on-dark;
+  background: rgba(var(--color-primary-rgb), 0.1);
+  border: 1px solid rgba(var(--color-primary-rgb), 0.35);
+  border-radius: 10px;
+  cursor: pointer;
+  transition: background 0.15s ease;
+
+  &:hover { background: rgba(var(--color-primary-rgb), 0.16); }
+
+  mat-icon {
+    flex-shrink: 0;
+    font-size: 18px; width: 18px; height: 18px;
+    color: var(--color-primary);
+  }
+
+  strong { font-family: monospace; font-size: 14px; letter-spacing: 1px; }
+
+  small {
+    display: block;
+    margin-top: 2px;
+    font-size: 11px;
+    color: $color-text-muted;
+  }
+}
+
 .field {
   display: flex;
   flex-direction: column;

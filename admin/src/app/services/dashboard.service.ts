@@ -23,6 +23,12 @@ export interface DashboardStats {
   free_seats?:     number;
   total_capacity?: number;
   revenue_today?:  number;
+  /** Essenswünsche heute — null/fehlt, wenn das Add-on "Speisekarte" nicht gebucht ist. */
+  preorders_today?: {
+    reservations: number;
+    dishes: number;
+    top: { name: string; quantity: number }[];
+  } | null;
 }
 
 @Injectable({ providedIn: 'root' })

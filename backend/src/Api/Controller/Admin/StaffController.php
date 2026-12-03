@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Api\Controller\Admin;
 
 use App\Module\Shift\Application\Service\DatevEmployeeDataEraser;
+use App\Module\Staff\Application\Query\BootstrapAdminNumberQuery;
 use App\Module\Staff\Domain\Entity\Staff;
 use App\Module\Staff\Infrastructure\Persistence\DoctrineStaffRepository;
 use App\Module\Tenant\Domain\Entity\Tenant;
@@ -43,6 +44,21 @@ class StaffController extends AbstractController
         }
 
         return $this->json(array_map($this->serialize(...), $this->repo->findByTenant($tenant)));
+    }
+
+    /**
+     * Hinweis für den Entsperren-Dialog: Nummer des Start-Admins, solange er der
+     * einzige Mitarbeiter ist (sonst null) — s. BootstrapAdminNumberQuery.
+     */
+    #[Route('/unlock-hint', name: 'admin_staff_unlock_hint', methods: ['GET'])]
+    public function unlockHint(#[CurrentUser] User $user, BootstrapAdminNumberQuery $bootstrapAdmin): JsonResponse
+    {
+        $tenant = $user->getTenant();
+        if ($tenant === null) {
+            return $this->json(['error' => 'Kein Tenant.'], Response::HTTP_FORBIDDEN);
+        }
+
+        return $this->json(['employeeNumber' => $bootstrapAdmin($tenant)]);
     }
 
     #[Route('/verify', name: 'admin_staff_verify', methods: ['POST'])]

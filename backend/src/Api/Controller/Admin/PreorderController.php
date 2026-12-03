@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Api\Controller\Admin;
 
+use App\Module\Tenant\Application\Menu\PreorderMenuSource;
 use App\Module\User\Domain\Entity\User;
 use App\Module\Venue\Domain\Entity\Venue;
 use Doctrine\DBAL\Connection;
@@ -128,7 +129,7 @@ class PreorderController extends AbstractController
         // kommen ans Ende, dort nach Menge.
         $order = [];
         $pos   = 0;
-        foreach ($tenant->getUiSettings()['speisekarteKonfiguration']['sections'] ?? [] as $section) {
+        foreach (PreorderMenuSource::sections($tenant->getUiSettings() ?? []) as $section) {
             foreach (is_array($section) ? ($section['gerichte'] ?? []) : [] as $g) {
                 if (is_array($g) && ($g['id'] ?? '') !== '') {
                     $order[(string) $g['id']] = $pos++;

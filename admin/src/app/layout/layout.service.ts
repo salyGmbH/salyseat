@@ -8,13 +8,11 @@ export class LayoutService {
   closeMobile() { this.mobileOpen.set(false); }
   toggleMobile() { this.mobileOpen.update(v => !v); }
 
-  // ─── Reservierungs-Panel-Toggle (raum-detail) ───────────────────────────
-  // Der Toggle-Button lebt fest in der Sidebar-Fußzeile (immer an gleicher
-  // Stelle sichtbar), soll aber nur erscheinen, während die raum-detail-Seite
-  // aktiv ist. Daher hier zentral im LayoutService statt lokal in der
-  // Komponente, damit Sidebar und raum-detail denselben State teilen.
+  // ─── Reservierungs-Panel ein-/ausgeklappt (raum-detail) ─────────────────
+  // Zentral im LayoutService, damit der Zustand beim Verlassen und erneuten
+  // Öffnen der Raumansicht erhalten bleibt. Der Griff dafür sitzt direkt am
+  // Panel (raum-detail.component.html, .res-panel__handle).
   resPanelCollapsed = signal(false);
-  resPanelToggleVisible = signal(false);
 
   toggleResPanel() { this.resPanelCollapsed.update(v => !v); }
 }

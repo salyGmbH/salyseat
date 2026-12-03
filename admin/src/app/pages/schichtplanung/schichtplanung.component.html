@@ -51,7 +51,9 @@
       <button class="sp__btn sp__btn--ghost" (click)="openSendPdf()">
         <mat-icon>forward_to_inbox</mat-icon> {{ 'shift.send_pdf' | translate }}
       </button>
-      <button class="sp__btn sp__btn--ghost" (click)="sidebarOpen.set(!sidebarOpen())">
+      <button class="sp__btn sp__btn--ghost" (click)="sidebarOpen.set(!sidebarOpen())"
+              [title]="(sidebarOpen() ? 'shift.panel_collapse' : 'shift.panel_expand') | translate"
+              [attr.aria-label]="(sidebarOpen() ? 'shift.panel_collapse' : 'shift.panel_expand') | translate">
         <mat-icon>{{ sidebarOpen() ? 'menu_open' : 'menu' }}</mat-icon>
       </button>
       @if (viewMode() === 'week') {
@@ -100,6 +102,11 @@
         <button class="sp__sidebar-tab" [class.active]="sidebarTab() === 'settings'"
                 (click)="sidebarTab.set('settings')">
           <mat-icon>tune</mat-icon> {{ 'shift.tab_settings' | translate }}
+        </button>
+        <!-- Einklappen direkt am Bereich — der Knopf oben in der Toolbar allein
+             war als Ein-/Ausklapp-Funktion nicht zu erkennen. -->
+        <button type="button" class="sp__sidebar-collapse" (click)="sidebarOpen.set(false)" aria-expanded="true">
+          {{ 'shift.panel_collapse' | translate }} <mat-icon>expand_less</mat-icon>
         </button>
       </div>
 
@@ -156,47 +163,51 @@
 
       <!-- ════ TAB: Verfügbarkeit ════ -->
       @if (sidebarTab() === 'availability') {
-        <div class="sp__sidebar-body sp__sidebar-body--row">
-
-          <!-- Legende -->
-          <div class="sp__sb-col sp__sb-col--narrow sp__avail-legend">
-            <div class="sp__section-head">{{ 'shift.avail_legend_title' | translate }}</div>
-            @for (av of availTypes; track av.key) {
-              <div class="sp__avail-legend-item">
-                <div class="sp__avail-dot sp__avail-dot--{{ av.key }}">
-                  <mat-icon>{{ av.icon }}</mat-icon>
-                </div>
-                <div class="sp__avail-legend-text">
-                  <span class="sp__avail-legend-label">{{ av.label | translate }}</span>
-                  <span class="sp__avail-legend-desc">{{ ('shift.avail_desc_' + av.key) | translate }}</span>
-                </div>
-              </div>
-            }
+        <!-- Verfügbarkeits-Matrix: ruhige Flächen statt Symbole. Abstufung über die
+             Füllstärke (gern > ja), "nicht da" zusätzlich schraffiert — damit auch
+             ohne Farbwahrnehmung unterscheidbar. Erklärung als kompakte Zeile oben. -->
+        <div class="sp__sidebar-body sp__avail">
+          <div class="sp__avail-bar">
+            <div class="sp__avail-key">
+              @for (av of availTypes; track av.key) {
+                <span class="sp__avail-key-item" [title]="('shift.avail_desc_' + av.key) | translate">
+                  <span class="sp__avail-swatch sp__avail-cell--{{ av.key }}"></span>
+                  {{ av.label | translate }}
+                </span>
+              }
+              <span class="sp__avail-key-item">
+                <span class="sp__avail-swatch"></span>
+                {{ 'shift.avail_empty' | translate }}
+              </span>
+            </div>
+            <span class="sp__avail-hint">{{ 'shift.avail_hint' | translate }}</span>
           </div>
 
-          <!-- Grid -->
-          <div class="sp__sb-col">
           <div class="sp__avail-grid">
             <div class="sp__avail-head-emp"></div>
             @for (wd of weekdayLabels; track $index) {
               <div class="sp__avail-head-day">{{ wd }}</div>
             }
             @for (emp of activeEmployees(); track emp.id) {
-              <div class="sp__avail-emp">{{ emp.name }}</div>
+              <div class="sp__avail-emp" [title]="emp.name">{{ emp.name }}</div>
               @for (wd of weekdayLabels; track $index; let wi = $index) {
                 @let avail = getAvailability(emp.id, wi);
-                <button class="sp__avail-dot"
-                        [class.sp__avail-dot--preferred]="avail === 'preferred'"
-                        [class.sp__avail-dot--available]="avail === 'available'"
-                        [class.sp__avail-dot--unavailable]="avail === 'unavailable'"
-                        (click)="cycleAvailability(emp.id, wi)">
-                  @if (avail) { <mat-icon>{{ availIcon(avail) }}</mat-icon> }
-                </button>
+                <button type="button" class="sp__avail-cell"
+                        [class.sp__avail-cell--preferred]="avail === 'preferred'"
+                        [class.sp__avail-cell--available]="avail === 'available'"
+                        [class.sp__avail-cell--unavailable]="avail === 'unavailable'"
+                        [title]="emp.name + ' · ' + wd + ': ' + ((avail ? availLabel(avail) : 'shift.avail_empty') | translate)"
+                        (click)="cycleAvailability(emp.id, wi)"></button>
+              }
+            }
+            <!-- Summenzeile: wie viele können an dem Wochentag (bevorzugt + verfügbar) -->
+            @if (activeEmployees().length > 0) {
+              <div class="sp__avail-sum-label">{{ 'shift.avail_sum' | translate }}</div>
+              @for (wd of weekdayLabels; track $index; let wi = $index) {
+                <div class="sp__avail-sum">{{ availableCount(wi) }}</div>
               }
             }
           </div>
-          </div>
-
         </div>
       }
 
@@ -409,6 +420,15 @@
       }
 
     </aside>
+  } @else {
+    <!-- Eingeklappt: schmale Leiste mit Pfeil, damit der Bereich auffindbar bleibt -->
+    <button type="button" class="sp__sidebar-expand" (click)="sidebarOpen.set(true)" aria-expanded="false">
+      <mat-icon>expand_more</mat-icon>
+      <span>{{ 'shift.panel_expand' | translate }}</span>
+      @if (pendingSwaps().length > 0) {
+        <span class="sp__sidebar-expand-badge">{{ pendingSwaps().length }} {{ 'shift.open_requests' | translate }}</span>
+      }
+    </button>
   }
 
   <!-- ══════ Aktivität dieser Woche / dieses Tages (Audit-Trail) — ersetzt die frühere Legende ══════
@@ -454,6 +474,15 @@
       @if (loading()) {
         <div class="sp__loading">
           <mat-icon class="sp__loading-spin">sync</mat-icon> {{ 'shift.loading' | translate }}
+        </div>
+      } @else if (employees().length === 0) {
+        <!-- Noch keine Mitarbeiter: Hinweis statt Plan (früher Demo-Mitarbeiter, s. load()) -->
+        <div class="sp__no-staff">
+          <mat-icon class="sp__no-staff-icon">group_add</mat-icon>
+          <p>{{ 'shift.no_staff' | translate }}</p>
+          <a class="sp__btn sp__btn--primary" routerLink="/einstellungen/mitarbeiter">
+            <mat-icon>person_add</mat-icon> {{ 'shift.no_staff_cta' | translate }}
+          </a>
         </div>
       } @else {
         <div class="sp__grid-wrap">
@@ -526,6 +555,7 @@
                      [class.sp__cell--weekend]="di >= 5"
                      [class.sp__cell--filled]="!!shift"
                      [class.sp__cell--preferred]="!shift && avail === 'preferred'"
+                     [class.sp__cell--available]="!shift && avail === 'available'"
                      [class.sp__cell--unavailable]="!shift && avail === 'unavailable'"
                      (click)="openCell(emp.id, day)">
                   @if (shift) {
@@ -541,10 +571,12 @@
                       </div>
                     </div>
                   } @else {
-                    <div class="sp__cell-empty">
+                    <!-- Verfügbarkeit wie in der Matrix oben: Farbe statt Symbol
+                         (Bevorzugt grün, Verfügbar blau, Nicht da rot schraffiert) -->
+                    <div class="sp__cell-empty" [class.sp__cell-empty--has-avail]="!!avail">
                       @if (avail) {
-                        <mat-icon class="sp__cell-avail-icon" [style.color]="availColor(avail)"
-                                  [title]="availLabel(avail) | translate">{{ availIcon(avail) }}</mat-icon>
+                        <span class="sp__cell-avail sp__cell-avail--{{ avail }}"
+                              [title]="('shift.avail_desc_' + avail) | translate">{{ availLabel(avail) | translate }}</span>
                       }
                       <mat-icon class="sp__cell-add-icon">add</mat-icon>
                     </div>
@@ -563,6 +595,15 @@
       @if (loading()) {
         <div class="sp__loading">
           <mat-icon class="sp__loading-spin">sync</mat-icon> {{ 'shift.loading' | translate }}
+        </div>
+      } @else if (employees().length === 0) {
+        <!-- Noch keine Mitarbeiter: Hinweis statt Plan (früher Demo-Mitarbeiter, s. load()) -->
+        <div class="sp__no-staff">
+          <mat-icon class="sp__no-staff-icon">group_add</mat-icon>
+          <p>{{ 'shift.no_staff' | translate }}</p>
+          <a class="sp__btn sp__btn--primary" routerLink="/einstellungen/mitarbeiter">
+            <mat-icon>person_add</mat-icon> {{ 'shift.no_staff_cta' | translate }}
+          </a>
         </div>
       } @else {
         @if (!hasAnyShiftOnSelectedDay()) {

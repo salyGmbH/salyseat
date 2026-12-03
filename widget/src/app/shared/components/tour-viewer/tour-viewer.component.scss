@@ -1,0 +1,137 @@
+// Bibliotheks-Styles (global, siehe ViewEncapsulation.None in der Komponente).
+// Als CSS-@import: Angulars Style-Bundler (esbuild) löst das Paket auf und
+// bettet die Datei ein.
+@import '@photo-sphere-viewer/core/index.css';
+@import '@photo-sphere-viewer/markers-plugin/index.css';
+@import '@photo-sphere-viewer/virtual-tour-plugin/index.css';
+
+.tv {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  height: 100%;
+  min-height: 0;
+}
+
+.tv-stage {
+  position: relative;
+  flex: 1;
+  min-height: 260px;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #111;
+}
+
+.tv-host {
+  position: absolute;
+  inset: 0;
+}
+
+.tv-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 24px;
+  color: rgba(255, 255, 255, .85);
+  font-size: 14px;
+  text-align: center;
+  background: #111;
+  pointer-events: none;
+
+  &--loading { background: rgba(17, 17, 17, .55); }
+
+  &__icon {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 32px; height: 32px; border-radius: 50%;
+    border: 2px solid currentColor; font-weight: 700;
+  }
+}
+
+.tv-spinner {
+  width: 28px; height: 28px; border-radius: 50%;
+  border: 3px solid rgba(255, 255, 255, .25);
+  border-top-color: #fff;
+  animation: tv-spin .8s linear infinite;
+}
+
+@keyframes tv-spin { to { transform: rotate(360deg); } }
+
+// Thumbnail-Leiste unter dem Panorama
+.tv-strip {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+  scrollbar-width: thin;
+}
+
+.tv-thumb {
+  position: relative;
+  flex: 0 0 132px;
+  height: 74px;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #222;
+  cursor: pointer;
+  transition: border-color .15s, transform .15s;
+
+  img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+  &__name {
+    position: absolute;
+    left: 0; right: 0; bottom: 0;
+    padding: 14px 8px 5px;
+    background: linear-gradient(transparent, rgba(0, 0, 0, .75));
+    color: #fff;
+    font-size: 12px;
+    font-weight: 600;
+    text-align: left;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  &:hover { transform: translateY(-1px); }
+  &.is-active { border-color: var(--tv-accent, #fff); }
+}
+
+// Tisch-Markierungen (Phase 2) — Stecknadel, Spitze zeigt auf die Tischplatte
+.tv-table {
+  --tv-pin: #16a34a;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-bottom: 9px;
+  padding: 6px 11px;
+  border-radius: 10px;
+  background: var(--tv-pin);
+  color: #fff;
+  font: 600 12.5px/1.25 system-ui, sans-serif;
+  white-space: nowrap;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .35);
+  transition: transform .15s;
+
+  &::after {
+    content: '';
+    position: absolute;
+    left: 50%; bottom: -7px;
+    transform: translateX(-50%);
+    border: 7px solid transparent;
+    border-bottom: 0;
+    border-top-color: var(--tv-pin);
+  }
+
+  &__label  { font-weight: 700; }
+  &__status { font-size: 11px; font-weight: 500; opacity: .9; }
+
+  &--free { cursor: pointer; &:hover { transform: scale(1.06); } }
+  &--selected { --tv-pin: var(--tv-accent, #2563eb); outline: 2px solid #fff; }
+  &--busy, &--unsuitable { --tv-pin: rgba(60, 60, 60, .82); cursor: not-allowed; }
+}

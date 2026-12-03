@@ -30,11 +30,52 @@
       <mat-icon>dashboard</mat-icon>
       @if (!collapsed()) { <span>{{ 'nav.dashboard' | translate }}</span> }
     </a>
+    <!-- Reservierungsliste: vorher nur als Kachel unter Einstellungen versteckt -->
+    <a routerLink="/einstellungen/reservierungsliste" routerLinkActive="active" class="nav-item"
+       [title]="collapsed() ? ('nav.reservations' | translate) : ''" (click)="layout.closeMobile()">
+      <mat-icon>list_alt</mat-icon>
+      @if (!collapsed()) { <span>{{ 'nav.reservations' | translate }}</span> }
+    </a>
+    <!-- Kunden: vorher nur als Kachel unter Einstellungen versteckt -->
+    <a routerLink="/einstellungen/kunden" routerLinkActive="active" class="nav-item"
+       [title]="collapsed() ? ('nav.customers' | translate) : ''" (click)="layout.closeMobile()">
+      <mat-icon>groups</mat-icon>
+      @if (!collapsed()) { <span>{{ 'nav.customers' | translate }}</span> }
+    </a>
     <a routerLink="/restaurant-plan" routerLinkActive="active" class="nav-item"
        [title]="collapsed() ? ('nav.floor_plan' | translate) : ''" (click)="layout.closeMobile()">
       <mat-icon>table_restaurant</mat-icon>
       @if (!collapsed()) { <span>{{ 'nav.floor_plan' | translate }}</span> }
     </a>
+    <!-- Module mit Plan-/Add-on-Sperre: freigeschaltet an ihrer gewohnten
+         Stelle, gesperrt gesammelt ganz unten (nach "Einstellungen"), damit
+         sie im Arbeitsalltag nicht zwischen den nutzbaren Punkten stehen.
+         Markup je Modul nur einmal — als ng-template, siehe unten. -->
+    @if (plan.can('statistiken'))       { <ng-container *ngTemplateOutlet="navStatistiken" /> }
+    @if (plan.hasAddon('schichtplan'))  { <ng-container *ngTemplateOutlet="navSchichtplan" /> }
+    @if (plan.hasAddon('pms'))          { <ng-container *ngTemplateOutlet="navHotel" /> }
+    @if (plan.hasAddon('vouchers'))     { <ng-container *ngTemplateOutlet="navGutscheine" /> }
+    @if (plan.can('notizen'))           { <ng-container *ngTemplateOutlet="navNotizen" /> }
+    @if (plan.can('bewertungen'))       { <ng-container *ngTemplateOutlet="navBewertungen" /> }
+    <a routerLink="/einstellungen" routerLinkActive="active" [routerLinkActiveOptions]="{exact: true}" class="nav-item"
+       [title]="collapsed() ? ('nav.settings' | translate) : ''" (click)="layout.closeMobile()">
+      <mat-icon>settings</mat-icon>
+      @if (!collapsed()) { <span>{{ 'nav.settings' | translate }}</span> }
+    </a>
+
+    @if (hasLockedNavItems()) {
+      <div class="nav-locked-divider" role="separator"></div>
+      @if (!plan.can('statistiken'))      { <ng-container *ngTemplateOutlet="navStatistiken" /> }
+      @if (!plan.hasAddon('schichtplan')) { <ng-container *ngTemplateOutlet="navSchichtplan" /> }
+      @if (!plan.hasAddon('pms'))         { <ng-container *ngTemplateOutlet="navHotel" /> }
+      @if (!plan.hasAddon('vouchers'))    { <ng-container *ngTemplateOutlet="navGutscheine" /> }
+      @if (!plan.can('notizen'))          { <ng-container *ngTemplateOutlet="navNotizen" /> }
+      @if (!plan.can('bewertungen'))      { <ng-container *ngTemplateOutlet="navBewertungen" /> }
+    }
+  </nav>
+
+  <!-- ── Nav-Einträge mit Plan-/Add-on-Sperre (Platzierung s. oben) ──────── -->
+  <ng-template #navStatistiken>
     <a routerLink="/statistiken" routerLinkActive="active" class="nav-item"
        [class.nav-item--locked]="!plan.can('statistiken')"
        [title]="collapsed() ? ('nav.statistics' | translate) : ''" (click)="layout.closeMobile()">
@@ -46,6 +87,8 @@
         }
       }
     </a>
+  </ng-template>
+  <ng-template #navSchichtplan>
     <div class="nav-item-group">
       <!-- Kein routerLinkActive: die Oberkategorie soll auch dann markiert sein,
            wenn eine Unterseite (Zeiterfassung) aktiv ist — siehe schichtplanGroupActive(). -->
@@ -79,6 +122,8 @@
         </div>
       }
     </div>
+  </ng-template>
+  <ng-template #navHotel>
     <a routerLink="/hotelgaeste" routerLinkActive="active" class="nav-item"
        [class.nav-item--locked]="!plan.hasAddon('pms')"
        [title]="collapsed() ? 'Hotelgäste' : ''" (click)="layout.closeMobile()">
@@ -90,6 +135,8 @@
         }
       }
     </a>
+  </ng-template>
+  <ng-template #navGutscheine>
     <div class="nav-item-group">
       <!-- Analog zur Schichtplanung: bleibt beim Gutschein-Designer mit markiert. -->
       <a routerLink="/gutscheine" [class.active]="vouchersGroupActive()" class="nav-item"
@@ -122,6 +169,8 @@
         </div>
       }
     </div>
+  </ng-template>
+  <ng-template #navNotizen>
     <a routerLink="/einstellungen/notizen" routerLinkActive="active" class="nav-item"
        [class.nav-item--locked]="!plan.can('notizen')"
        [title]="collapsed() ? ('nav.notes' | translate) : ''" (click)="layout.closeMobile()">
@@ -135,6 +184,8 @@
         }
       }
     </a>
+  </ng-template>
+  <ng-template #navBewertungen>
     <a routerLink="/einstellungen/bewertungen" routerLinkActive="active" class="nav-item"
        [class.nav-item--locked]="!plan.can('bewertungen')"
        [title]="collapsed() ? ('nav.reviews' | translate) : ''" (click)="layout.closeMobile()">
@@ -148,12 +199,7 @@
         }
       }
     </a>
-    <a routerLink="/einstellungen" routerLinkActive="active" [routerLinkActiveOptions]="{exact: true}" class="nav-item"
-       [title]="collapsed() ? ('nav.settings' | translate) : ''" (click)="layout.closeMobile()">
-      <mat-icon>settings</mat-icon>
-      @if (!collapsed()) { <span>{{ 'nav.settings' | translate }}</span> }
-    </a>
-  </nav>
+  </ng-template>
 
   <!-- ── Notizen-Button ────────────────────────────────────────────────────
        Sichtbar nur, solange heute noch offene Notizen anstehen. Vorher hing
@@ -186,12 +232,6 @@
   }
 
   <div class="sidebar__footer">
-    @if (layout.resPanelToggleVisible()) {
-      <button class="sidebar__toggle sidebar__toggle--respanel" (click)="layout.toggleResPanel()"
-              [title]="layout.resPanelCollapsed() ? 'Reservierungen einblenden' : 'Reservierungen ausblenden'">
-        <mat-icon>{{ layout.resPanelCollapsed() ? 'visibility_off' : 'visibility' }}</mat-icon>
-      </button>
-    }
     <button class="sidebar__toggle" (click)="toggle()">
       <mat-icon>{{ collapsed() ? 'chevron_right' : 'chevron_left' }}</mat-icon>
     </button>

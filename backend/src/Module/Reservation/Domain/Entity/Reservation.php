@@ -13,8 +13,6 @@ use Symfony\Component\Uid\Uuid;
 
 #[ORM\Entity]
 #[ORM\Table(name: 'reservations')]
-// Siehe Migration Version20260920140000 (Begründung dort). Hier gespiegelt, damit
-// doctrine:schema:validate/diff die Indizes nicht als "überflüssig" wieder löschen will.
 #[ORM\Index(name: 'idx_reservations_venue_starts', columns: ['venue_id', 'starts_at'])]
 #[ORM\Index(name: 'idx_reservations_venue_ends', columns: ['venue_id', 'ends_at'])]
 #[ORM\Index(name: 'idx_reservations_payment_intent', columns: ['payment_intent_id'])]
@@ -154,8 +152,8 @@ class Reservation
     private Collection $preorderItems;
 
     /**
-     * @deprecated Altbestand des früheren Audit-Trails 
-     */
+     * @deprecated Altbestand des früheren Audit-Trails ({employeeNumber, name, action, at}).
+*/
     #[ORM\Column(type: 'json', nullable: true)]
     private ?array $staffActions = null;
 
@@ -237,7 +235,12 @@ class Reservation
     {
         // Nur beim ERSTEN Wechsel stempeln — ein wiederholter Aufruf (Doppelklick,
         // zweites Admin-Fenster) darf die Clean-up-Uhr nicht zurücksetzen.
-        if ($this->status !== ReservationStatus::CLEANUP || $this->checkedOutAt === null) {
+        // Ebenso beim Rückgängigmachen von "Tisch frei" (completed → cleanup, Undo
+        // im Admin): Der Gast ist weiterhin zum ursprünglichen Zeitpunkt gegangen,
+        // die Clean-up-Uhr soll dort weiterlaufen statt neu bei 0 zu starten.
+        $keepStamp = $this->checkedOutAt !== null
+            && ($this->status === ReservationStatus::CLEANUP || $this->status === ReservationStatus::COMPLETED);
+        if (!$keepStamp) {
             $this->checkedOutAt = new \DateTimeImmutable();
         }
         $this->status = ReservationStatus::CLEANUP;

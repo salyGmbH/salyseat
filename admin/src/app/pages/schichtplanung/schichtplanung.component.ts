@@ -2,6 +2,7 @@ import {
   Component, OnInit, computed, effect, inject, signal,
   ChangeDetectionStrategy,
 } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { MatIconModule } from '@angular/material/icon';
@@ -166,7 +167,7 @@ function weekNumber(d: Date): number {
 @Component({
   selector: 'app-schichtplanung',
   standalone: true,
-  imports: [CommonModule, FormsModule, MatIconModule, TranslateModule, AuditHistoryComponent],
+  imports: [CommonModule, FormsModule, MatIconModule, TranslateModule, RouterLink, AuditHistoryComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './schichtplanung.component.html',
   styleUrl: './schichtplanung.component.scss',
@@ -427,10 +428,12 @@ export class SchichtplanungComponent implements OnInit {
   );
   readonly weekdayLabels = WEEKDAY_LABELS;
   readonly weekdayFull   = WEEKDAY_FULL;
-  readonly availTypes: { key: AvailType; label: string; icon: string; color: string }[] = [
-    { key: 'preferred',   label: 'shift.avail_preferred',   icon: 'star',         color: '#22c55e' },
-    { key: 'available',   label: 'shift.avail_available',   icon: 'check_circle', color: '#94a3b8' },
-    { key: 'unavailable', label: 'shift.avail_unavailable', icon: 'cancel',       color: '#ef4444' },
+  // Farben stehen zentral im SCSS (.sp__avail-cell / .sp__cell-avail): Bevorzugt grün,
+  // Verfügbar blau, Nicht da rot schraffiert — keine Symbole mehr.
+  readonly availTypes: { key: AvailType; label: string }[] = [
+    { key: 'preferred',   label: 'shift.avail_preferred' },
+    { key: 'available',   label: 'shift.avail_available' },
+    { key: 'unavailable', label: 'shift.avail_unavailable' },
   ];
 
   // ── Optionen für eigene Schichten ─────────────────────────────────────────
@@ -465,7 +468,9 @@ export class SchichtplanungComponent implements OnInit {
       wages:        this.spService.loadWages().pipe(catchError(() => of([] as WageEntry[]))),
       swaps:        this.spService.loadSwaps().pipe(catchError(() => of([] as SwapRequest[]))),
     }).subscribe(({ staff, shifts, availability, templates, settings, wages, swaps }) => {
-      this.employees.set(staff.length ? staff : this.demoStaff());
+      // Keine Demo-Mitarbeiter mehr: Klicks im Plan wurden mit deren Fantasie-IDs
+      // ("demo-1" …) echt gespeichert. Ohne Mitarbeiter zeigt der Plan einen Hinweis.
+      this.employees.set(staff);
       this.shifts.set(shifts);
       this.availability.set(availability);
       this.templates.set(templates);
@@ -478,14 +483,6 @@ export class SchichtplanungComponent implements OnInit {
     this.tenantSettings.load().subscribe(s => {
       this.mitarbeiterTags.set(s.mitarbeiterTags ?? []);
     });
-  }
-
-  private demoStaff(): StaffMember[] {
-    return [
-      { id: 'demo-1', employee_number: 1, name: 'Max Mustermann', email: null, role: 'admin',   active: true, tags: [], created_at: '' },
-      { id: 'demo-2', employee_number: 2, name: 'Lena Vogel',     email: null, role: 'manager', active: true, tags: [], created_at: '' },
-      { id: 'demo-3', employee_number: 3, name: 'Anna Schmidt',   email: null, role: 'staff',   active: true, tags: [], created_at: '' },
-    ];
   }
 
   // ── Woche Navigation ──────────────────────────────────────────────────────
@@ -667,17 +664,17 @@ export class SchichtplanungComponent implements OnInit {
     this.setAvailability(employeeId, weekday, next[String(cur)] as AvailType | null);
   }
 
-  availIcon(type: AvailType | null): string {
-    const map: Record<string, string> = { preferred: 'star', available: 'check_circle', unavailable: 'cancel' };
-    return type ? (map[type] ?? '') : '';
+  /** Summenzeile der Verfügbarkeits-Matrix: aktive Mitarbeiter, die an dem Wochentag können. */
+  availableCount(weekday: number): number {
+    return this.activeEmployees().filter(e => {
+      const a = this.getAvailability(e.id, weekday);
+      return a === 'preferred' || a === 'available';
+    }).length;
   }
-  /** Tooltip für das Verfügbarkeits-Icon in leeren Zellen (ersetzt die frühere Legende). */
+
+  /** Übersetzungs-Key der Verfügbarkeit (Beschriftung in leeren Wochenplan-Zellen und Matrix-Tooltips). */
   availLabel(type: AvailType | null): string {
     return this.availTypes.find(a => a.key === type)?.label ?? '';
-  }
-  availColor(type: AvailType | null): string {
-    const map: Record<string, string> = { preferred: '#22c55e', available: '#94a3b8', unavailable: '#ef4444' };
-    return type ? (map[type] ?? 'transparent') : 'transparent';
   }
 
   // ── Einstellungen ─────────────────────────────────────────────────────────

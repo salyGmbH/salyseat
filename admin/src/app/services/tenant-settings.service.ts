@@ -343,6 +343,14 @@ export interface WidgetFunctionalSettings {
    * Küchen-Übersicht im Raumplan. Benötigt das Add-on "Speisekarte".
    */
   essenswuensche: boolean;
+  /**
+   * Woher kommen die Gerichte für die Essenswünsche?
+   *  - 'editor'       → Speisekarten-Editor (Standard)
+   *  - 'eigene_liste' → separat gepflegte Liste, z. B. per PDF-Import (uiSettings.essenswuenscheKarte)
+   */
+  essenswuenscheQuelle: 'editor' | 'eigene_liste';
+  /** Virtueller 360°-Rundgang im Widget anzeigen (Add-on "rundgang", Standpunkte unter Einstellungen → Rundgang). */
+  virtualTour: boolean;
   /** Package-Buchung aktivieren? */
   packageBuchung: boolean;
   /** Buchungen zunächst als „ausstehend" anlegen? */
@@ -452,6 +460,8 @@ export const DEFAULT_WIDGET_FUNCTIONAL: WidgetFunctionalSettings = {
   speisekarteUrl:           '',
   speisekartePdfName:       '',
   essenswuensche:           false,
+  essenswuenscheQuelle:     'editor',
+  virtualTour:              false,
   packageBuchung:           false,
   ausstehendBestaetigung:   false,
   ausstehendScope:          'immer',

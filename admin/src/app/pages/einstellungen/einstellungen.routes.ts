@@ -29,6 +29,7 @@ import { BackupComponent } from './backup/backup.component';
 import { KundenComponent } from './kunden/kunden.component';
 import { NotizenComponent } from './notizen/notizen.component';
 import { SpeisekarteComponent } from './speisekarte/speisekarte.component';
+import { RundgangComponent } from './rundgang/rundgang.component';
 import { GutscheinDesignerComponent } from './gutschein-designer/gutschein-designer.component';
 import { AboComponent } from './abo/abo.component';
 import { PmsAnbindungComponent } from './pms-anbindung/pms-anbindung.component';
@@ -38,7 +39,7 @@ import { BewertungenComponent } from './bewertungen/bewertungen.component';
 
 export const EINSTELLUNGEN_ROUTES: Routes = [
   // ── Eigenständige Seiten ───────────────────────────────────────────────────
-  // Diese drei stehen direkt in der Hauptnavigation und sind für den Benutzer
+  // Diese Seiten stehen direkt in der Hauptnavigation und sind für den Benutzer
   // keine Einstellung mehr. Als Kinder von EinstellungenComponent haben sie
   // deren Hülle geerbt — also die Überschrift "Einstellungen" samt Unterzeile
   // über ihrem eigenen Inhalt. Auf gleicher Ebene gerendert bringen sie ihren
@@ -46,11 +47,14 @@ export const EINSTELLUNGEN_ROUTES: Routes = [
   //
   // Die Pfade bleiben bewusst unter /einstellungen/: sie stehen in
   // Navigationslinks, Lesezeichen und Verlauf. Angular prüft die Routen der
-  // Reihe nach, diese drei greifen deshalb vor dem `path: ''` mit den Kindern
+  // Reihe nach, diese greifen deshalb vor dem `path: ''` mit den Kindern
   // weiter unten — die Reihenfolge hier ist also nicht kosmetisch.
   { path: 'notizen',            component: NotizenComponent,     canActivate: [planGuard('notizen')] },
   { path: 'gutschein-designer', component: GutscheinDesignerComponent, canActivate: [addonGuard('vouchers')] },
   { path: 'bewertungen',        component: BewertungenComponent, canActivate: [planGuard('bewertungen')] },
+  // Reservierungsliste = tägliche Arbeit, keine Einstellung → eigener Punkt
+  // "Reservierungen" in der linken Navigation (vorher nur als Kachel hier).
+  { path: 'reservierungsliste', component: ReservierungslisteComponent },
 
   {
     path: '',
@@ -73,7 +77,6 @@ export const EINSTELLUNGEN_ROUTES: Routes = [
       { path: 'reservierungen',    component: ReservierungenComponent },
       { path: 'login',             component: LoginComponent },
       { path: 'statistiken',       component: StatistikenComponent },
-      { path: 'reservierungsliste', component: ReservierungslisteComponent },
       { path: 'sprachen',          component: SprachenComponent },
       { path: 'emails',            component: EmailsComponent,    canActivate: [planGuard('email-design')] },
       // Passwort ändern ist jetzt Teil von 'Login & Sicherheit' — alte URL umleiten.
@@ -87,6 +90,7 @@ export const EINSTELLUNGEN_ROUTES: Routes = [
       { path: 'backup',          component: BackupComponent },
       { path: 'kunden',          component: KundenComponent },
       { path: 'speisekarte',     component: SpeisekarteComponent, canActivate: [addonGuard('speisekarte')] },
+      { path: 'rundgang',        component: RundgangComponent,    canActivate: [addonGuard('rundgang')] },
       { path: 'abo',                component: AboComponent },
       { path: 'pms-anbindung',      component: PmsAnbindungComponent, canActivate: [addonGuard('pms')] },
       { path: 'whatsapp-anbindung', component: WhatsappAnbindungComponent, canActivate: [addonGuard('whatsapp')] },

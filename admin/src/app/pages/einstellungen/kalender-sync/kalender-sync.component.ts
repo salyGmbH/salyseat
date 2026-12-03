@@ -34,6 +34,23 @@ export class KalenderSyncComponent implements OnInit {
     });
   }
 
+  /** Anleitungs-Kacheln: je Kalender-App ein Symbol und eine Farbe (System-Töne). */
+  readonly providers = [
+    { key: 'kalender_sync.step_google',  icon: 'event',        tone: 'primary' },
+    { key: 'kalender_sync.step_apple',   icon: 'phone_iphone', tone: 'neutral' },
+    { key: 'kalender_sync.step_outlook', icon: 'mail',         tone: 'accent'  },
+  ] as const;
+
+  /** "Google Calendar: Weitere Kalender → Per URL → Adresse einfügen" → { app, steps[] } */
+  parseStep(text: string): { app: string; steps: string[] } {
+    const i = text.indexOf(':');
+    if (i < 0) return { app: '', steps: [text] };
+    return {
+      app:   text.slice(0, i).trim(),
+      steps: text.slice(i + 1).split('→').map(x => x.trim()).filter(Boolean),
+    };
+  }
+
   regenerate(): void {
     if (!confirm(this.translate.instant('kalender_sync.regenerate_confirm'))) return;
     this.regenerating.set(true);

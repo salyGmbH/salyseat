@@ -5,6 +5,7 @@ import { trigger, transition, style, animate } from '@angular/animations';
 import { MatIconModule } from '@angular/material/icon';
 import { MatMenuModule } from '@angular/material/menu';
 import { MatDividerModule } from '@angular/material/divider';
+import { NgTemplateOutlet } from '@angular/common';
 import { TranslateModule } from '@ngx-translate/core';
 import { LayoutService } from '../layout.service';
 import { AuthService } from '../../services/auth.service';
@@ -17,7 +18,7 @@ import { Router } from '@angular/router';
 @Component({
   selector: 'app-sidebar',
   standalone: true,
-  imports: [RouterLink, RouterLinkActive, MatIconModule, MatMenuModule, MatDividerModule, TranslateModule],
+  imports: [RouterLink, RouterLinkActive, NgTemplateOutlet, MatIconModule, MatMenuModule, MatDividerModule, TranslateModule],
   templateUrl: './sidebar.component.html',
   styleUrl: './sidebar.component.scss'
 })
@@ -63,6 +64,11 @@ export class SidebarComponent implements OnInit, OnDestroy {
 
   private readonly activeUrl = signal('/');
 
+  /** Gibt es gesperrte Module? Dann Trenner + gesperrte Einträge ganz unten. */
+  readonly hasLockedNavItems = computed(() =>
+    !this.plan.can('statistiken') || !this.plan.can('notizen') || !this.plan.can('bewertungen') ||
+    !this.plan.hasAddon('schichtplan') || !this.plan.hasAddon('pms') || !this.plan.hasAddon('vouchers'));
+
   readonly schichtplanGroupActive = computed(
     () => SidebarComponent.inGroup(this.activeUrl(), SidebarComponent.SCHICHTPLAN_ROUTES)
   );
@@ -98,6 +104,10 @@ export class SidebarComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     this.roomsService.load().subscribe();
+    // Add-on-Katalog laden: hasAddon() erkennt "ab Plan X enthaltene" Add-ons
+    // (z. B. Schichtplan ab Maître) nur mit Katalog. Ohne ihn stünden solche
+    // Module bis zum Besuch der Einstellungen fälschlich als gesperrt unten.
+    this.plan.loadAddons();
 
     this.syncActiveRoute(this.router.url);
     this.routerSub = this.router.events

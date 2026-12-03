@@ -478,6 +478,15 @@
                 {{ t().menuLabel }}
               </button>
             }
+            @if (virtualTour()) {
+              <button type="button" class="widget-menu-btn widget-menu-btn--tour" (click)="openTour()">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" width="15" height="15">
+                  <ellipse cx="10" cy="10" rx="8" ry="3.2"/>
+                  <path d="M10 2.5a8 7.5 0 0 1 0 15M10 2.5a8 7.5 0 0 0 0 15"/>
+                </svg>
+                {{ t().tourLabel }}
+              </button>
+            }
 
             @if (timeWasAutoAdjusted()) {
               <div class="widget-alert" role="status" aria-live="polite">{{ t().timeAutoAdjustedHint }}</div>
@@ -1003,6 +1012,15 @@
                     <path d="M13 2v16M13 2c2.5 1.5 3 3.5 2.5 6"/>
                   </svg>
                   {{ t().menuLabel }}
+                </button>
+              }
+              @if (virtualTour()) {
+                <button type="button" class="widget-menu-btn widget-menu-btn--tour" (click)="openTour()">
+                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" width="15" height="15">
+                  <ellipse cx="10" cy="10" rx="8" ry="3.2"/>
+                  <path d="M10 2.5a8 7.5 0 0 1 0 15M10 2.5a8 7.5 0 0 0 0 15"/>
+                </svg>
+                  {{ t().tourLabel }}
                 </button>
               }
 
@@ -1907,7 +1925,7 @@
               </div>
             }
 
-            @if (showMaxPersonenInfo() || speisekarte()) {
+            @if (showMaxPersonenInfo() || speisekarte() || virtualTour()) {
               <div class="preview-stacked__extras">
                 @if (showMaxPersonenInfo()) {
                   <div class="widget-group-info">
@@ -1949,6 +1967,15 @@
                       <path d="M13 2v16M13 2c2.5 1.5 3 3.5 2.5 6"/>
                     </svg>
                     {{ t().menuLabel }}
+                  </button>
+                }
+                @if (virtualTour()) {
+                  <button type="button" class="widget-menu-btn widget-menu-btn--stacked widget-menu-btn--tour" (click)="openTour()">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" width="15" height="15">
+                  <ellipse cx="10" cy="10" rx="8" ry="3.2"/>
+                  <path d="M10 2.5a8 7.5 0 0 1 0 15M10 2.5a8 7.5 0 0 0 0 15"/>
+                </svg>
+                    {{ t().tourLabel }}
                   </button>
                 }
               </div>
@@ -2623,6 +2650,15 @@
                     {{ t().menuLabel }}
                   </button>
                 }
+                @if (virtualTour()) {
+                  <button type="button" class="widget-menu-btn widget-menu-btn--planner widget-menu-btn--tour" (click)="openTour()">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" width="15" height="15">
+                  <ellipse cx="10" cy="10" rx="8" ry="3.2"/>
+                  <path d="M10 2.5a8 7.5 0 0 1 0 15M10 2.5a8 7.5 0 0 0 0 15"/>
+                </svg>
+                    {{ t().tourLabel }}
+                  </button>
+                }
               </section>
 
               <!-- Panel 2: Date -->
@@ -3287,6 +3323,17 @@
           </div>
         }
 
+        <!-- Phase 2: denselben Tisch im 360°-Rundgang aussuchen -->
+        @if (tourHasTablesForVenue()) {
+          <button type="button" class="tischplan-overlay__tour-btn" (click)="openTourForTablePick()">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" width="15" height="15">
+              <ellipse cx="10" cy="10" rx="8" ry="3.2"/>
+              <path d="M10 2.5a8 7.5 0 0 1 0 15M10 2.5a8 7.5 0 0 0 0 15"/>
+            </svg>
+            {{ t().tourPickLabel }}
+          </button>
+        }
+
         <!-- Tischplan -->
         <div class="tischplan-overlay__canvas">
           <svg class="tischplan-overlay__svg"
@@ -3453,6 +3500,56 @@
           </svg>
         </div>
 
+      </div>
+    }
+
+    <!-- Virtueller 360°-Rundgang. Viewer + three.js werden per @defer erst beim
+         Öffnen nachgeladen (eigener Chunk) — der normale Widget-Start bleibt schlank. -->
+    @if (tourOpen()) {
+      <div class="widget-menu-overlay" (click)="closeTour()">
+        <div class="widget-menu-overlay__box widget-tour" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" [attr.aria-label]="t().tourTitle">
+          <div class="widget-menu-overlay__header">
+            <span class="widget-menu-overlay__title-row">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" width="16" height="16">
+                  <ellipse cx="10" cy="10" rx="8" ry="3.2"/>
+                  <path d="M10 2.5a8 7.5 0 0 1 0 15M10 2.5a8 7.5 0 0 0 0 15"/>
+                </svg>
+              {{ t().tourTitle }}
+            </span>
+            <button type="button" class="widget-menu-overlay__close" (click)="closeTour()" [attr.aria-label]="t().close">✕</button>
+          </div>
+          @if (tourVenues(); as venues) {
+            @if (venues.length === 0) {
+              <div class="widget-tour__empty">{{ t().tourEmpty }}</div>
+            } @else {
+              @if (venues.length > 1 && !tourPickMode()) {
+                <div class="widget-tour__venues">
+                  @for (v of venues; track v.venueId) {
+                    <button type="button" class="widget-tour__venue" [class.is-active]="v.venueId === tourVenue()?.venueId"
+                            (click)="tourVenueId.set(v.venueId)">{{ v.venueName }}</button>
+                  }
+                </div>
+              }
+              <div class="widget-tour__stage">
+                @defer {
+                  <!-- track per Raum: Raumwechsel baut den Viewer neu auf -->
+                  @for (v of [tourVenue()]; track v?.venueId) {
+                    @if (v) {
+                      <app-tour-viewer [scenes]="v.scenes" [lang]="i18n.lang() === 'en' ? 'en' : 'de'"
+                                       [tablePick]="tourPickMode() ? tourTablePick() : null"
+                                       (tablePicked)="onTourTablePicked($event)" />
+                    }
+                  }
+                } @placeholder {
+                  <div class="widget-tour__empty"><span class="widget-tour__spinner"></span></div>
+                }
+              </div>
+              <div class="widget-tour__hint">{{ tourPickMode() ? t().tourPickHint : t().tourHint }}</div>
+            }
+          } @else {
+            <div class="widget-tour__empty"><span class="widget-tour__spinner"></span></div>
+          }
+        </div>
       </div>
     }
 

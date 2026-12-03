@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Willkommen bei Salyseat</title>
+</head>
+<body style="margin:0;padding:0;background-color:#f4f4f5;font-family:Arial,Helvetica,sans-serif;">
+<div style="max-width:560px;margin:0 auto;padding:32px 16px;">
+    <div style="background-color:#ffffff;border-radius:10px;padding:32px;">
+
+        <h1 style="margin:0 0 20px 0;font-size:20px;color:#18181b;">Willkommen bei Salyseat!</h1>
+
+        <p style="margin:0 0 16px 0;font-size:15px;line-height:1.6;color:#27272a;">
+            Hallo,
+        </p>
+        <p style="margin:0 0 16px 0;font-size:15px;line-height:1.6;color:#27272a;">
+            der Zugang für <strong>{{ restaurant }}</strong> ist eingerichtet. Nach dem ersten
+            Login führt dich eine Checkliste auf dem Dashboard in wenigen Schritten zur ersten
+            Online-Reservierung.
+        </p>
+
+        <table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;margin:0 0 20px 0;border-collapse:collapse;background-color:#f4f4f5;border-radius:8px;">
+            <tr>
+                <td style="padding:14px 16px 6px 16px;font-size:13px;color:#52525b;">Login-E-Mail</td>
+                <td style="padding:14px 16px 6px 16px;font-size:14px;color:#18181b;font-weight:600;text-align:right;">{{ login_email }}</td>
+            </tr>
+            <tr>
+                <td style="padding:6px 16px 14px 16px;font-size:13px;color:#52525b;">Deine Admin-Mitarbeiternummer</td>
+                <td style="padding:6px 16px 14px 16px;font-size:18px;color:#18181b;font-weight:700;font-family:'Courier New',monospace;text-align:right;letter-spacing:1px;">{{ staff_number }}</td>
+            </tr>
+        </table>
+
+        <p style="margin:0 0 16px 0;font-size:15px;line-height:1.6;color:#27272a;">
+            <strong>Wofür ist die Mitarbeiternummer?</strong> Einige Bereiche – z. B.
+            <em>Mitarbeiter</em> und <em>Rechte</em> – sind gesperrt, damit nicht jeder am
+            Kassen-PC sie ändern kann. Mit der Nummer <strong>{{ staff_number }}</strong> entsperrst
+            du sie als Admin. Sobald du dein Team angelegt hast, bekommt jeder Mitarbeiter
+            seine eigene Nummer.
+        </p>
+
+        <p style="margin:24px 0;">
+            <a href="{{ login_url }}"
+               style="display:inline-block;padding:12px 28px;background-color:#18181b;color:#ffffff;border-radius:6px;text-decoration:none;font-size:14px;font-weight:600;">
+                Jetzt anmelden
+            </a>
+        </p>
+
+        <hr style="border:none;border-top:1px solid #e4e4e7;margin:0 0 16px 0;">
+
+        <p style="margin:0;font-size:13px;line-height:1.5;color:#52525b;">
+            Dein Passwort hast du separat von uns erhalten. Falls nicht, kannst du über
+            <a href="{{ forgot_url }}" style="color:#52525b;">„Passwort vergessen?"</a>
+            jederzeit selbst ein neues festlegen. Bitte bewahre die Mitarbeiternummer gut auf
+            und gib sie nur an Personen weiter, die Admin-Rechte haben sollen.
+        </p>
+    </div>
+</div>
+</body>
+</html>

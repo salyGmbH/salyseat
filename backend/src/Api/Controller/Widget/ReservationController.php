@@ -16,11 +16,13 @@ use App\Module\Reservation\Domain\Repository\ReservationRepositoryInterface;
 use App\Module\Calendar\Application\IcsFeedGenerator;
 use App\Module\Availability\Infrastructure\Persistence\DoctrineOpeningHoursRepository;
 use App\Module\Availability\Infrastructure\Persistence\DoctrineSpecialClosingRepository;
+use App\Module\Tenant\Application\Menu\PreorderMenuSource;
 use App\Module\Tenant\Domain\Entity\Tenant;
 use App\Module\Tenant\Infrastructure\Persistence\DoctrineTenantRepository;
 use App\Module\Venue\Domain\Entity\Venue;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
+use App\Module\Tour\Domain\Repository\TourSceneRepositoryInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -45,6 +47,7 @@ class ReservationController extends AbstractController
         private readonly ReservationRepositoryInterface $reservationsRepo,
         private readonly IcsFeedGenerator $icsGenerator,
         private readonly TenantEntitlements $entitlements,
+        private readonly TourSceneRepositoryInterface $tourScenes,
     ) {}
 
     /**
@@ -129,7 +132,7 @@ class ReservationController extends AbstractController
         // nur wenn im Widget aktiviert UND Add-on "speisekarte" gebucht. Ausgeliefert
         // werden nur die für die Auswahl nötigen Felder — keine Design-/PDF-Daten.
         $preorderMenu = $this->isPreorderEnabled($uiSettings, $tenant)
-            ? $this->buildPreorderMenu($uiSettings['speisekarteKonfiguration']['sections'] ?? [])
+            ? $this->buildPreorderMenu(PreorderMenuSource::sections($uiSettings))
             : [];
 
         $packages = $packageBuchungAktiv
@@ -225,6 +228,12 @@ class ReservationController extends AbstractController
                 // Ohne Gerichte auf der Karte gibt es nichts auszuwählen.
                 $preorderMenu === [] ? ['essenswuensche' => false] : [],
                 $this->entitlements->hasAddon($tenant, 'packages')    ? [] : ['packageBuchung' => false],
+                // Virtueller Rundgang: nur mit Add-on und wenn es überhaupt Standpunkte gibt —
+                // sonst zeigt das Widget einen Button, hinter dem nichts ist. Die Szenen
+                // selbst lädt das Widget erst beim Öffnen (Widget\TourController).
+                !empty($uiSettings['widgetFunctional']['virtualTour'])
+                    && $this->entitlements->hasAddon($tenant, 'rundgang')
+                    && $this->tourScenes->existsForTenant($tenant) ? [] : ['virtualTour' => false],
             ),
             'widgetLanguage'       => $uiSettings['widgetLanguage'] ?? 'de',
             'allergene'            => $uiSettings['allergene'] ?? [],

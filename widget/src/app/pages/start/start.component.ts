@@ -7,6 +7,8 @@ import { combineLatest, switchMap, of, forkJoin, map } from 'rxjs';
 import { loadStripe, Stripe, StripeElements } from '@stripe/stripe-js';
 
 import { environment } from '../../../environments/environment';
+import { TourTablePick, TourViewerComponent } from '../../shared/components/tour-viewer/tour-viewer.component';
+import { TourService, TourVenue } from '../../services/tour.service';
 import {
   ReservationsService,
   WidgetConfig,
@@ -69,7 +71,7 @@ import { PreorderPickerComponent } from '../../shared/components/preorder-picker
 @Component({
   selector: 'wdg-start',
   standalone: true,
-  imports: [FormsModule, PreorderPickerComponent],
+  imports: [FormsModule, PreorderPickerComponent, TourViewerComponent],
   templateUrl: './start.component.html',
   styleUrl: './start.component.scss',
 })
@@ -196,6 +198,60 @@ export class StartComponent implements OnInit {
   raumauswahlAktiveIds    = signal<string[]>([]);
   venueReihenfolge        = signal<{ venueId: string; onlineVerfuegbar: boolean }[]>([]);
   menuOpen                = signal<boolean>(false);
+
+  // ── Virtueller 360°-Rundgang ─────────────────────────────────────────────
+  // virtualTour kommt aus der Config (Backend setzt false ohne Add-on oder ohne
+  // Standpunkte). Die Szenen selbst werden erst beim Öffnen geladen.
+  private readonly tourSvc = inject(TourService);
+  virtualTour             = signal<boolean>(false);
+  tourOpen                = signal<boolean>(false);
+  /** null = lädt noch */
+  tourVenues              = signal<TourVenue[] | null>(null);
+  tourVenueId             = signal<string | null>(null);
+  readonly tourVenue      = computed((): TourVenue | null => {
+    const list = this.tourVenues() ?? [];
+    return list.find(v => v.venueId === this.tourVenueId()) ?? list[0] ?? null;
+  });
+
+  // ── Phase 2: Tisch im Rundgang wählen ────────────────────────────────────
+  // Der Rundgang ist nur eine ZWEITE Oberfläche für dieselbe Auswahl wie im
+  // 2D-Tischplan: Zustand je Tisch kommt aus availableTables()/suitableTables()
+  // (gleiche Verfügbarkeit, gleiche "engste Passung"), das Ergebnis landet in
+  // selectedTableId(). Gebucht wird wie bisher über CreateReservationHandler
+  // (Named Lock pro Venue) — der Rundgang kann also nichts doppelt vergeben.
+  tourPickMode            = signal<boolean>(false);
+
+  /** Hat der Rundgang im aktuell gewählten Raum Tisch-Markierungen? (steuert den Button im Tischplan) */
+  readonly tourHasTablesForVenue = computed(() => {
+    const venueId = this.selectedVenue()?.id;
+    return !!venueId && (this.tourVenues() ?? []).some(v =>
+      v.venueId === venueId && v.scenes.some(s => (s.tableMarkers?.length ?? 0) > 0));
+  });
+
+  readonly tourTablePick = computed((): TourTablePick => {
+    const suitable  = new Set(this.suitableTables().map(t => t.id));
+    const available = new Set(this.availableTables().map(t => t.id));
+    const tables: TourTablePick['tables'] = {};
+    for (const t of this.venueTables()) {
+      tables[t.id] = {
+        state: suitable.has(t.id) ? 'free' : available.has(t.id) ? 'unsuitable' : 'busy',
+        label: `${this.i18n.lang() === 'en' ? 'Table' : 'Tisch'} ${this.getDisplayNumberById(t.id)}`,
+        seats: t.seats,
+      };
+    }
+    return { tables, selectedId: this.selectedTableId() };
+  });
+
+  /**
+   * Rundgang-Daten schon beim Öffnen des Tischplans vorladen (gecacht), damit
+   * der Button "Im 360°-Rundgang wählen" nur erscheint, wenn es dort Tische gibt.
+   */
+  private readonly prefetchTourForTablePlanEffect = effect(() => {
+    if (this.tischplanOverlayOpen() && this.virtualTour() && this.tourVenues() === null) {
+      const key = this.route.snapshot.queryParamMap.get('key') ?? environment.publicKey;
+      this.tourSvc.load(key).subscribe(list => this.tourVenues.set(list));
+    }
+  }, { allowSignalWrites: true });
   hinweisOpen             = signal<boolean>(false);
   cardShowErrors          = signal<boolean>(false);
   cardWasOnSummary        = signal<boolean>(false);
@@ -2874,6 +2930,7 @@ export class StartComponent implements OnInit {
     if (typeof func.maxPersonen === 'number')          this.maxPeople.set(func.maxPersonen);
     if (Array.isArray(func.pflichtfelder))             this.requiredFields.set(func.pflichtfelder);
     if (typeof func.speisekarte === 'boolean')         this.speisekarte.set(func.speisekarte);
+    this.virtualTour.set(func.virtualTour === true);
     if (func.speisekarteType)                          this.speisekarteType.set(func.speisekarteType);
     if (func.speisekarteUrl != null)                   this.speisekarteUrl.set(func.speisekarteUrl);
     if (func.speisekartePdfName != null)               this.speisekartePdfName.set(func.speisekartePdfName);
@@ -2963,6 +3020,36 @@ export class StartComponent implements OnInit {
   }
 
   toggleMenu(): void { this.menuOpen.update(v => !v); }
+
+  /** Aus dem Tischplan heraus: Rundgang des gewählten Raums im Auswahl-Modus öffnen. */
+  openTourForTablePick(): void {
+    this.tourVenueId.set(this.selectedVenue()?.id ?? null);
+    this.tourPickMode.set(true);
+    this.tourOpen.set(true);
+  }
+
+  /** Freien Tisch im Rundgang angeklickt → wie ein Klick im Tischplan; bestätigt wird dort. */
+  onTourTablePicked(tableId: number): void {
+    this.selectedTableId.set(tableId);
+    this.closeTour();
+  }
+
+  closeTour(): void {
+    this.tourOpen.set(false);
+    this.tourPickMode.set(false);
+  }
+
+  /** Rundgang öffnen — startet im aktuell gewählten Raum, falls es dort einen gibt. */
+  openTour(): void {
+    const key = this.route.snapshot.queryParamMap.get('key') ?? environment.publicKey;
+    this.tourPickMode.set(false);
+    this.tourOpen.set(true);
+    this.tourSvc.load(key).subscribe(list => {
+      this.tourVenues.set(list);
+      const current = this.selectedVenue()?.id;
+      this.tourVenueId.set(list.find(v => v.venueId === current)?.venueId ?? list[0]?.venueId ?? null);
+    });
+  }
 
   isRequired(field: string): boolean {
     return this.requiredFields().includes(field);

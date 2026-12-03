@@ -23,7 +23,11 @@ use Symfony\Component\Security\Http\Attribute\CurrentUser;
 class TenantSettingsController extends AbstractController
 {
     /** Top-Level-Keys in uiSettings, die nur der Server/Superadmin schreiben darf. */
-    private const SERVER_MANAGED_KEYS = ['addons', '_publicKey'];
+    // essenswuenscheKarte: nur über PreorderMenuController (eigene Validierung, und ein
+    // veralteter Snapshot einer anderen Settings-Seite darf die Gerichteliste nicht überschreiben).
+    // 'onboarding': Zustand der Einrichtungs-Checkliste (OnboardingController) — sonst
+    // überschriebe jede Einstellungsseite ihn beim Speichern mit ihrem alten Stand.
+    private const SERVER_MANAGED_KEYS = ['addons', '_publicKey', 'essenswuenscheKarte', 'onboarding'];
 
     public function __construct(
         private readonly DoctrineTenantRepository $tenants,

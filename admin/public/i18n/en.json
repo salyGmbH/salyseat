@@ -6,6 +6,8 @@
   "nav": {
     "rooms": "Room Overview",
     "dashboard": "Dashboard",
+    "reservations": "Reservations",
+    "customers": "Customers",
     "floor_plan": "Floor Plan",
     "statistics": "Statistics",
     "notes": "Notes",
@@ -81,6 +83,11 @@
   "settings": {
     "title": "Settings",
     "subtitle": "Manage all system areas and configurations.",
+    "group_operations": "Operations",
+    "group_online": "Online booking",
+    "group_team": "Team & security",
+    "group_integrations": "Integrations",
+    "group_account": "Account & system",
     "general": "General Settings",
     "permissions": "Permissions",
     "branding": "Branding",
@@ -93,12 +100,12 @@
     "notes": "Notes",
     "opening_hours": "Opening Hours",
     "packages": "Packages",
-    "reservations": "Reservations",
+    "reservations": "Booking rules",
     "reservation_list": "Reservation List",
     "languages": "Languages",
     "status_labels": "Status, Hints & Guest Types",
-    "widget_designer": "Widget Designer",
-    "widget_settings": "Widget Settings",
+    "widget_designer": "Online booking: Appearance",
+    "widget_settings": "Online booking: Settings",
     "abo": "Subscription & Plans",
     "menu": "Menu",
     "voucher_designer": "Voucher Designer",
@@ -129,7 +136,10 @@
     "filter_good": "Only good",
     "filter_empty": "No reviews match this filter.",
     "comment_more": "show more",
-    "comment_less": "show less"
+    "comment_less": "show less",
+    "unsaved": "Unsaved changes",
+    "by_category": "By category",
+    "distribution": "Distribution"
   },
   "languages": {
     "title": "Language",
@@ -142,8 +152,7 @@
     "admin_section": "Admin",
     "widget_section": "Widget",
     "widget_subtitle": "Display language of the booking widget for your guests.",
-    "widget_saved": "Widget language saved",
-    "info": "Set the language of the admin panel and the language of the booking widget separately. The widget language determines which language your guests see the form in."
+    "widget_saved": "Widget language saved"
   },
   "forgot_page": {
     "title": "Forgot password",
@@ -216,6 +225,8 @@
     "view_day": "Day",
     "today": "Today",
     "no_employees": "No employees match this filter.",
+    "no_staff": "No employees yet. Add employees first to plan shifts and availability.",
+    "no_staff_cta": "Add employees",
     "no_shifts_today": "No shifts have been added for this day yet. Click into an employee's column to add one.",
     "copy_last_week": "Copy last week",
     "print": "Print / PDF",
@@ -246,7 +257,11 @@
     "no_templates": "No templates saved yet.",
     "template_entries": "entries",
     "avail_per_weekday": "Availability per weekday",
-    "avail_hint": "Click the circle to cycle: Preferred → Available → Unavailable → Clear",
+    "avail_hint": "Click a cell to cycle: Preferred → Available → Unavailable → Open",
+    "avail_empty": "Open",
+    "avail_sum": "Available",
+    "panel_collapse": "Collapse",
+    "panel_expand": "Show availability, templates, swaps & settings",
     "avail_legend_title": "Status Guide",
     "avail_desc_preferred": "Prefers to work on this day",
     "avail_desc_available": "Can work, no objection",
@@ -386,24 +401,6 @@
       "download": "Download LODAS file"
     }
   },
-  "datev_export": {
-    "title": "DATEV export",
-    "subtitle": "Working hours of one month as an import file for DATEV LODAS",
-    "close": "Close",
-    "berater_nr": "Consultant number",
-    "mandanten_nr": "Client number",
-    "lohnart": "Wage type for working hours",
-    "month": "Payroll month",
-    "hint": "Your tax office provides the consultant/client number and wage type. Personnel numbers must match those in DATEV.",
-    "col_name": "Employee",
-    "col_pnr": "Personnel no.",
-    "col_hours": "Hours",
-    "total": "Total",
-    "empty": "No working hours were recorded for this month.",
-    "error_load": "The working hours could not be loaded.",
-    "cancel": "Cancel",
-    "export": "Export file"
-  },
   "dashboard": {
     "loading": "Loading dashboard…",
     "error": "Could not load statistics.",
@@ -483,6 +480,10 @@
     "insight_package_title": "Top package",
     "insight_package_empty": "No add-on bookings recorded yet.",
     "insight_package_text": "{{name}} — booked {{quantity}}×.",
+    "insight_preorder_title": "Meal wishes",
+    "insight_preorder_empty": "No reservations with meal wishes in this period yet.",
+    "insight_preorder_text": "{{count}} of {{total}} reservations ({{percent}} %) included meal wishes.",
+    "insight_preorder_top": "Most requested: {{name}} ({{quantity}}×)",
     "insight_mismatch_title": "Table demand vs. supply",
     "insight_mismatch_empty": "No data for this period yet.",
     "insight_mismatch_text": "Most requests for {{bucket}} guests ({{demand}}×), but only {{tableCount}} matching tables.",
@@ -499,11 +500,7 @@
     "blocked": "Blocked",
     "reliable": "Reliable",
     "no_show": "No-show",
-    "no_shows_plural": "No-shows",
-    "insight_preorder_title": "Meal requests",
-    "insight_preorder_empty": "No guest has submitted meal requests in the selected period yet.",
-    "insight_preorder_text": "{{count}} of {{total}} reservations ({{percent}} %) included meal requests.",
-    "insight_preorder_top": "Most requested: {{name}} ({{quantity}}×)"
+    "no_shows_plural": "No-shows"
   },
   "raum": {
     "title": "Rooms",
@@ -528,14 +525,32 @@
     "reservation": "Reservation",
     "reservations": "Reservations",
     "next_day": "Next day",
-    "closed": "Closed – no reservations possible",
+    "closed": "Closed",
     "room_blocked": "Room blocked – no reservations possible",
+    "closed_weekday": "Closed per opening hours",
+    "closed_special": "Special closure",
+    "closed_edit_hours": "Adjust opening hours",
+    "closed_confirm_title": "Closed on this day",
+    "closed_confirm_text": "Create a reservation anyway, e.g. for a private event?",
+    "closed_confirm_yes": "Create anyway",
+    "closed_confirm_yes_hint": "All times of this day can be selected",
+    "undo": "Undo",
+    "list_hide": "Hide reservations",
+    "list_show": "Show reservations",
+    "undo_checked_in": "{{name}} · table {{table}} checked in",
+    "undo_completed": "{{name}} · table {{table}} completed",
+    "undo_table_free": "Table {{table}} marked as free",
+    "undo_checked_in_no_table": "{{name}} checked in",
+    "undo_completed_no_table": "{{name}} completed",
+    "undo_table_free_no_table": "{{name}} · cleanup finished",
     "back_today": "Back to today",
     "new_reservation": "New reservation",
     "walk_in": "Walk-in",
     "active": "Active",
     "all": "All",
     "completed": "Completed",
+    "at_table": "At table",
+    "cancelled_no_show": "Cancelled/No-show",
     "search": "Search reservation",
     "search_placeholder": "Name, phone or table…",
     "search_clear": "Clear input",
@@ -702,6 +717,13 @@
     "table_short": "Table",
     "seats_short": "seats",
     "help_button": "Help",
+    "view_settings": "Settings",
+    "view_settings_title": "View settings",
+    "view_settings_hint": "Personal setting – also applies to the floor plan in the room overview.",
+    "view_pan": "Movable plan",
+    "view_pan_hint": "Move freely with mouse, finger or trackpad",
+    "view_zoom": "Show zoom buttons",
+    "view_zoom_hint": "+ / − buttons and pinch-to-zoom",
     "help_title": "How the floor-plan editor works",
     "help_intro": "A quick rundown of the most important features and how to use them.",
     "help_diagram_hint": "On the mini tables, the colored dot shows exactly the icon being described — grey dots aren't the one meant here.",
@@ -913,9 +935,7 @@
     "reason_ph": "e.g. Christmas, holiday closure…",
     "type": "Type",
     "special_times": "Special hours",
-    "no_special": "No special openings or closures defined yet.",
-    "info_oh": "Regular opening hours define on which weekdays and at what times guests can book via the booking widget. No online booking is possible outside these hours. Breaks (e.g. lunch break) can be entered separately for each day.",
-    "info_sc": "Define individual days or periods as exceptions here — e.g. public holidays, company holidays or special opening hours. These entries take precedence over the regular opening hours. “Closed” blocks all bookings, “Special hours” uses the times entered."
+    "no_special": "No special openings or closures defined yet."
   },
   "packages": {
     "title": "Packages",
@@ -1138,8 +1158,7 @@
     "mail_select_res": "Select reservation",
     "mail_step_opt": "(optional — default: last)",
     "mail_use_last": "Use last reservation",
-    "res_count": "{{n}} of {{total}}",
-    "info": "See all guests of your restaurant here. You can edit profiles, add notes, view reservation histories and send emails directly."
+    "res_count": "{{n}} of {{total}}"
   },
   "backup": {
     "title": "Backup & Export",
@@ -1333,6 +1352,14 @@
     "speisekarte_info": "Shows a link to the menu in the widget so guests can check it before booking.",
     "speisekarte_activate": "Enable menu",
     "speisekarte_hint": "Show link to menu in the widget",
+    "essenswuensche_activate": "Meal wishes in the widget (non-binding)",
+    "essenswuensche_hint": "Guests can pre-select dishes from the digital menu with quantities when booking – no order, no payment. Kitchen overview in the floor plan under \"Meal wishes\".",
+    "essenswuensche_source": "Dishes for meal wishes",
+    "essenswuensche_source_editor": "From the menu editor",
+    "essenswuensche_source_list": "Own list (e.g. from your own PDF)",
+    "essenswuensche_dishes": "dishes",
+    "essenswuensche_edit_list": "Edit dish list / import PDF",
+    "essenswuensche_list_hint": "For restaurants with their own menu: take over dishes from your PDF and review them. The source applies after “Save” in this block.",
     "url_label": "Menu URL",
     "pdf_file": "PDF file",
     "pdf_drop": "Drop PDF here or click to select",
@@ -1484,9 +1511,7 @@
     "allergene_title": "Allergens",
     "info_allergene_query": "When enabled, guests can select their allergies during booking from the list you maintain under Settings → Guests → Allergens. The selection is saved as a note on the reservation.",
     "allergene_toggle_label": "Enable allergen query",
-    "allergene_toggle_hint": "Guests can specify their intolerances / allergens when booking",
-    "essenswuensche_activate": "Enable meal requests",
-    "essenswuensche_hint": "Guests can pick dishes from the menu when booking (non-binding). The kitchen sees them in the floor plan under “Meal requests”."
+    "allergene_toggle_hint": "Guests can specify their intolerances / allergens when booking"
   },
   "reservierungsliste": {
     "title": "Reservations",
@@ -1517,8 +1542,7 @@
     "all": "All",
     "filter_room": "Room",
     "filter_more": "More",
-    "with_note": "With note",
-    "info": "See all reservations of your restaurant in one overview. You can filter by date, status and area and export reservations as PDF."
+    "with_note": "With note"
   },
   "speisekarte": {
     "design": "Design",
@@ -1554,6 +1578,7 @@
     "download_btn": "Download menu PDF",
     "upload_hint_tip": "Tip:",
     "upload_hint_text": "Upload the generated PDF under Settings → Widget Settings to display the menu directly in the booking widget for your guests.",
+    "upload_hint_link": "Go to Widget Settings → Menu",
     "qr_title": "QR code for tables",
     "qr_hint": "When a guest scans this code, the menu downloads directly as a PDF — no detour via a web page. It updates automatically whenever you click \"Save menu & create PDF\".",
     "qr_scan_hint": "Scanning downloads the PDF directly.",
@@ -1585,8 +1610,7 @@
     "session_8h": "8 Hours",
     "session_1d": "1 Day",
     "session_7d": "7 Days",
-    "session_30d": "30 Days",
-    "info": "Set after how much inactivity you are logged out automatically. The session stays active as long as you use the system."
+    "session_30d": "30 Days"
   },
   "stripe_settings": {
     "title": "Payments & Stripe",
@@ -1640,10 +1664,7 @@
     "noshow_betrag_hint": "This amount is only charged if the guest does not show up.",
     "noshow_text_label": "Widget notice text",
     "noshow_text_placeholder": "Credit card will only be charged in case of no-show.",
-    "noshow_text_hint": "Shown in the widget below the card entry form.",
-    "info_header": "Set up payment processing for your restaurant here. You can enable online payment and no-show protection and choose payment methods.",
-    "info_noshow": "Protect yourself against no-shows: guests leave their credit card when booking. The configured amount is only charged if they don’t show up.",
-    "info_stripe": "Connect your Stripe account with your publishable key (starts with pk_live_ or pk_test_). You’ll find the key in your Stripe dashboard under Developers → API keys."
+    "noshow_text_hint": "Shown in the widget below the card entry form."
   },
   "gutscheine": {
     "title": "Vouchers",
@@ -1974,5 +1995,45 @@
     "regenerate_hint": "If the address was accidentally shared — the old one stops working afterwards, you'll need to re-add it everywhere.",
     "regenerate_confirm": "Generate a new calendar address? The old one will stop working.",
     "error_load": "Could not load the calendar address. Please try again."
+  },
+  "onboarding": {
+    "title": "Welcome! Ready to go in 5 steps",
+    "sub": "Steps are ticked off automatically as soon as they are done.",
+    "done_title": "All set – you are ready to go!",
+    "done_sub": "Guests can now book online with you. Good luck!",
+    "dismiss": "Hide",
+    "close": "Close",
+    "done_count": "done",
+    "already_done": "Already embedded",
+    "admin_number": "Your admin staff number:",
+    "admin_number_hint": "Use it to unlock “Staff” and “Permissions”. Then add your team – everyone gets their own number.",
+    "admin_number_cta": "Add team",
+    "steps": {
+      "opening_hours": {
+        "title": "Set opening hours",
+        "hint": "When are you open? Bookings are only possible during these times.",
+        "cta": "Opening hours"
+      },
+      "rooms_tables": {
+        "title": "Create rooms & tables",
+        "hint": "Create your dining room and place the tables with their seats.",
+        "cta": "Floor plan"
+      },
+      "widget_design": {
+        "title": "Design the booking widget",
+        "hint": "Logo and colours so the widget matches your website.",
+        "cta": "Design widget"
+      },
+      "widget_embedded": {
+        "title": "Embed the widget on your website",
+        "hint": "Copy the code from the widget designer and paste it into your website.",
+        "cta": "Get code"
+      },
+      "first_reservation": {
+        "title": "First reservation",
+        "hint": "Make a test booking via the widget or create a reservation in the floor plan.",
+        "cta": "Create reservation"
+      }
+    }
   }
 }

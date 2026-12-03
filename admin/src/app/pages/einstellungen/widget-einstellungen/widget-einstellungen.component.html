@@ -43,7 +43,8 @@
   <!-- ══════════════════════════════════════════════════════════
        2. SPEISEKARTE
   ══════════════════════════════════════════════════════════ -->
-  <div class="settings-block">
+  <!-- id: Sprungziel für Links (z. B. aus Einstellungen → Speisekarte) -->
+  <div class="settings-block" id="speisekarte" [class.settings-block--focus]="focusedBlock() === 'speisekarte'">
     <div class="section-header">
       <h2 class="section-title">
         <mat-icon class="section-icon">menu_book</mat-icon>
@@ -79,6 +80,35 @@
         <span class="toggle__track"><span class="toggle__thumb"></span></span>
       </label>
     </div>
+
+    <!-- Woher kommen die Gerichte? Speisekarten-Editor oder eigene Liste (z. B. aus eigener PDF) -->
+    @if (settings.essenswuensche) {
+      <div class="sub-field preorder-source">
+        <label class="sub-field__label">{{ 'widget_einstellungen.essenswuensche_source' | translate }}</label>
+        <div class="type-toggle">
+          <button type="button" [class.active]="settings.essenswuenscheQuelle === 'editor'"
+                  (click)="settings.essenswuenscheQuelle = 'editor'">
+            <mat-icon>auto_awesome</mat-icon> {{ 'widget_einstellungen.essenswuensche_source_editor' | translate }}
+          </button>
+          <button type="button" [class.active]="settings.essenswuenscheQuelle === 'eigene_liste'"
+                  (click)="settings.essenswuenscheQuelle = 'eigene_liste'">
+            <mat-icon>picture_as_pdf</mat-icon> {{ 'widget_einstellungen.essenswuensche_source_list' | translate }}
+          </button>
+        </div>
+        @if (settings.essenswuenscheQuelle === 'eigene_liste') {
+          <div class="preorder-source__list">
+            <span class="preorder-source__count">
+              @if (preorderListCount() === null) { — }
+              @else { {{ preorderListCount() }} {{ 'widget_einstellungen.essenswuensche_dishes' | translate }} }
+            </span>
+            <button type="button" class="preorder-source__btn" (click)="preorderEditorOpen.set(true)">
+              <mat-icon>edit_note</mat-icon> {{ 'widget_einstellungen.essenswuensche_edit_list' | translate }}
+            </button>
+          </div>
+          <small class="preorder-source__hint">{{ 'widget_einstellungen.essenswuensche_list_hint' | translate }}</small>
+        }
+      </div>
+    }
 
     <!-- Typ-Toggle: URL vs. PDF -->
     <div class="type-toggle">
@@ -1328,3 +1358,5 @@
 
 
 </div>
+
+<app-preorder-menu-editor [open]="preorderEditorOpen()" (closed)="onPreorderEditorClosed($event)" />

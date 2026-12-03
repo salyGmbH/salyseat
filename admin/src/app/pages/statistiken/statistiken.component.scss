@@ -601,6 +601,10 @@
   gap: 16px;
 
   @media (max-width: 900px) { grid-template-columns: 1fr; }
+  // Tablet (641–1200px): Insights und Top-Gäste untereinander — nebeneinander
+  // bekam die Gäste-Tabelle nur eine halbe Spalte, Namen brachen um und die
+  // Spalten Besuche/Zuverlässigkeit/Status waren zusammengequetscht.
+  @media (min-width: 641px) and (max-width: 1200px) { grid-template-columns: 1fr; }
 }
 
 // ─── Metrics Card ─────────────────────────────────────────────────────────────

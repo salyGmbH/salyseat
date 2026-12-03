@@ -137,6 +137,8 @@ export interface WidgetFunctionalConfig {
   speisekarteType:         string;
   speisekarteUrl:          string;
   speisekartePdfName:      string;
+  /** Virtueller 360°-Rundgang (Backend setzt false ohne Add-on/Standpunkte). */
+  virtualTour?:            boolean;
   ausstehendBestaetigung:  boolean;
   raumauswahl:             boolean;
   raumauswahlAktiveIds:    string[];

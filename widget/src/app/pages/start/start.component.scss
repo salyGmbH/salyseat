@@ -4243,6 +4243,75 @@
   to   { opacity: 1; transform: translateY(0)    scale(1);    }
 }
 
+// ── Virtueller 360°-Rundgang (nutzt das Speisekarten-Overlay als Rahmen) ─────
+.widget-menu-btn--tour { margin-top: 8px; }
+
+.widget-tour {
+  max-width: 1100px;
+  --tv-accent: var(--preview-primary, #2563eb);
+
+  &__venues {
+    display: flex; flex-wrap: wrap; gap: 6px;
+    padding: 10px 16px 0;
+  }
+
+  &__venue {
+    padding: 6px 14px;
+    border: 1.5px solid color-mix(in srgb, var(--preview-primary, #2563eb) 30%, transparent);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--preview-text, #111);
+    font: inherit; font-size: 0.82em; font-weight: 600;
+    cursor: pointer;
+
+    &.is-active {
+      background: var(--preview-primary, #2563eb);
+      border-color: var(--preview-primary, #2563eb);
+      color: var(--preview-on-primary, #fff);
+    }
+  }
+
+  &__stage {
+    flex: 1;
+    min-height: 0;
+    padding: 12px 16px 0;
+    display: flex;
+    flex-direction: column;
+
+    app-tour-viewer { flex: 1; min-height: 0; display: block; }
+  }
+
+  &__hint {
+    padding: 8px 16px 14px;
+    font-size: 0.78em;
+    text-align: center;
+    color: color-mix(in srgb, var(--preview-text, #111) 60%, transparent);
+  }
+
+  &__empty {
+    flex: 1;
+    display: flex; align-items: center; justify-content: center;
+    padding: 40px 20px;
+    color: color-mix(in srgb, var(--preview-text, #111) 65%, transparent);
+    font-size: 0.9em;
+  }
+
+  &__spinner {
+    width: 28px; height: 28px; border-radius: 50%;
+    border: 3px solid color-mix(in srgb, var(--preview-primary, #2563eb) 25%, transparent);
+    border-top-color: var(--preview-primary, #2563eb);
+    animation: widgetTourSpin .8s linear infinite;
+  }
+}
+
+@keyframes widgetTourSpin { to { transform: rotate(360deg); } }
+
+@media (max-width: 600px) {
+  // Auf dem Handy Vollbild — ein Panorama in einem kleinen Kasten macht keinen Sinn.
+  .widget-menu-overlay:has(.widget-tour) { padding: 0; }
+  .widget-tour { height: 100%; max-height: none; border-radius: 0; }
+}
+
 .widget-menu-overlay {
   position: fixed;
   inset: 0;
@@ -5162,6 +5231,28 @@
 // ─────────────────────────────────────────────────────────────────────────
 //  Tischplan Vollbild-Overlay
 // ─────────────────────────────────────────────────────────────────────────
+.tischplan-overlay__tour-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  align-self: center;
+  margin: 10px 16px 0;
+  padding: 9px 16px;
+  border: 1.5px solid color-mix(in srgb, var(--preview-primary, #2563eb) 35%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--preview-primary, #2563eb) 8%, transparent);
+  color: var(--preview-primary, #2563eb);
+  font: inherit;
+  font-size: 0.85em;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background .15s;
+
+  &:hover { background: color-mix(in srgb, var(--preview-primary, #2563eb) 15%, transparent); }
+  &:focus-visible { outline: 2px solid var(--preview-primary, #2563eb); outline-offset: 2px; }
+}
+
 .tischplan-overlay {
   position: fixed;
   inset: 0;

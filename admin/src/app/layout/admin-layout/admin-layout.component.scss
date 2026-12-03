@@ -6,8 +6,16 @@
   // Content-Bereich darunter mit overflow-y: auto wirklich scrollt,
   // statt das ganze Layout (inkl. Sidebar) wachsen zu lassen.
   height: 100vh;
+  // iPad-/iOS-Safari: 100vh ist dort höher als der sichtbare Bereich, das
+  // Dokument scrollte dadurch zusätzlich zum Inhaltsbereich. 100dvh ist die
+  // tatsächlich sichtbare Höhe (Desktop: identisch mit 100vh).
+  height: 100dvh;
   overflow: hidden;
 }
+
+// Kein Scroll-Anchoring im Inhaltsbereich: Firefox verschob beim Seitenwechsel
+// die frisch auf 0 gesetzte Position, während die neue Seite nachrenderte.
+.admin-layout__content { overflow-anchor: none; }
 
 .admin-layout__content {
   flex: 1;

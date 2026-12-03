@@ -1,6 +1,13 @@
 @use '../../../../styles/variables' as *;
 @use '../_placeholder' as *;
 
+// ── Seitenkopf (eigenständige Seite, s. Kommentar im Template) ───────────────
+.kunden-header {
+  display: flex;
+  flex-direction: column;
+  margin-bottom: 20px;
+}
+
 // ── Info-Button & Info-Box ────────────────────────────────────────────────────
 .info-button {
   background: none;
@@ -446,6 +453,29 @@ mat-icon {
   .col-num  { text-align: center; width: 110px; }
   .col-date { white-space: nowrap; color: $color-text-muted; font-size: 12.5px; width: 100px; }
   .col-actions { width: 52px; }
+
+  // Tablet (641–1200px): Mit allen 9 Spalten war die Tabelle 200–575px
+  // breiter als die Karte — Status, „Seit“ und das Menü lagen rechts außerhalb
+  // und waren nur per Seitwärts-Wischen erreichbar. Weniger wichtige Spalten
+  // ausblenden (alles davon steht weiterhin im Gästeprofil nach Klick auf die
+  // Zeile) und die Zellen etwas enger setzen.
+  //   Spalten: 1 Gast · 2 Kontakt · 3 Tags · 4 Buchungen · 5 No-Shows ·
+  //            6 Zuverlässigkeit · 7 Status · 8 Seit · 9 Aktionen
+  @media (min-width: 641px) and (max-width: 1200px) {
+    th, td { padding-left: 12px; padding-right: 12px; }
+    .col-num { width: auto; }
+
+    th:nth-child(3), td:nth-child(3),
+    th:nth-child(8), td:nth-child(8) { display: none; }
+  }
+
+  // Tablet Hochformat: zusätzlich No-Shows und Zuverlässigkeit — der
+  // Status-Badge (Zuverlässig / No-Show / Gesperrt) fasst beides zusammen.
+  @media (min-width: 641px) and (max-width: 960px) {
+    th:nth-child(5), td:nth-child(5),
+    th:nth-child(6), td:nth-child(6) { display: none; }
+    th, td { padding-left: 8px; padding-right: 8px; }
+  }
 }
 
 // ── Gast-Zelle ────────────────────────────────────────────────────────────────

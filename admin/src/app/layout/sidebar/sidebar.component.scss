@@ -212,6 +212,13 @@ $nav-row-height: 44px;
 // ─── Gesperrtes Nav-Item (Plan zu niedrig) ────────────────────────────────────
 // Hinweis: Dimmung liegt auf Icon + Label (nicht auf dem ganzen Item), damit
 // das Add-on-Badge nicht mit "opacity" mitverblasst und klar lesbar bleibt.
+// Trenner vor den gesperrten Modulen (stehen gesammelt ganz unten)
+.nav-locked-divider {
+  height: 1px;
+  margin: 8px 12px;
+  background: $color-border;
+}
+
 .nav-item--locked {
   cursor: default;
   pointer-events: none;
@@ -529,13 +536,6 @@ $nav-row-height: 44px;
     width: 20px;
     height: 20px;
   }
-}
-
-// Zusätzlicher Toggle für das Reservierungs-Panel (nur auf raum-detail
-// sichtbar, siehe [layout.resPanelToggleVisible] in sidebar.component.html) —
-// direkt über dem normalen Sidebar-Toggle, per dünner Trennlinie abgesetzt.
-.sidebar__toggle--respanel {
-  border-bottom: 1px solid $color-border;
 }
 
 .sidebar__restaurant {

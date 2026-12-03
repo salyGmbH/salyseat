@@ -1,0 +1,20 @@
+{% autoescape false %}Hallo,
+
+der Zugang für {{ restaurant }} ist eingerichtet. Nach dem ersten Login führt dich eine
+Checkliste auf dem Dashboard in wenigen Schritten zur ersten Online-Reservierung.
+
+Login-E-Mail:                   {{ login_email }}
+Deine Admin-Mitarbeiternummer:  {{ staff_number }}
+
+Wofür ist die Mitarbeiternummer? Einige Bereiche – z. B. Mitarbeiter und Rechte – sind
+gesperrt, damit nicht jeder am Kassen-PC sie ändern kann. Mit der Nummer {{ staff_number }}
+entsperrst du sie als Admin. Sobald du dein Team angelegt hast, bekommt jeder Mitarbeiter
+seine eigene Nummer.
+
+Jetzt anmelden: {{ login_url }}
+
+Dein Passwort hast du separat von uns erhalten. Falls nicht, kannst du über
+„Passwort vergessen?" ({{ forgot_url }}) jederzeit selbst ein neues festlegen.
+Bitte bewahre die Mitarbeiternummer gut auf und gib sie nur an Personen weiter,
+die Admin-Rechte haben sollen.
+{% endautoescape %}

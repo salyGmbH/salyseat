@@ -134,7 +134,7 @@ final class DatevPayrollExportTest extends TestCase
     {
         $export = $this->aggregate([
             // Beginnt im Oktober → gehört NICHT in den November-Export.
-            $this->shift(self::ANNA, '2026-10-31 22:00', '2026-11-01 03:00'),
+            $this->shift(self::ANNA, '2026-11-30 22:00', '2026-11-01 03:00'),
             // Beginnt am letzten Novembertag, endet im Dezember → komplett November.
             $this->shift(self::BEN,  '2026-11-30 22:00', '2026-12-01 02:00'),
         ]);

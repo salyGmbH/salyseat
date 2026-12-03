@@ -1,0 +1,37 @@
+# ─────────────────────────────────────────────────────────────────────────────
+#  Upload-Ordner (Apache, Live-System). Lokal ignoriert nginx diese Datei.
+#
+#  1. Hier liegen nur hochgeladene Dateien (PDFs, Bilder) — niemals Skripte
+#     ausführen, auch wenn eine Datei .php heißen sollte (zweite Absicherung
+#     zusätzlich zur Prüfung beim Upload).
+#  2. CORS: Der 360°-Rundgang lädt die Panoramen als WebGL-Textur. Läuft das
+#     Widget auf einer anderen Domain als die API, bleibt das Bild ohne diesen
+#     Header schwarz. Entspricht der Regel '^/uploads/' in nelmio_cors.yaml,
+#     die für statische Dateien nicht greift (die liefert Apache direkt aus).
+# ─────────────────────────────────────────────────────────────────────────────
+
+# 1. Keine Ausführung
+<FilesMatch "\.(?:php\d?|phtml|phar|pl|py|cgi|sh|shtml)$">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+</FilesMatch>
+# Kein Verzeichnis-Listing — sonst wären alle Dateinamen aller Tenants aufzählbar.
+# (Benötigt "AllowOverride Options" — bei Mittwald üblich; führt die Zeile dort
+# zu einem 500er, sie einfach entfernen und Listing im mStudio abschalten.)
+Options -Indexes
+
+# Diese Datei selbst nicht ausliefern
+<Files ".htaccess">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+</Files>
+
+# 2. CORS für Bilder/PDFs (nur lesend)
+<IfModule mod_headers.c>
+    Header set Access-Control-Allow-Origin "*"
+    Header set Access-Control-Allow-Methods "GET, OPTIONS"
+    # Hochgeladene Dateien nie als HTML/Script interpretieren lassen
+    Header set X-Content-Type-Options "nosniff"
+</IfModule>

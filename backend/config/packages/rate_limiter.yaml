@@ -30,6 +30,11 @@ framework:
             limit: 3
             interval: '1 hour'
 
+        menu_import:
+            policy: fixed_window
+            limit: 20
+            interval: '1 day'
+
         # Stripe-PaymentIntents (kostet API-Aufrufe, erzeugt Objekte bei Stripe)
         widget_payment_intent:
             policy: sliding_window

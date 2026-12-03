@@ -11,6 +11,16 @@
       <div class="modal__body">
         <p class="modal__message">{{ message }}</p>
 
+        @if (adminHint(); as hint) {
+          <button type="button" class="admin-hint" (click)="useAdminHint()">
+            <mat-icon>lightbulb</mat-icon>
+            <span>
+              Erstes Entsperren? Deine Admin-Nummer ist <strong>{{ hint }}</strong>
+              <small>Steht auch in deiner Willkommens-Mail · Klicken zum Eintragen</small>
+            </span>
+          </button>
+        }
+
         <div class="field">
           <span class="field__label">Mitarbeiter-Nummer</span>
           <input
