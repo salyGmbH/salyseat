@@ -51,6 +51,9 @@
     </label>
 
     <div class="bw-mail__save">
+      @if (saveError) {
+        <span class="bw-error"><mat-icon>error_outline</mat-icon>{{ saveError }}</span>
+      }
       @if (dirty) {
         <span class="bw-dirty" [title]="'bewertungen.unsaved' | translate"><span class="bw-dirty__dot"></span>{{ 'bewertungen.unsaved' | translate }}</span>
       }

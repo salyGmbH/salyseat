@@ -1,5 +1,6 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
+import { Observable, catchError, map, of, shareReplay, tap } from 'rxjs';
 import { AuthService } from './auth.service';
 import { Plan } from './auth.types';
 
@@ -64,10 +65,34 @@ export class PlanService {
 
   loadAddons(): void {
     this.http.get<AddonDefinition[]>('/api/v1/admin/addons').subscribe({
-      next: a => this.addons.set(a),
+      next: a => { this.addons.set(a); this.addonsLoaded = true; },
       error: () => { /* Katalog bleibt leer — Add-on-Grid zeigt dann nichts an */ },
     });
   }
+
+  /**
+   * Katalog einmal laden, falls noch nicht geschehen — für den addonGuard.
+   *
+   * Ob ein Add-on "ab Plan X enthalten" ist, steht nur im Katalog. Den lud
+   * bisher erst die Sidebar (ngOnInit) — also NACH dem Guard der ersten
+   * Navigation. Beim direkten Aufruf/Neuladen von z. B. /einstellungen/speisekarte
+   * war der Katalog dadurch noch leer, hasAddon() lieferte false und man
+   * landete fälschlich auf /einstellungen/abo.
+   * Schlägt das Laden fehl, gilt der bisherige Stand (leerer Katalog).
+   */
+  ensureAddons(): Observable<void> {
+    if (this.addonsLoaded) return of(undefined);
+    this.addonsRequest ??= this.http.get<AddonDefinition[]>('/api/v1/admin/addons').pipe(
+      tap(a => { this.addons.set(a); this.addonsLoaded = true; }),
+      map(() => undefined),
+      catchError(() => { this.addonsRequest = null; return of(undefined); }),
+      shareReplay(1),
+    );
+    return this.addonsRequest;
+  }
+
+  private addonsLoaded = false;
+  private addonsRequest: Observable<void> | null = null;
 
   can(feature: PlanFeature): boolean {
     const rank = PLAN_RANK[this.currentPlan()];

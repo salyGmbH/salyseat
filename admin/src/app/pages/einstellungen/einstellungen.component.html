@@ -3,7 +3,24 @@
     icon="settings"
     [title]="'settings.title' | translate"
     [subtitle]="'settings.subtitle' | translate"
-  />
+  >
+    @if (person(); as who) {
+      <div class="settings-session" [title]="'settings.session_hint' | translate">
+        <mat-icon>badge</mat-icon>
+        <span>{{ 'settings.session_as' | translate }} <strong>#{{ who.employeeNumber < 10 ? '0' + who.employeeNumber : who.employeeNumber }} {{ who.name }}</strong></span>
+        <button type="button" class="settings-session__switch" (click)="switchPerson()">{{ 'settings.session_switch' | translate }}</button>
+      </div>
+    }
+  </app-page-header>
+
+  <!-- Fehlendes Recht für die gewählte Seite (Rechte-Matrix) -->
+  @if (notice.message(); as msg) {
+    <div class="settings-denied" role="alert">
+      <mat-icon>lock</mat-icon>
+      <span>{{ msg }}</span>
+      <button type="button" (click)="notice.clear()"><mat-icon>close</mat-icon></button>
+    </div>
+  }
 
   <router-outlet></router-outlet>
 </div>

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Api\Controller\Admin;
 
+use App\Api\Security\Attribute\RequiresStaffPermission;
+use App\Module\Staff\Domain\Permission\StaffPermission;
 use App\Module\Audit\Application\AuditActorResolver;
 use App\Module\Audit\Application\AuditLogger;
 use App\Module\Audit\Application\StaffIdCheckPolicy;
@@ -98,6 +100,7 @@ class OpeningHoursController extends AbstractController
      * Speichert alle 7 Wochentage auf einmal (Upsert).
      */
     #[Route('/opening-hours', name: 'admin_opening_hours_put', methods: ['PUT'])]
+    #[RequiresStaffPermission(StaffPermission::EINSTELLUNGEN_BETRIEB)]
     public function putHours(Request $request, #[CurrentUser] User $user): JsonResponse
     {
         $tenant = $this->resolveTenant($user);
@@ -178,6 +181,7 @@ class OpeningHoursController extends AbstractController
      * POST /api/v1/admin/special-closings
      */
     #[Route('/special-closings', name: 'admin_special_closings_create', methods: ['POST'])]
+    #[RequiresStaffPermission(StaffPermission::EINSTELLUNGEN_BETRIEB)]
     public function createClosing(Request $request, #[CurrentUser] User $user): JsonResponse
     {
         $tenant = $this->resolveTenant($user);
@@ -226,6 +230,7 @@ class OpeningHoursController extends AbstractController
      * DELETE /api/v1/admin/special-closings/{closingId}
      */
     #[Route('/special-closings/{closingId}', name: 'admin_special_closings_delete', methods: ['DELETE'])]
+    #[RequiresStaffPermission(StaffPermission::EINSTELLUNGEN_BETRIEB)]
     public function deleteClosing(string $closingId, Request $request, #[CurrentUser] User $user): JsonResponse
     {
         $tenant = $this->resolveTenant($user);

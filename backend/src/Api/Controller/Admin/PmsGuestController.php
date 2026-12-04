@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Api\Controller\Admin;
 
+use App\Api\Security\Attribute\RequiresStaffPermission;
+use App\Module\Staff\Domain\Permission\StaffPermission;
 use App\Api\Security\Attribute\RequiresAddon;
 use App\Module\Pms\Application\PmsConnectorFactory;
 use App\Module\Tenant\Infrastructure\Persistence\DoctrineTenantRepository;
@@ -48,6 +50,7 @@ class PmsGuestController extends AbstractController
     }
 
     #[Route('/config', name: 'admin_pms_config_put', methods: ['PUT'])]
+    #[RequiresStaffPermission(StaffPermission::EINSTELLUNGEN_KONTO)]
     public function putConfig(#[CurrentUser] User $user, Request $request): JsonResponse
     {
         $data = json_decode($request->getContent(), true);

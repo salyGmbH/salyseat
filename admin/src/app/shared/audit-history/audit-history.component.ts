@@ -125,7 +125,7 @@ export class AuditHistoryComponent implements OnChanges {
   /** Farbklasse je Aktion: anlegen grün, löschen/stornieren rot, sonst neutral. */
   actionKind(action: string): 'create' | 'danger' | 'neutral' {
     if (['created', 'special_closing_created', 'shift_created', 'shifts_week_copied',
-         'shifts_template_applied', 'shifts_bulk', 'swap_accepted'].includes(action)) return 'create';
+         'shifts_template_applied', 'shifts_bulk', 'swap_accepted', 'plan_published'].includes(action)) return 'create';
     if (['deleted', 'cancelled', 'no_show', 'special_closing_deleted', 'shift_deleted', 'swap_rejected'].includes(action)) return 'danger';
     return 'neutral';
   }

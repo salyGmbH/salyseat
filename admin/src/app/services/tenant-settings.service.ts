@@ -195,7 +195,16 @@ export interface TenantUiSettings {
    * die bisherigen Reservierungs-Aktionen (siehe StaffIdCheckService).
    * Änderungen erfordern serverseitig einen Admin-Mitarbeiter (actingEmployeeNumber).
    */
-  staffIdCheck?: { enabled: boolean; actions?: Partial<Record<string, boolean>> };
+  staffIdCheck?: {
+    enabled: boolean;
+    actions?: Partial<Record<string, boolean>>;
+    /**
+     * Mitarbeiter-ID beim Öffnen der Einstellungen (Rechte-Matrix). Fehlt der
+     * Wert, gilt true — nur ein explizites false schaltet die Abfrage ab.
+     * Unabhängig von `enabled` (der steuert nur die Aktionen im Raumplan).
+     */
+    settings?: boolean;
+  };
 
   /** Gespeicherte Speisekarte-Konfiguration (Design + Inhalte). */
   speisekarteKonfiguration?: {

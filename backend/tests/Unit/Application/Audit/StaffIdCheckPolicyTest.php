@@ -22,7 +22,17 @@ final class StaffIdCheckPolicyTest extends TestCase
 
         self::assertTrue(P::isEnabledIn($cfg, P::VOUCHER_CREATE));
         self::assertFalse(P::isEnabledIn($cfg, P::VOUCHER_DELETE));
-        self::assertFalse(P::isEnabledIn($cfg, P::PACKAGES_SAVE));
+        self::assertFalse(P::isEnabledIn($cfg, P::RESERVATION_CANCEL));
+    }
+
+    /** Schichtplan/Einstellungen prüfen Rechte → Mitarbeiter-ID und Verlauf immer, auch bei Hauptschalter aus. */
+    public function testPermissionCheckedActionsAreAlwaysLogged(): void
+    {
+        foreach ([P::SHIFT_EDIT, P::SHIFT_SWAP, P::PACKAGES_SAVE, P::OPENING_HOURS_SAVE] as $action) {
+            self::assertTrue(P::isEnabledIn(null, $action), $action);
+            self::assertTrue(P::isEnabledIn(['enabled' => false], $action), $action);
+            self::assertTrue(P::isEnabledIn(['enabled' => true, 'actions' => [$action => false]], $action), $action);
+        }
     }
 
     public function testLegacyConfigWithoutActionsCoversOriginalReservationActions(): void

@@ -1,4 +1,4 @@
-import { Component, EventEmitter, HostListener, Input, OnChanges, Output, SimpleChanges, inject, signal } from '@angular/core';
+import { Component, ElementRef, EventEmitter, HostListener, Input, OnChanges, Output, SimpleChanges, ViewChild, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { MatIconModule } from '@angular/material/icon';
@@ -39,6 +39,19 @@ export class StaffIdPromptComponent implements OnChanges {
    * Start-Admin der einzige Mitarbeiter ist — das entscheidet das Backend.
    */
   adminHint   = signal<string | null>(null);
+
+  /**
+   * Fokus direkt ins Eingabefeld, sobald das Modal erscheint. Das `autofocus`-
+   * Attribut allein reicht nicht: Browser werten es nur beim initialen Seiten-
+   * laden aus, nicht für per @if nachträglich eingefügte Elemente. Der Setter
+   * feuert bei jedem Öffnen neu, weil das Feld dann neu erzeugt wird.
+   */
+  @ViewChild('numberField')
+  set numberField(ref: ElementRef<HTMLInputElement> | undefined) {
+    // setTimeout: erst nach dem Rendern fokussieren, sonst nimmt der Klick,
+    // der das Modal geöffnet hat, den Fokus wieder mit.
+    if (ref) setTimeout(() => ref.nativeElement.focus());
+  }
 
   ngOnChanges(changes: SimpleChanges): void {
     if (!changes['open'] || !this.open) return;

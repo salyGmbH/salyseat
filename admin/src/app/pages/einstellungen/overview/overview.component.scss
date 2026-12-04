@@ -137,4 +137,12 @@
     background: rgba(245, 158, 11, 0.15);
     color: #f59e0b;
   }
+
+  // Fehlendes Recht (Rechte-Matrix) — neutral statt Akzent, ist kein Verkaufsangebot
+  &--denied {
+    display: inline-flex; align-items: center; gap: 3px;
+    background: rgba(var(--color-text-rgb), 0.08);
+    color: $color-text-muted;
+    mat-icon { font-size: 12px; width: 12px; height: 12px; }
+  }
 }

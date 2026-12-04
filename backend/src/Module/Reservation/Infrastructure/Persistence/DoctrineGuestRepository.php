@@ -34,12 +34,41 @@ class DoctrineGuestRepository extends ServiceEntityRepository implements GuestRe
             ->getOneOrNullResult();
     }
 
+    /**
+     * Gäste eines Tenants zu vielen E-Mails auf einmal (Gäste-Import) — in
+     * Paketen, damit die IN-Liste bei 10.000 Adressen nicht ausufert.
+     *
+     * @param list<string> $emails bereits kleingeschrieben
+     * @return array<string, Guest> E-Mail → Gast
+     */
+    public function findByTenantAndEmails(Uuid $tenantId, array $emails): array
+    {
+        $found = [];
+        foreach (array_chunk(array_values(array_unique($emails)), 1000) as $chunk) {
+            $guests = $this->createQueryBuilder('g')
+                ->where('IDENTITY(g.tenant) = :tenantId')
+                ->andWhere('g.email IN (:emails)')
+                ->setParameter('tenantId', $tenantId->toBinary())
+                ->setParameter('emails', $chunk)
+                ->getQuery()
+                ->getResult();
+            foreach ($guests as $g) {
+                $found[$g->getEmail()] = $g;
+            }
+        }
+        return $found;
+    }
+
     public function listByTenant(Uuid $tenantId, ?string $search, int $limit, int $offset): array
     {
         $qb = $this->createQueryBuilder('g')
             ->where('IDENTITY(g.tenant) = :tenantId')
             ->setParameter('tenantId', $tenantId->toBinary())
             ->orderBy('g.name', 'ASC')
+            // ID als Tiebreaker: Ohne eindeutige Reihenfolge darf MySQL Gäste mit
+            // gleichem (oder leerem) Namen pro Abfrage anders anordnen — beim
+            // seitenweisen Laden (offset) käme dann ein Gast doppelt, ein anderer nie.
+            ->addOrderBy('g.id', 'ASC')
             ->setMaxResults($limit)
             ->setFirstResult($offset);
 

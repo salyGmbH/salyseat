@@ -1,10 +1,12 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { NgStyle } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { MatIconModule } from '@angular/material/icon';
 import { TranslateModule } from '@ngx-translate/core';
 import { Observable, catchError, of, switchMap } from 'rxjs';
 import { TenantSettingsService } from '../../../services/tenant-settings.service';
+import { ActingStaff, ActingStaffService } from '../../../services/acting-staff.service';
+import { StaffIdCheckService } from '../../../services/staff-id-check.service';
 import { GutscheineService } from '../../../services/gutscheine.service';
 
 type FontFamilyKey = 'system' | 'modern' | 'classic' | 'serif' | 'rounded' | 'mono';
@@ -22,7 +24,12 @@ interface RadiusOption     { key: RadiusKey;      label: string; px: number; }
   templateUrl: './gutschein-designer.component.html',
   styleUrl: './gutschein-designer.component.scss',
 })
-export class GutscheinDesignerComponent implements OnInit {
+export class GutscheinDesignerComponent implements OnInit, OnDestroy {
+  private readonly acting = inject(ActingStaffService);
+  private readonly ids    = inject(StaffIdCheckService);
+  /** Hier per Mitarbeiter-ID angemeldete Person (null = niemand). */
+  private ownLogin: ActingStaff | null = null;
+
 
   private readonly tenantSettings = inject(TenantSettingsService);
   private readonly gutscheine     = inject(GutscheineService);
@@ -303,7 +310,19 @@ export class GutscheinDesignerComponent implements OnInit {
     );
   }
 
+  /** Gutschein-Design = Gäste-Kommunikation: Speichern fragt nach der Mitarbeiter-ID, das Backend prüft das Recht. */
   save(): void {
+    this.saveError.set(null);
+    this.ids.identify('Gutschein-Design', 'settings', p => { this.ownLogin = p; this.doSave(); });
+  }
+
+  ngOnDestroy(): void {
+    // Nur die eigene Anmeldung löschen — nicht die, die settingsEntryGuard beim
+    // Wechsel in die Einstellungen schon gesetzt hat (s. ActingStaffService.clear).
+    this.acting.clear('settings', this.ownLogin);
+  }
+
+  private doSave(): void {
     this.saving.set(true);
     this.saveError.set(null);
     this.resolvedBgImage().pipe(

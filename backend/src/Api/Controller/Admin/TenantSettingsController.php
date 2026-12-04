@@ -8,7 +8,9 @@ use App\Module\Audit\Application\AuditActorResolver;
 use App\Module\Audit\Application\AuditLogger;
 use App\Module\Audit\Application\StaffIdCheckPolicy;
 use App\Module\Audit\Domain\Entity\AuditLogEntry;
-use App\Module\Staff\Infrastructure\Persistence\DoctrineStaffRepository;
+use App\Module\Staff\Application\Permission\PermissionDenied;
+use App\Module\Staff\Application\Permission\StaffPermissionGuard;
+use App\Module\Staff\Domain\Permission\SettingsArea;
 use App\Module\Tenant\Application\Audit\PackagesAuditDiff;
 use App\Module\Tenant\Infrastructure\Persistence\DoctrineTenantRepository;
 use App\Module\User\Domain\Entity\User;
@@ -31,7 +33,7 @@ class TenantSettingsController extends AbstractController
 
     public function __construct(
         private readonly DoctrineTenantRepository $tenants,
-        private readonly DoctrineStaffRepository  $staff,
+        private readonly StaffPermissionGuard     $permissionGuard,
         private readonly AuditActorResolver       $actorResolver,
         private readonly AuditLogger              $auditLogger,
     ) {}
@@ -68,22 +70,10 @@ class TenantSettingsController extends AbstractController
             return $this->json(['error' => 'Invalid JSON'], 400);
         }
 
-        // Die Berechtigungs-Matrix (Rechte-Seite) ist Teil desselben generischen
-        // Settings-Objekts, das jede Einstellungsseite komplett mit-sendet — daher
-        // reicht ein Prüfen auf "kommt 'permissions' im Payload vor" nicht, das
-        // wäre bei jedem Speichern der Fall. Es zählt nur, ob sich der Wert
-        // tatsächlich ändert.
-        $existing            = $tenant->getUiSettings() ?? [];
-        $incomingPermissions = $data['permissions'] ?? null;
-        $existingPermissions = $existing['permissions'] ?? null;
-        // Mitarbeiter-ID-Abfrage-Konfiguration wird genauso geschützt wie die
-        // Berechtigungs-Matrix — sonst könnte jeder eingeloggte Mitarbeiter die
-        // Abfrage einfach abschalten, bevor er storniert.
-        $incomingStaffIdCheck = $data['staffIdCheck'] ?? null;
-        $existingStaffIdCheck = $existing['staffIdCheck'] ?? null;
+        $existing = $tenant->getUiSettings() ?? [];
 
-        // actingEmployeeNumber ist nur Autorisierungs-Metadaten, kein Settings-Wert.
-        $actingEmployeeNumber = (int) ($data['actingEmployeeNumber'] ?? 0);
+        // Handelnde Person (Mitarbeiter-ID) — Autorisierungs-Metadaten, kein Settings-Wert.
+        $actingEmployeeNumber = StaffPermissionGuard::numberFromRequest($request);
         unset($data['actingEmployeeNumber']);
 
         // Mitarbeiter-ID-Abfrage (Audit-Trail) — ebenfalls kein Settings-Wert.
@@ -108,6 +98,33 @@ class TenantSettingsController extends AbstractController
             unset($data[$key]);
         }
 
+        // Rechte: jede Einstellungsseite sendet den kompletten Snapshot mit —
+        // geprüft werden deshalb nur Schlüssel, deren Wert sich TATSÄCHLICH
+        // ändert, jeweils gegen den Bereich (Betrieb / Gäste-Kommunikation /
+        // Konto & Integrationen / nur Admin, s. SettingsArea). Wer handelt, weist
+        // sich per Mitarbeiter-ID aus (actingEmployeeNumber) — der Login ist
+        // meist ein geteiltes Restaurant-Konto. Ändert sich nichts (z. B.
+        // doppeltes Speichern), braucht es auch keine ID.
+        $required = SettingsArea::requiredForChanges($data, [...$existing, 'bankDetails' => $tenant->getBankDetails()]);
+        // Mitarbeiter-ID für Einstellungen abgeschaltet → Betrieb/Gäste/Konto ohne
+        // Person; Nur-Admin-Schlüssel (Rechte, staffIdCheck, Tags) bleiben drin.
+        // Geprüft wird gegen den GESPEICHERTEN Stand ($tenant), nicht gegen $data —
+        // wer den Schalter gerade ausschaltet, braucht dafür ohnehin die Admin-ID.
+        $required = array_values(array_filter(
+            $required,
+            fn (string $permission): bool => !$this->permissionGuard->isWaived($tenant, $permission),
+        ));
+        if ($required !== []) {
+            try {
+                $person = $this->permissionGuard->identify($tenant, $actingEmployeeNumber);
+                foreach ($required as $permission) {
+                    $this->permissionGuard->require($tenant, $person->getEmployeeNumber(), $permission);
+                }
+            } catch (PermissionDenied $e) {
+                return $this->json(['error' => $e->getMessage()], Response::HTTP_FORBIDDEN);
+            }
+        }
+
         // Kontodaten leben in einer eigenen Tenant-Spalte, nicht in uiSettings —
         // separat behandeln statt in den generischen Merge laufen zu lassen,
         // sonst würde 'bankDetails' unnötig auch in uiSettings landen. Jede
@@ -118,26 +135,6 @@ class TenantSettingsController extends AbstractController
             $tenant->setBankDetails($data['bankDetails'] ?: null);
         }
         unset($data['bankDetails']);
-
-        $permissionsChanged = $incomingPermissions !== null
-            && json_encode($incomingPermissions) !== json_encode($existingPermissions);
-        $staffIdCheckChanged = $incomingStaffIdCheck !== null
-            && json_encode($incomingStaffIdCheck) !== json_encode($existingStaffIdCheck);
-
-        if ($permissionsChanged || $staffIdCheckChanged) {
-            $staff = $actingEmployeeNumber > 0
-                ? $this->staff->findActiveByTenantAndNumber($tenant, $actingEmployeeNumber)
-                : null;
-
-            if ($staff === null || $staff->getRole() !== 'admin') {
-                return $this->json(
-                    ['error' => $permissionsChanged
-                        ? 'Nur Mitarbeiter mit der Rolle Admin dürfen Berechtigungen ändern.'
-                        : 'Nur Mitarbeiter mit der Rolle Admin dürfen die Mitarbeiter-ID-Abfrage ändern.'],
-                    Response::HTTP_FORBIDDEN,
-                );
-            }
-        }
 
         // Top-Level-Merge statt Ersetzen: jede Einstellungsseite lädt beim Öffnen
         // ihren eigenen Snapshot und sendet ihn beim Speichern komplett wieder mit.

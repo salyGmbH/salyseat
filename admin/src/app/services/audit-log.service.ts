@@ -25,6 +25,8 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   shift_updated:           'Schicht geändert',
   shift_deleted:           'Schicht gelöscht',
   shift_reassigned:        'Schicht umbesetzt',
+  shift_moved:             'Schicht verschoben',
+  plan_published:          'Plan veröffentlicht',
   shifts_week_copied:      'Vorwoche kopiert',
   shifts_template_applied: 'Vorlage angewendet',
   shifts_bulk:             'Schichten angelegt',
@@ -72,6 +74,8 @@ const FIELD_LABELS: Record<string, string> = {
   shift:            'Schicht',
   count:            'Anzahl',
   swap:             'Tausch',
+  week:             'Woche',
+  notified:         'Per Mail benachrichtigt',
 };
 
 const MONEY_FIELDS = new Set(['amount', 'redeemed', 'remaining']);

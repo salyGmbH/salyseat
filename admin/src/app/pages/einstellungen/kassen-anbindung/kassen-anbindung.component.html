@@ -1,0 +1,152 @@
+<!-- Klassen pms__* kommen aus pms-anbindung.component.scss (s. styleUrls) —
+     beide Integrationsseiten teilen sich bewusst ein Aussehen. -->
+<div class="pms settings-block">
+
+  <div class="page-hero">
+    <div>
+      <h2 class="page-hero__title"><mat-icon>point_of_sale</mat-icon> {{ 'pos.title' | translate }}</h2>
+      <p class="page-hero__sub">{{ 'pos.subtitle' | translate }}</p>
+    </div>
+    @if (config(); as cfg) {
+      @if (cfg.provider) {
+        <span class="pos__status" [class.pos__status--ok]="cfg.complete">
+          <mat-icon>{{ cfg.complete ? 'check_circle' : 'pending' }}</mat-icon>
+          {{ (cfg.complete ? 'pos.status_complete' : 'pos.status_incomplete') | translate }}
+        </span>
+      }
+    }
+  </div>
+
+  <!-- Anbieter -->
+  <div class="pms__section">
+    <div class="pms__section-title">{{ 'pos.section_provider' | translate }}</div>
+    <div class="pms__providers">
+      <button class="pms__provider" [class.pms__provider--active]="provider() === 'speedy'" (click)="provider.set('speedy')">
+        <mat-icon>point_of_sale</mat-icon>
+        <span>Kasse Speedy</span>
+      </button>
+    </div>
+  </div>
+
+  @if (provider() === 'speedy') {
+
+    <!-- So kommt man an die Zugangsdaten (Ablauf laut mtMax) -->
+    <div class="pos__info">
+      <mat-icon>info</mat-icon>
+      <div>
+        <strong>{{ 'pos.speedy_info_title' | translate }}</strong>
+        <ol>
+          <li>{{ 'pos.speedy_step_1' | translate }}</li>
+          <li>{{ 'pos.speedy_step_2' | translate }}</li>
+          <li>{{ 'pos.speedy_step_3' | translate }}</li>
+        </ol>
+      </div>
+    </div>
+
+    <!-- Zugangsdaten -->
+    <div class="pms__section">
+      <div class="pms__section-title">{{ 'pos.section_credentials' | translate }}</div>
+      <div class="pms__fields">
+
+        <label class="pms__field">
+          <span class="pms__label">{{ 'pos.account_label' | translate }}</span>
+          <span class="pms__hint">{{ 'pos.account_hint' | translate }}</span>
+          <input class="pms__input" type="email" autocomplete="off"
+                 [ngModel]="accountName()" (ngModelChange)="accountName.set($event)"
+                 placeholder="kasse@mein-restaurant.de">
+        </label>
+
+        <label class="pms__field">
+          <span class="pms__label">{{ 'pos.password_label' | translate }}</span>
+          <span class="pms__hint">
+            {{ 'pos.password_hint' | translate }}
+            @if (config()?.accountPasswordSet) { · {{ 'pos.secret_stored' | translate }} }
+          </span>
+          <input class="pms__input" type="password" autocomplete="new-password"
+                 [ngModel]="password()" (ngModelChange)="password.set($event)"
+                 [placeholder]="config()?.accountPasswordSet ? '••••••••' : ''">
+        </label>
+
+        <label class="pms__field">
+          <span class="pms__label">{{ 'pos.api_key_label' | translate }}</span>
+          <span class="pms__hint">
+            {{ 'pos.api_key_hint' | translate }}
+            @if (config()?.apiKeySet) { · {{ 'pos.secret_stored' | translate }} {{ config()?.apiKeyHint ?? '' }} }
+          </span>
+          <input class="pms__input" type="password" autocomplete="off"
+                 [ngModel]="apiKey()" (ngModelChange)="apiKey.set($event)"
+                 [placeholder]="config()?.apiKeySet ? '••••••••' : ''">
+        </label>
+
+      </div>
+    </div>
+
+    <!-- Verbindung testen: genau ein lesender Abruf (serverseitig begrenzt) -->
+    <div class="pms__test-row">
+      <button class="pms__btn pms__btn--secondary" (click)="testConnection()"
+              [disabled]="testing() || !config()?.complete">
+        @if (testing()) {
+          <span class="pms__spinner"></span> {{ 'pos.btn_testing' | translate }}
+        } @else {
+          <mat-icon>wifi_tethering</mat-icon> {{ 'pos.btn_test' | translate }}
+        }
+      </button>
+      @if (testOk() === true) {
+        <span class="pms__test-result pms__test-result--ok">
+          <mat-icon>check_circle</mat-icon> {{ 'pos.test_success' | translate }}
+        </span>
+      }
+      @if (testOk() === false) {
+        <span class="pms__test-result pms__test-result--err">
+          <mat-icon>error_outline</mat-icon> {{ testError() }}
+        </span>
+      }
+    </div>
+
+    <!-- Status des Hintergrund-Abrufs -->
+    @if (syncStatus(); as st) {
+      <div class="pos__sync" [class.pos__sync--warn]="st.paused || st.failures > 0">
+        <div class="pos__sync-title">
+          <mat-icon>{{ st.paused ? 'pause_circle' : (st.failures > 0 ? 'sync_problem' : 'sync') }}</mat-icon>
+          {{ 'pos.sync_title' | translate }}
+          <button type="button" class="pos__sync-refresh" (click)="loadStatus()" [title]="'pos.sync_refresh' | translate">
+            <mat-icon>refresh</mat-icon>
+          </button>
+        </div>
+        <div class="pos__sync-grid">
+          <span>{{ 'pos.sync_last_success' | translate }}</span>
+          <strong>{{ st.lastSuccessAt ? (st.lastSuccessAt | date:'dd.MM.yyyy HH:mm') : ('pos.sync_never' | translate) }}</strong>
+          <span>{{ 'pos.sync_receipts' | translate }}</span>
+          <strong>{{ st.receiptCount }}</strong>
+          @if (!st.paused && st.nextSyncAt) {
+            <span>{{ 'pos.sync_next' | translate }}</span>
+            <strong>{{ st.nextSyncAt | date:'HH:mm' }}</strong>
+          }
+        </div>
+        @if (st.paused) {
+          <p class="pos__sync-msg">{{ 'pos.sync_paused' | translate }}</p>
+        } @else if (st.failures > 0 && st.lastError) {
+          <p class="pos__sync-msg">{{ 'pos.sync_failing' | translate: { n: st.failures } }} {{ st.lastError }}</p>
+        }
+      </div>
+    }
+
+    @if (error()) {
+      <div class="pms__error"><mat-icon>error_outline</mat-icon> {{ error() }}</div>
+    }
+
+    <div class="pms__actions">
+      <button class="pms__btn pms__btn--primary" (click)="save()" [disabled]="saving()">
+        @if (saving()) { <span class="pms__spinner"></span> } @else { <mat-icon>save</mat-icon> }
+        {{ saving() ? ('pos.btn_saving' | translate) : (saved() ? ('pos.btn_saved' | translate) : ('pos.btn_save' | translate)) }}
+      </button>
+      @if (config()?.provider) {
+        <button class="pms__btn pms__btn--danger" (click)="disconnect()">
+          <mat-icon>link_off</mat-icon> {{ 'pos.btn_disconnect' | translate }}
+        </button>
+      }
+    </div>
+
+  }
+
+</div>

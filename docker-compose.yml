@@ -92,6 +92,38 @@ services:
     depends_on: [mysql]
     networks: [salyseat]
 
+  # Kassen-Sync: holt jede Minute Umsätze/Bons von den angebundenen Kassen
+  pos_sync_scheduler:
+    image: salyseat-php   # gleiches Image wie der php-Dienst, kein eigener Build
+    pull_policy: never
+    command: ["sh", "-c", "while true; do php bin/console app:pos:sync || true; sleep 60; done"]
+    volumes:
+      - ./backend:/var/www/backend
+      - ./docker/php/php.ini:/usr/local/etc/php/conf.d/zz-salyseat.ini:ro
+    environment:
+      <<: *php-env
+      TZ: Europe/Berlin   # Kassen-Ortszeit = Tenant-Ortszeit (APP_TIMEZONE)
+    depends_on:
+      mysql:
+        condition: service_healthy
+    restart: unless-stopped
+    networks: [salyseat]
+
+  # Zeiterfassung: beendet alle 15 Minuten vergessene Stempelungen und markiert sie zur Prüfung
+  time_clock_scheduler:
+    image: salyseat-php   # gleiches Image wie der php-Dienst, kein eigener Build
+    pull_policy: never
+    command: ["sh", "-c", "while true; do php bin/console app:time-clock:auto-close || true; sleep 900; done"]
+    volumes:
+      - ./backend:/var/www/backend
+      - ./docker/php/php.ini:/usr/local/etc/php/conf.d/zz-salyseat.ini:ro
+    environment: *php-env
+    depends_on:
+      mysql:
+        condition: service_healthy
+    restart: unless-stopped
+    networks: [salyseat]
+
   # Messenger-Worker: arbeitet die Warteschlange im Hintergrund ab
   messenger_worker:
     build:

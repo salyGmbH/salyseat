@@ -49,6 +49,10 @@ class Tenant
     #[ORM\Column(type: 'json', nullable: true)]
     private ?array $pmsConfig = null;
 
+    /** Zugangsdaten der Kassenschnittstelle (Add-on "pos"), z. B. Kasse Speedy. */
+    #[ORM\Column(type: 'json', nullable: true)]
+    private ?array $posConfig = null;
+
     /** Meta-style phone_number_id — primäre Zuordnung eingehender WhatsApp-Webhooks. */
     #[ORM\Column(length: 64, unique: true, nullable: true)]
     private ?string $whatsappPhoneNumberId = null;
@@ -168,6 +172,16 @@ class Tenant
     public function setPmsConfig(?array $config): void
     {
         $this->pmsConfig = $config;
+    }
+
+    public function getPosConfig(): ?array
+    {
+        return $this->posConfig;
+    }
+
+    public function setPosConfig(?array $config): void
+    {
+        $this->posConfig = $config;
     }
 
     public function getWhatsappPhoneNumberId(): ?string

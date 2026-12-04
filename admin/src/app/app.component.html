@@ -1,1 +1,7 @@
 <router-outlet />
+<app-staff-id-prompt
+  [open]="staffIdCheck.prompt() !== null"
+  title="Mitarbeiter-ID bestätigen"
+  [message]="'Bitte gib deine Mitarbeiter-Nummer ein (' + (staffIdCheck.prompt()?.label ?? '') + '), damit nachvollziehbar bleibt, wer diese Aktion durchgeführt hat.'"
+  (confirmed)="staffIdCheck.confirm($event)"
+  (cancelled)="staffIdCheck.cancel()" />

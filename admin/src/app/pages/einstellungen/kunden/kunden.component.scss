@@ -89,6 +89,45 @@ mat-icon {
   }
 }
 
+.guest-topbar__right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.guest-import-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-radius: 10px;
+  border: 1px solid $color-border;
+  background: $color-surface-soft;
+  color: $color-text;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+
+  mat-icon { font-size: 18px; width: 18px; height: 18px; color: $color-accent-text; }
+  &:hover { border-color: $color-accent-text; }
+}
+
+.guest-import-denied {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 28px 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(239,68,68,.1);
+  color: $color-danger;
+  font-size: 13px;
+
+  mat-icon { font-size: 18px; width: 18px; height: 18px; }
+}
+
 .guest-count {
   font-size: 12px;
   color: $color-text-muted;
@@ -101,6 +140,8 @@ mat-icon {
     opacity: .55;
     margin-right: 2px;
   }
+
+  &--loading { display: inline-flex; align-items: center; gap: 6px; }
 }
 
 // ── Filter-Chips Zeile ────────────────────────────────────────────────────────
@@ -403,6 +444,54 @@ mat-icon {
 }
 
 @keyframes spin { to { transform: rotate(360deg); } }
+
+.spinner--xs { width: 11px; height: 11px; border-width: 2px; }
+
+// ── Infinite Scroll / Ladefehler ──────────────────────────────────────────────
+.guest-more {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  padding: 16px;
+  font-size: 13px;
+  color: $color-text-muted;
+
+  &__btn {
+    background: none;
+    border: 1px solid $color-border;
+    border-radius: 10px;
+    padding: 7px 16px;
+    font-size: 13px;
+    color: $color-text-muted;
+    cursor: pointer;
+    &:hover { color: $color-text; border-color: $color-text-muted; }
+  }
+}
+
+.guest-load-error {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(239, 68, 68, .1);
+  color: $color-danger;
+  font-size: 13px;
+
+  mat-icon { font-size: 18px; width: 18px; height: 18px; flex-shrink: 0; }
+  button {
+    margin-left: auto;
+    background: none;
+    border: 1px solid currentColor;
+    border-radius: 8px;
+    padding: 4px 10px;
+    color: inherit;
+    font-size: 12px;
+    cursor: pointer;
+  }
+}
 
 // ── Tabelle ───────────────────────────────────────────────────────────────────
 .guest-table-wrap {
@@ -944,7 +1033,10 @@ mat-icon {
   text-align: center;
   transition: border-color .15s;
 
-  &--warn { border-color: #fcd34d; background: #fffbeb; }
+  // Basis = Dim-Theme (hat keinen eigenen Override). Vorher #fffbeb (hellgelb):
+  // im Dim-Theme stand die weiße Theme-Schrift darauf → Wert + Label unsichtbar.
+  // Hell- und Dark-Theme setzen weiter unten eigene Werte.
+  &--warn { border-color: rgba(250,204,21,.4); background: rgba(250,204,21,.08); }
 
   &__icon {
     width: 34px;

@@ -166,6 +166,16 @@ $warn:     var(--color-warn);
   color: $muted; background: transparent;
   mat-icon { font-size: calc(15px * var(--fs-scale)); width: calc(15px * var(--fs-scale)); height: calc(15px * var(--fs-scale)); }
   &--ghost:hover { background: rgba(var(--color-text-rgb), 0.06); color: $text; border-color: rgba(var(--color-text-rgb), 0.18); }
+
+  // „Planung“ bei geöffnetem Bereich hervorgehoben
+  &--active { color: $primary; border-color: rgba(var(--color-primary-rgb), .45); background: rgba(var(--color-primary-rgb), .08); }
+}
+.sp__btn-caret { margin-left: -2px; opacity: .7; }
+// Zähler offener Tausch-Anfragen am „Planung“-Knopf (Bereich ist meist zu)
+.sp__btn-badge {
+  min-width: calc(16px * var(--fs-scale)); padding: 0 5px; border-radius: 999px;
+  background: $danger; color: #fff;
+  font-size: calc(10px * var(--fs-scale)); font-weight: 700; line-height: calc(16px * var(--fs-scale)); text-align: center;
 }
 
 .sp__week-nav {
@@ -203,6 +213,11 @@ $warn:     var(--color-warn);
 }
 
 // ── Letzte Aktivität (ersetzt die frühere Legende) ─────────────────────────
+// Verlauf-Reiter im Planungsbereich
+.sp__history {
+  ::ng-deep .ahp { margin: 0; }
+}
+
 .sp__activity {
   padding: 10px 20px 0;
   flex-shrink: 0;
@@ -274,7 +289,7 @@ $warn:     var(--color-warn);
   &--today  { background: linear-gradient(rgba(var(--color-primary-rgb), .07), rgba(var(--color-primary-rgb), .07)), $bg-card; .sp__col-head-wd, .sp__col-head-date { color: $primary; } }
   &--weekend { background: linear-gradient(rgba(var(--color-text-rgb), 0.015), rgba(var(--color-text-rgb), 0.015)), $bg-card; }
   &--past   { color: $muted; }
-  &--warn   { background: linear-gradient(rgba(var(--color-warn-rgb), 0.08), rgba(var(--color-warn-rgb), 0.08)), $bg-card; }
+  &--warn   { background: linear-gradient(rgba(var(--color-danger-rgb), 0.06), rgba(var(--color-danger-rgb), 0.06)), $bg-card; }
   &--sum    { border-right: none; font-size: calc(10px * var(--fs-scale)); font-weight: 700; letter-spacing: 0.05em; }
 }
 .sp__col-head-wd   { font-size: calc(10px * var(--fs-scale)); font-weight: 700; text-transform: uppercase; letter-spacing: 0.07em; }
@@ -286,11 +301,15 @@ $warn:     var(--color-warn);
 // Badges in Header
 .sp__badge {
   display: inline-flex; align-items: center; gap: 2px;
+  border: none; font-family: inherit; // auch als <button> (öffnet die Bedarfs-Erklärung)
+  &:is(button) { cursor: pointer; }
   padding: 1px 5px; border-radius: 9px; font-size: calc(9.5px * var(--fs-scale)); font-weight: 700;
   mat-icon { font-size: calc(10px * var(--fs-scale)); width: calc(10px * var(--fs-scale)); height: calc(10px * var(--fs-scale)); }
 
-  &--res  { background: rgba(var(--color-primary-rgb), .15); color: $primary; }
-  &--warn { background: rgba(var(--color-warn-rgb), .2); color: $warn; }
+  // Reservierungen sind Information, kein Problem → grauer Text ohne Fläche
+  &--res  { background: none; color: $muted; font-weight: 600; padding: 1px 2px; }
+  // Unterbesetzung (Mindestbesetzung) = Problem → gleiche Sprache wie Stoßzeiten
+  &--warn { background: rgba(var(--color-danger-rgb), .14); color: $danger; }
   &--ok   { background: rgba(var(--color-text-rgb), .07); color: $muted; }
 
   // Stundengenaue Personalbedarfs-Warnung — eigene Farbe, damit sie sich von der
@@ -312,18 +331,36 @@ $warn:     var(--color-warn);
 }
 .sp__emp-avatar {
   width: calc(30px * var(--fs-scale)); height: calc(30px * var(--fs-scale)); border-radius: 50%;
-  background: rgba(var(--color-primary-rgb), .18); color: $primary;
+  // Neutral: Farbe im Plan nur für Schichten und Probleme (Personen-Farben entfallen)
+  background: rgba(var(--color-text-rgb), .08); color: $muted;
   display: flex; align-items: center; justify-content: center;
   font-size: calc(10.5px * var(--fs-scale)); font-weight: 700; flex-shrink: 0;
 }
-.sp__emp-info  { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
-.sp__emp-name  { font-size: calc(12px * var(--fs-scale)); font-weight: 600; color: $text; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sp__emp-role  { font-size: calc(10px * var(--fs-scale)); color: $muted; }
-.sp__emp-tags  { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 2px; }
+.sp__emp-info  { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.sp__emp-name  { font-size: calc(12.5px * var(--fs-scale)); font-weight: 600; color: $text; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+// Rolle steht jetzt als schlichter Text vorn in der Tag-Zeile
+.sp__emp-role  { font-size: calc(10px * var(--fs-scale)); color: $muted; margin-right: 2px; }
+.sp__emp-sep   { margin: 0 4px; opacity: .6; }
+.sp__emp-hours {
+  display: inline-flex; align-items: center; gap: 2px;
+  mat-icon { font-size: calc(12px * var(--fs-scale)); width: calc(12px * var(--fs-scale)); height: calc(12px * var(--fs-scale)); }
+  // Nur die Stundenzahl rot (statt der ganzen Zeile) — Hinweis per Tooltip
+  &--over { color: $danger; font-weight: 700; }
+}
+// Wochen-Kennzahlen unter dem Namen (Stunden · Schichten)
+.sp__emp-meta  {
+  display: flex; align-items: center;
+  font-size: calc(10.5px * var(--fs-scale)); color: $muted; font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.sp__emp-tags  { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; margin-top: 1px; }
+// Tags dezent: Umriss in Tag-Farbe statt gefüllter Leuchtfarbe
 .sp__emp-tag   {
+  // Neutral: Tags ordnen ein (Abteilung), sind aber kein Signal → keine Tag-Farbe im Raster
   display: inline-flex; align-items: center;
-  padding: 1px 6px; border-radius: 999px;
-  font-size: calc(9px * var(--fs-scale)); font-weight: 700;
+  padding: 0 6px; border-radius: 999px;
+  font-size: calc(9px * var(--fs-scale)); font-weight: 600; line-height: 1.6;
+  color: $muted;
+  border: 1px solid rgba(var(--color-text-rgb), .14);
 }
 
 // ── Tag-Zellen ────────────────────────────────────────────────────────────
@@ -336,16 +373,9 @@ $warn:     var(--color-warn);
   &--today   { background: rgba(var(--color-primary-rgb), 0.035); }
   &--weekend { background: rgba(var(--color-text-rgb), 0.01); }
   &--past    { background: rgba(var(--color-text-rgb), 0.018); }
-  // Leere Zellen leicht in der Farbe der Verfügbarkeit (wie die Matrix oben)
-  &--preferred   { background: rgba(var(--color-success-rgb), 0.06);
-    &:hover { background: rgba(var(--color-success-rgb), 0.10); } }
-  &--available   { background: rgba(59, 130, 246, 0.05);
-    &:hover { background: rgba(59, 130, 246, 0.09); } }
-  &--unavailable {
-    background: repeating-linear-gradient(135deg, rgba(var(--color-danger-rgb), .07) 0 2px, transparent 2px 8px),
-                rgba(var(--color-danger-rgb), 0.03);
-    &:hover { background-color: rgba(var(--color-danger-rgb), 0.07); }
-  }
+  // Verfügbarkeit färbt die Zelle bewusst NICHT mehr ein (früher grün/blau/rot
+  // schraffiert in jeder leeren Zelle) — sie steht nur noch als Punkt + grauer
+  // Text im Etikett (.sp__cell-avail) und ist per Schalter ausblendbar.
 }
 
 .sp__cell-empty {
@@ -361,14 +391,17 @@ $warn:     var(--color-warn);
   font-size: calc(10.5px * var(--fs-scale)); font-weight: 600; letter-spacing: .02em;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 
-  &--preferred   { background: rgba(var(--color-success-rgb), .55); border: 1px solid rgba(var(--color-success-rgb), .7); color: #fff; }
-  &--available   { background: rgba(59, 130, 246, .38); border: 1px solid rgba(59, 130, 246, .6); color: #fff; }
-  &--unavailable {
-    border: 1px solid rgba(var(--color-danger-rgb), .45); color: $danger;
-    background:
-      repeating-linear-gradient(135deg, rgba(var(--color-danger-rgb), .22) 0 2px, transparent 2px 6px),
-      rgba(var(--color-danger-rgb), .06);
+  // Ruhig: grauer Text, die Art nur am kleinen Punkt davor erkennbar.
+  // "Nicht da" zusätzlich durchgestrichen — unterscheidbar auch ohne Farbsehen.
+  background: none; border: none; padding: 2px 6px; gap: 5px;
+  font-size: calc(10px * var(--fs-scale)); font-weight: 500; color: $muted;
+  &::before {
+    content: ''; flex-shrink: 0;
+    width: 6px; height: 6px; border-radius: 50%; background: var(--avail-dot, #{$muted});
   }
+  &--preferred   { --avail-dot: var(--color-success); }
+  &--available   { --avail-dot: #3b82f6; }
+  &--unavailable { --avail-dot: var(--color-danger); text-decoration: line-through; opacity: .85; }
 }
 .sp__cell-empty--has-avail {
   flex-direction: column;
@@ -379,16 +412,46 @@ $warn:     var(--color-warn);
 .sp__cell:hover .sp__cell-add-icon { color: rgba(var(--color-text-rgb), 0.3); }
 
 // ── Schicht-Block ─────────────────────────────────────────────────────────
+// Ruhige Fläche statt farbigem Randstreifen + bunter Schrift: Die Uhrzeit ist
+// das Wichtigste und steht groß, die Schichtart klein darüber mit kleinem
+// farbigem Symbol. Die Fläche trägt nur einen Hauch der Schichtfarbe — so
+// bleibt der Plan neutral und Abwesenheiten (siehe --absence) fallen auf.
 .sp__shift {
-  display: flex; align-items: flex-start; gap: 5px; padding: 6px 7px; border-radius: 6px;
-  background: rgba(0,0,0,0.15); border-left: 3px solid var(--shift-color);
+  display: flex; flex-direction: column; justify-content: center; gap: 2px;
+  padding: 7px 9px; border-radius: 7px;
+  background: color-mix(in srgb, var(--shift-color) 9%, var(--color-surface-soft));
+  border: 1px solid color-mix(in srgb, var(--shift-color) 18%, transparent);
   height: 100%; box-sizing: border-box; min-height: calc(52px * var(--fs-scale));
+  min-width: 0;
 }
-.sp__shift-icon  { font-size: calc(13px * var(--fs-scale)); width: calc(13px * var(--fs-scale)); height: calc(13px * var(--fs-scale)); color: var(--shift-color); flex-shrink: 0; margin-top: 1px; }
+.sp__shift-label {
+  display: flex; align-items: center; gap: 4px; min-width: 0;
+  font-size: calc(10.5px * var(--fs-scale)); font-weight: 600; color: $muted; line-height: 1.2;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.sp__shift-icon  { font-size: calc(12px * var(--fs-scale)); width: calc(12px * var(--fs-scale)); height: calc(12px * var(--fs-scale)); color: var(--shift-color); flex-shrink: 0; }
 .sp__shift-body  { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
-.sp__shift-label { font-size: calc(11px * var(--fs-scale)); font-weight: 700; color: var(--shift-color); line-height: 1.2; }
-.sp__shift-time  { font-size: calc(10px * var(--fs-scale)); color: $text; opacity: 0.8; font-variant-numeric: tabular-nums; }
-.sp__shift-note  { font-size: calc(9px * var(--fs-scale)); color: $muted; margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: calc(80px * var(--fs-scale)); }
+.sp__shift-time  {
+  font-size: calc(13px * var(--fs-scale)); font-weight: 700; color: $text; letter-spacing: -.01em;
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.sp__shift-time--wrap {
+  display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 4px;
+  white-space: normal;
+}
+.sp__shift-dash { color: $muted; font-weight: 500; }
+.sp__shift-note  { font-size: calc(9.5px * var(--fs-scale)); color: $muted; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+// Abwesenheit (Frei / Urlaub / Krank): kräftiger getönt, mittig, Beschriftung
+// in der Typfarbe — hebt sich so klar von Arbeitsschichten ab.
+.sp__shift--absence {
+  align-items: center; text-align: center;
+  background: color-mix(in srgb, var(--shift-color) 10%, var(--color-surface-soft));
+  border-color: color-mix(in srgb, var(--shift-color) 25%, transparent);
+
+  .sp__shift-label { justify-content: center; font-size: calc(11.5px * var(--fs-scale)); font-weight: 700; color: var(--shift-color); }
+  .sp__shift-icon  { font-size: calc(14px * var(--fs-scale)); width: calc(14px * var(--fs-scale)); height: calc(14px * var(--fs-scale)); }
+}
 
 // ── Tagesansicht (Kalender-Zeitachse) ────────────────────────────────────
 .sp__day-hint {
@@ -446,14 +509,8 @@ $warn:     var(--color-warn);
   position: absolute; top: 4px; bottom: 4px; height: auto; box-sizing: border-box;
   overflow: hidden;
 
-  &--absence {
-    align-items: center; justify-content: center; text-align: center;
-    background: rgba(var(--color-text-rgb), 0.04);
-    border-left: none;
-    border: 1px dashed var(--shift-color);
-
-    .sp__shift-body { align-items: center; }
-  }
+  // Optik der Abwesenheit kommt jetzt einheitlich aus .sp__shift--absence
+  &--absence { justify-content: center; }
 }
 .sp__no-staff {
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
@@ -474,6 +531,44 @@ $warn:     var(--color-warn);
 
 .sp__day-empty {
   padding: 60px 20px; text-align: center; color: $muted; font-size: calc(13px * var(--fs-scale));
+}
+
+// ── Summenzeile (Fuß des Wochenrasters) ───────────────────────────────────
+// sticky bottom: bleibt beim Scrollen langer Mitarbeiterlisten sichtbar. Die
+// linke Zelle zusätzlich sticky left wie .sp__emp (höherer z-index, damit sie
+// beim waagrechten Wischen über den Tageszellen liegt).
+.sp__foot-label,
+.sp__foot-cell {
+  position: sticky; bottom: 0; z-index: 8;
+  background: $bg-el;
+  border-top: 1px solid rgba(var(--color-text-rgb), 0.14);
+  box-shadow: 0 -4px 10px rgba(0, 0, 0, 0.06);
+}
+.sp__foot-label {
+  left: 0; z-index: 9;
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 10px 12px 10px 20px;
+  border-right: 1px solid rgba(var(--color-text-rgb), 0.13);
+}
+.sp__foot-title {
+  font-size: calc(10px * var(--fs-scale)); font-weight: 700; color: $muted;
+  text-transform: uppercase; letter-spacing: .06em;
+}
+.sp__foot-total {
+  font-size: calc(14px * var(--fs-scale)); font-weight: 800; color: $text; font-variant-numeric: tabular-nums;
+}
+.sp__foot-cell {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+  padding: 8px 4px;
+  border-right: 1px solid $border;
+  &--today { background: linear-gradient(rgba(var(--color-primary-rgb), .07), rgba(var(--color-primary-rgb), .07)), $bg-el; }
+}
+.sp__foot-hours { font-size: calc(13px * var(--fs-scale)); font-weight: 700; color: $text; font-variant-numeric: tabular-nums; }
+.sp__foot-staff { font-size: calc(10px * var(--fs-scale)); color: $muted; }
+
+@media (min-width: 641px) and (max-width: 960px) {
+  .sp__foot-label { padding: 8px 6px 8px 10px; flex-direction: column; align-items: flex-start; gap: 0; }
+  .sp__foot-hours { font-size: 12px; }
 }
 
 // ── Summen-Zelle ──────────────────────────────────────────────────────────
@@ -983,6 +1078,45 @@ $warn:     var(--color-warn);
   .sp__header-actions { flex-wrap: wrap; }
   .sp__header-actions .sp__btn,
   .sp__header-actions .sp__view-btn { white-space: nowrap; }
+
+  // Mitarbeiterspalte etwas enger als am Desktop
+  .sp__emp { padding: 8px 10px 8px 14px; gap: 8px; }
+}
+
+// Tablet hochkant (641–960px, z. B. iPad Pro 11" = 834px): Mit 200px
+// Mitarbeiterspalte + 7 × 99px Tagen passten nur drei Tage, der Rest lag
+// rechts außerhalb. Kompakt: schmale Mitarbeiterspalte (Avatar, Name,
+// Kennzahl — Rolle/Tags im Tooltip), schmalere Tage, kleinere Blöcke. Bei
+// eingeklappter Sidebar passt damit die ganze Woche auf den Schirm.
+// Feste px statt --fs-scale, weil der Faktor ab 768px die Spalten sonst
+// wieder um 10 % aufbläst.
+@media (min-width: 641px) and (max-width: 960px) {
+  .sp__grid {
+    grid-template-columns: 136px repeat(7, minmax(76px, 1fr));
+    min-width: 668px;
+  }
+
+  .sp__col-head { padding-left: 2px; padding-right: 2px; }
+  .sp__col-head--employee { padding-left: 12px; font-size: 10px; }
+  .sp__col-head-date { font-size: 14px; }
+  .sp__badge { font-size: 9px; padding: 1px 4px; }
+
+  .sp__emp { padding: 8px 6px 8px 10px; gap: 7px; }
+  .sp__emp-avatar { width: 26px; height: 26px; font-size: 9.5px; }
+  // Name bis zu zwei Zeilen statt „Praktikant Ne…“, Kennzahl darf umbrechen
+  .sp__emp-name {
+    font-size: 12px; line-height: 1.25;
+    white-space: normal; overflow-wrap: anywhere;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  }
+  .sp__emp-meta { font-size: 10px; flex-wrap: wrap; white-space: normal; }
+  .sp__grid .sp__emp-tags { display: none; }
+
+  .sp__cell { padding: 4px; }
+  .sp__shift { padding: 6px 6px; min-height: 48px; }
+  .sp__shift-label { font-size: 10px; }
+  .sp__shift-time  { font-size: 12px; }
+  .sp__cell-avail  { font-size: 9px; padding: 2px 3px; }
 }
 
 @media (max-width: 640px) {
@@ -1005,6 +1139,217 @@ $warn:     var(--color-warn);
 }
 
 // ═════════════════════════════════════════════════════════════════════════
+// Veröffentlichung · Planungsleiste · Hinweise · Drag & Drop · Soll/Ist
+// ═════════════════════════════════════════════════════════════════════════
+
+// Status der Woche neben der Wochenangabe
+.sp__pub-pill {
+  display: inline-flex; align-items: center; gap: 3px; vertical-align: middle;
+  margin-left: 8px; padding: 1px 8px 1px 6px; border-radius: 999px;
+  font-size: calc(10.5px * var(--fs-scale)); font-weight: 600; white-space: nowrap;
+  mat-icon { font-size: calc(13px * var(--fs-scale)); width: calc(13px * var(--fs-scale)); height: calc(13px * var(--fs-scale)); }
+
+  &--draft     { background: rgba(var(--color-text-rgb), .08); color: $muted; }
+  &--published { background: rgba(var(--color-success-rgb), .14); color: $success; }
+  &--changed   { background: rgba(var(--color-warn-rgb), .18); color: $warn; }
+}
+
+// Gefüllt: Veröffentlichen ist DIE Abschlussaktion der Woche
+.sp__btn--publish {
+  font-weight: 600; color: #fff; background: $primary; border-color: $primary;
+  &:hover { filter: brightness(1.1); }
+}
+
+// Leiste über dem Raster
+.sp__plan-bar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+  padding: 7px 20px; border-bottom: 1px solid $border; flex-shrink: 0;
+}
+.sp__plan-spacer { flex: 1; }
+.sp__plan-btn {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 4px 10px; border-radius: 999px; border: 1px solid $border;
+  background: transparent; color: $muted; cursor: pointer; font-family: inherit;
+  font-size: calc(11px * var(--fs-scale)); font-weight: 600; transition: all .12s;
+  mat-icon { font-size: calc(14px * var(--fs-scale)); width: calc(14px * var(--fs-scale)); height: calc(14px * var(--fs-scale)); }
+  &:hover { color: $text; border-color: rgba(var(--color-text-rgb), .25); }
+  &--active { color: $primary; border-color: rgba(var(--color-primary-rgb), .45); background: rgba(var(--color-primary-rgb), .08); }
+  // Nach dem Schließen des Menüs bekommt der Knopf den Fokus zurück — Ring nur bei Tastatur
+  &:focus:not(:focus-visible) { outline: none; }
+  &:focus-visible { outline: 2px solid rgba(var(--color-primary-rgb), .5); outline-offset: 1px; }
+  &--warn   { color: $danger; border-color: rgba(var(--color-danger-rgb), .35); background: rgba(var(--color-danger-rgb), .07);
+    &:hover { color: $danger; border-color: $danger; } }
+}
+.sp__plan-note { font-size: calc(10.5px * var(--fs-scale)); color: $muted; }
+.sp__plan-ok {
+  display: inline-flex; align-items: center; gap: 3px;
+  font-size: calc(11px * var(--fs-scale)); color: $muted;
+  mat-icon { font-size: calc(14px * var(--fs-scale)); width: calc(14px * var(--fs-scale)); height: calc(14px * var(--fs-scale)); color: $success; }
+}
+.sp__stamp-menu-time { margin-left: 8px; color: $muted; font-variant-numeric: tabular-nums; font-size: .9em; }
+
+// Schnellplanung aktiv: farbiges Band in der Schichtfarbe
+.sp__stamp-bar {
+  display: flex; align-items: center; gap: 8px;
+  padding: 6px 20px; flex-shrink: 0;
+  background: color-mix(in srgb, var(--shift-color) 12%, var(--color-surface));
+  border-bottom: 1px solid color-mix(in srgb, var(--shift-color) 35%, transparent);
+  font-size: calc(11.5px * var(--fs-scale)); color: $text;
+  > mat-icon { color: var(--shift-color); font-size: calc(16px * var(--fs-scale)); width: calc(16px * var(--fs-scale)); height: calc(16px * var(--fs-scale)); }
+  strong { margin-left: 4px; font-variant-numeric: tabular-nums; }
+}
+.sp__stamp-end {
+  margin-left: auto; display: inline-flex; align-items: center; gap: 3px;
+  padding: 3px 10px; border-radius: 999px; border: 1px solid $border;
+  background: $bg-card; color: $text; cursor: pointer; font-family: inherit;
+  font-size: calc(11px * var(--fs-scale)); font-weight: 600;
+  mat-icon { font-size: calc(13px * var(--fs-scale)); width: calc(13px * var(--fs-scale)); height: calc(13px * var(--fs-scale)); }
+}
+// Freie Zellen zeigen im Schnellplanungs-Modus, dass ein Klick direkt einträgt
+.sp__grid--stamp .sp__cell:not(.sp__cell--filled) { cursor: copy; }
+
+// Hinweis an der Schicht (Arbeitszeitgesetz): roter bzw. gelber Rahmen + Symbol
+.sp__shift { position: relative; }
+.sp__shift--violation { border-color: rgba(var(--color-danger-rgb), .7); box-shadow: inset 0 0 0 1px rgba(var(--color-danger-rgb), .35); }
+.sp__shift--hint      { border-color: rgba(var(--color-warn-rgb), .75); }
+.sp__shift--violation .sp__shift-label,
+.sp__shift--hint .sp__shift-label { padding-right: calc(14px * var(--fs-scale)); } // Platz fürs Symbol
+.sp__shift-warn {
+  position: absolute; top: 3px; right: 3px;
+  font-size: calc(14px * var(--fs-scale)); width: calc(14px * var(--fs-scale)); height: calc(14px * var(--fs-scale));
+  color: $danger; cursor: help;
+  .sp__shift--hint & { color: $warn; }
+}
+
+// Ist-Zeit unter der Schicht
+.sp__shift-actual {
+  display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; min-width: 0;
+  font-size: calc(10px * var(--fs-scale)); font-weight: 600; color: $muted;
+  font-variant-numeric: tabular-nums;
+  mat-icon { font-size: calc(12px * var(--fs-scale)); width: calc(12px * var(--fs-scale)); height: calc(12px * var(--fs-scale)); }
+  &--open    { color: $muted; }
+  &--missing { color: $warn; }
+}
+.sp__shift--absence .sp__shift-actual { justify-content: center; }
+// Gestempelt ohne Planung
+.sp__cell-unplanned {
+  display: flex; align-items: center; justify-content: center; gap: 2px;
+  font-size: calc(10px * var(--fs-scale)); font-weight: 600; color: $warn; font-variant-numeric: tabular-nums;
+  mat-icon { font-size: calc(12px * var(--fs-scale)); width: calc(12px * var(--fs-scale)); height: calc(12px * var(--fs-scale)); }
+}
+.sp__emp-actual, .sp__emp-minijob {
+  display: inline-flex; align-items: center; gap: 2px;
+  font-size: calc(10px * var(--fs-scale)); color: $muted; font-variant-numeric: tabular-nums; white-space: nowrap;
+  mat-icon { font-size: calc(12px * var(--fs-scale)); width: calc(12px * var(--fs-scale)); height: calc(12px * var(--fs-scale)); }
+}
+.sp__emp-actual { color: $muted; }
+.sp__emp-minijob--over { color: $danger; font-weight: 700; }
+.sp__foot-actual { font-size: calc(10px * var(--fs-scale)); color: $muted; font-variant-numeric: tabular-nums; }
+
+// Drag & Drop (CDK): Vorschau hängt am <body>, deshalb ohne Eltern-Selektoren
+.sp__shift.cdk-drag { cursor: grab; touch-action: manipulation; }
+.sp__shift.cdk-drag-preview {
+  box-sizing: border-box; cursor: grabbing;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, .35); opacity: .95;
+}
+.sp__shift.cdk-drag-placeholder { opacity: .35; }
+.sp__shift.cdk-drag-animating { transition: transform 180ms cubic-bezier(0, 0, .2, 1); }
+.sp__cell.cdk-drop-list-receiving { background: rgba(var(--color-primary-rgb), .06); }
+.sp__cell.cdk-drop-list-dragging { background: rgba(var(--color-primary-rgb), .10); outline: 2px dashed rgba(var(--color-primary-rgb), .45); outline-offset: -3px; }
+// Während des Ziehens soll das "+" nicht flackern
+.sp__cell.cdk-drop-list-dragging .sp__cell-empty { display: none; }
+
+// Minijob in den Einstellungen
+.sp__minijob-row {
+  display: flex; align-items: center; gap: 8px; min-height: calc(30px * var(--fs-scale));
+  border-bottom: 1px solid rgba(var(--color-text-rgb), .05);
+}
+.sp__minijob-check {
+  flex: 1; display: flex; align-items: center; gap: 7px; min-width: 0; cursor: pointer;
+  font-size: calc(12px * var(--fs-scale)); color: $text;
+  span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+.sp__minijob-rate { width: calc(80px * var(--fs-scale)); }
+.sp__minijob-unit { font-size: calc(10.5px * var(--fs-scale)); color: $muted; }
+
+// Personalbedarf: Regeln mit Wert, direkt änderbar
+.sp-demand-rules { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px 4px; }
+.sp-demand-rule {
+  display: flex; align-items: center; gap: 12px;
+  padding: 9px 11px; border-radius: 8px;
+  border: 1px solid $border; background: rgba(var(--color-text-rgb), .03);
+  &--warn { border-color: rgba(var(--color-danger-rgb), .4); background: rgba(var(--color-danger-rgb), .06); }
+}
+.sp-demand-rule__text {
+  flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0;
+  font-size: calc(11px * var(--fs-scale)); color: $muted; line-height: 1.4;
+  strong { font-size: calc(12px * var(--fs-scale)); color: $text; }
+}
+.sp-demand-rule__input {
+  display: flex; flex-direction: column; align-items: flex-end; gap: 3px; flex-shrink: 0;
+  font-size: calc(9.5px * var(--fs-scale)); color: $muted; font-weight: 600; text-align: right;
+  input { width: calc(64px * var(--fs-scale)); text-align: center; }
+}
+.sp-demand-table__calc { display: block; font-size: calc(9.5px * var(--fs-scale)); color: $muted; font-weight: 400; }
+
+// Popups: Warnzeile, Empfänger, Hinweis-Liste
+.sp-popup__warn {
+  display: flex; align-items: flex-start; gap: 5px; margin: 6px 0 0;
+  font-size: calc(11px * var(--fs-scale)); color: $warn;
+  mat-icon { flex-shrink: 0; font-size: calc(14px * var(--fs-scale)); width: calc(14px * var(--fs-scale)); height: calc(14px * var(--fs-scale)); }
+  &--error { color: $danger; padding: 0 14px; }
+}
+.sp-publish-recipients {
+  display: flex; flex-wrap: wrap; gap: 5px; padding: 10px 14px;
+  max-height: 180px; overflow-y: auto; border-bottom: 1px solid $border;
+}
+.sp-publish-recipient {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 3px 9px; border-radius: 999px;
+  background: rgba(var(--color-primary-rgb), .10); color: $text;
+  font-size: calc(11px * var(--fs-scale)); font-weight: 600;
+  mat-icon { font-size: calc(13px * var(--fs-scale)); width: calc(13px * var(--fs-scale)); height: calc(13px * var(--fs-scale)); color: $primary; }
+  &--no-mail { background: rgba(var(--color-text-rgb), .06); color: $muted; mat-icon { color: $muted; } }
+}
+.sp-publish-notify {
+  display: flex; align-items: center; gap: 7px; padding: 10px 14px 0;
+  font-size: calc(12px * var(--fs-scale)); color: $text; cursor: pointer;
+}
+.sp-hints {
+  display: flex; flex-direction: column; gap: 4px;
+  max-height: 360px; overflow-y: auto; padding: 0 14px 14px;
+}
+.sp-hint {
+  display: grid; grid-template-columns: auto 1fr; column-gap: 8px; row-gap: 1px; align-items: start;
+  padding: 8px 10px; border-radius: 8px; text-align: left; font-family: inherit;
+  border: 1px solid rgba(var(--color-danger-rgb), .25); background: rgba(var(--color-danger-rgb), .05);
+  color: $text;
+  > mat-icon { grid-row: span 2; color: $danger; font-size: calc(16px * var(--fs-scale)); width: calc(16px * var(--fs-scale)); height: calc(16px * var(--fs-scale)); }
+  &--soft { border-color: rgba(var(--color-warn-rgb), .35); background: rgba(var(--color-warn-rgb), .06); > mat-icon { color: $warn; } }
+  @at-root button#{&} { cursor: pointer; &:hover { filter: brightness(1.05); border-color: $danger; } }
+}
+.sp-hint__who  { font-size: calc(11px * var(--fs-scale)); font-weight: 700; }
+.sp-hint__text { font-size: calc(11px * var(--fs-scale)); color: $muted; line-height: 1.4; }
+
+// Kurzer Hinweis unten (abgelehnte Aktion)
+.sp-notice {
+  position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 120;
+  display: flex; align-items: center; gap: 8px; max-width: min(520px, calc(100vw - 32px));
+  padding: 10px 16px; border-radius: 10px;
+  background: var(--color-text); color: var(--color-surface);
+  font-size: calc(12.5px * var(--fs-scale)); box-shadow: 0 10px 30px rgba(0, 0, 0, .3);
+  mat-icon { flex-shrink: 0; font-size: calc(17px * var(--fs-scale)); width: calc(17px * var(--fs-scale)); height: calc(17px * var(--fs-scale)); }
+}
+
+// Tablet hochkant: Leiste kompakter, Status-Pille umbrechen lassen
+@media (min-width: 641px) and (max-width: 960px) {
+  .sp__plan-bar, .sp__stamp-bar { padding-left: 10px; padding-right: 10px; }
+  .sp__plan-note { display: none; }
+  // Schmale Mitarbeiterspalte: Minijob/Ist umbrechen statt in die Tageszellen zu ragen
+  .sp__emp-minijob, .sp__emp-actual { white-space: normal; }
+}
+
+// ═════════════════════════════════════════════════════════════════════════
 // Print
 // ═════════════════════════════════════════════════════════════════════════
 @media print {
@@ -1018,4 +1363,22 @@ $warn:     var(--color-warn);
   }
   .sp__cell { background: #e1e1e1 !important; border-color: #ddd !important; }
   .sp__shift { background: #f0f0f0 !important; }
+}
+
+// Hinweis "Dafür fehlt dir die Berechtigung" — unten mittig, blendet sich aus
+.sp-denied {
+  position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 1200;
+  display: flex; align-items: center; gap: 8px; max-width: min(560px, calc(100vw - 32px));
+  padding: 10px 8px 10px 14px; border-radius: 10px;
+  background: var(--color-surface, #1f2937); color: var(--color-text);
+  border: 1px solid rgba(var(--color-warn-rgb), .5); box-shadow: 0 12px 32px rgba(0,0,0,.35);
+  font-size: 13px; font-weight: 600;
+
+  > mat-icon { color: var(--color-warn); flex-shrink: 0; }
+  span { flex: 1; }
+  button {
+    display: inline-flex; border: 0; background: transparent; color: inherit; cursor: pointer; padding: 2px; opacity: .7;
+    mat-icon { font-size: 18px; width: 18px; height: 18px; }
+    &:hover { opacity: 1; }
+  }
 }

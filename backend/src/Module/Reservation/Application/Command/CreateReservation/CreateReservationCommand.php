@@ -39,5 +39,11 @@ final readonly class CreateReservationCommand
          * @var array<int, array{dish_id: string, quantity: int}>|null
          */
         public ?array $preorderItems = null,
+        /**
+         * Vom Personal bewusst bestätigte Überbelegung (z. B. Zusatzstuhl: 6 Personen
+         * an einem 5er-Tisch). Wirkt NUR zusammen mit $adminOverride — ein Gast über
+         * das Widget kann einen Tisch nie überbelegen, auch wenn das Flag gesetzt wäre.
+         */
+        public bool $allowOverCapacity = false,
     ) {}
 }

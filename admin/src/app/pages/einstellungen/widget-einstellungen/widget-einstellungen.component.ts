@@ -1,4 +1,4 @@
-import { Component, signal, computed, inject, OnInit } from '@angular/core';
+import { Component, signal, computed, inject, OnInit, HostListener } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -13,6 +13,7 @@ import { PlacedTable, PlacedWall, PlacedDecor, TableType, getLabelWidth } from '
 import { OpenDatePickerDirective } from '../../../shared/directives/open-date-picker.directive';
 import { PreorderMenuEditorComponent } from '../../../shared/preorder-menu-editor/preorder-menu-editor.component';
 import { PreorderMenuService } from '../../../services/preorder-menu.service';
+import { DirtyTracker, HasUnsavedChanges } from '../../../shared/unsaved-changes';
 
 @Component({
   selector: 'app-widget-einstellungen',
@@ -21,7 +22,7 @@ import { PreorderMenuService } from '../../../services/preorder-menu.service';
   templateUrl: './widget-einstellungen.component.html',
   styleUrl: './widget-einstellungen.component.scss'
 })
-export class WidgetEinstellungenComponent implements OnInit {
+export class WidgetEinstellungenComponent implements OnInit, HasUnsavedChanges {
 
   private readonly venueService        = inject(VenueService);
   private readonly roomsService        = inject(RoomsService);
@@ -75,7 +76,80 @@ export class WidgetEinstellungenComponent implements OnInit {
         Object.assign(this.settings, this.widgetFunctionalSvc.settings());
         this.initRaumauswahl();
         this.loadAlleLayouts();
+        this.takeBaselineIfReady();
       });
+  }
+
+  // ─── Ungespeicherte Änderungen ───────────────────────────────────────────────
+  // Verglichen wird pro Block, damit nur der Speichern-Button des Blocks
+  // markiert wird, in dem tatsächlich etwas geändert wurde (vorher leuchteten
+  // bei jeder Änderung alle 17 Buttons — ohne Aussage, WO etwas offen ist).
+  // Keys = Nummer in saveBlock(n). Achtung: Jeder Button speichert technisch
+  // das GESAMTE settings-Objekt, daher markiert saveBlock() danach ALLE Blöcke
+  // als sauber (siehe dort). Neue Felder im Template hier dem Block zuordnen,
+  // sonst lösen sie weder Markierung noch Verlassen-Rückfrage aus.
+  private block(...keys: (keyof WidgetEinstellungenComponent['settings'])[]): () => unknown {
+    return () => keys.map(k => this.settings[k]);
+  }
+
+  readonly dirty = new DirtyTracker({
+    b0:  this.block('venueReihenfolge'),
+    b1:  this.block('intervall'),
+    b2:  this.block('speisekarte', 'speisekarteType', 'speisekarteUrl', 'speisekartePdfName', 'essenswuensche', 'essenswuenscheQuelle'),
+    b3:  this.block('packageBuchung'),
+    b4:  this.block('ausstehendBestaetigung', 'ausstehendScope', 'ausstehendDaten', 'ausstehendUhrzeitAktiv', 'ausstehendUhrzeiten'),
+    b5:  this.block('raumauswahl', 'raumauswahlAktiveIds'),
+    b6:  this.block('hinweistext', 'hinweistextUeberschrift', 'hinweistextInhalt', 'hinweistextFooter'),
+    b7:  this.block('pflichtfelder'),
+    b8:  this.block('maxPersonen', 'maxPersonenText', 'maxPersonenPhone', 'maxPersonenEmail'),
+    b9:  this.block('kinderStuehleAktiv', 'kinderStuehleGesamt', 'kinderStuehleOnline', 'rollstuhlAktiv', 'hundAktiv'),
+    b10: this.block('vorausbuchungEinheit', 'vorausbuchungWert'),
+    b11: this.block('mindestvorlaufMinuten'),
+    b12: this.block('tischartenAktiv', 'tischartenAktiveTypes', 'tischartenAuswahlModus'),
+    b13: this.block('onlineAenderungen', 'onlineAenderungenMinuten'),
+    b14: this.block('onlineStornierung', 'onlineStornierungMinuten'),
+    b15: this.block('wartelisteAktiv', 'wartelisteMaxPlaetze', 'wartelisteKanal', 'wartelisteAntwortStunden', 'wartelisteHinweis'),
+    b16: this.block('allergeneAktiv'),
+  });
+
+  /** Für das Template: saveBlock-Nummer → Dirty-Key. */
+  isBlockDirty(n: number): boolean {
+    return this.dirty.isDirty(`b${n}` as Parameters<typeof this.dirty.isDirty>[0]);
+  }
+  private baselineTaken = false;
+
+  /**
+   * Baseline erst setzen, wenn Widget-Settings UND Venues geladen sind:
+   * initRaumauswahl() ergänzt nach dem Laden fehlende Räume in
+   * raumauswahlAktiveIds/venueReihenfolge. Würde die Baseline vorher gesetzt,
+   * stünde die Seite sofort als "geändert" da, ohne dass jemand etwas
+   * angefasst hat. Beide Ladewege (Konstruktor/ngOnInit) rufen das hier auf,
+   * wer zuletzt fertig ist, setzt die Baseline.
+   */
+  private takeBaselineIfReady(): void {
+    if (this.baselineTaken || !this.widgetFunctionalSvc.isLoaded() || !this.venueService.loaded()) return;
+    this.baselineTaken = true;
+    this.dirty.markClean();
+  }
+
+  hasUnsavedChanges(): boolean {
+    this.dirty.refresh();
+    return this.dirty.anyDirty();
+  }
+
+  // Nach jeder Eingabe neu vergleichen. setTimeout, damit ngModel/(click)-Handler
+  // den neuen Wert bereits übernommen haben, wenn verglichen wird.
+  @HostListener('input')
+  @HostListener('change')
+  @HostListener('click')
+  onUserInput(): void {
+    setTimeout(() => this.dirty.refresh());
+  }
+
+  // Tab schließen / neu laden — deckt der Router-Guard nicht ab.
+  @HostListener('window:beforeunload', ['$event'])
+  onBeforeUnload(event: BeforeUnloadEvent): void {
+    if (this.hasUnsavedChanges()) event.preventDefault();
   }
 
   // ─── Info-Toggles ────────────────────────────────────────────────────────────
@@ -108,6 +182,8 @@ export class WidgetEinstellungenComponent implements OnInit {
     if (!s) return;
     this.widgetFunctionalSvc.save({ ...this.settings }).subscribe({
       next: () => {
+        // Ohne Argument = alle Blöcke: gespeichert wurde das gesamte settings-Objekt.
+        this.dirty.markClean();
         s.set(true);
         setTimeout(() => s.set(false), 2500);
       },
@@ -219,10 +295,12 @@ export class WidgetEinstellungenComponent implements OnInit {
       this.venueService.load().subscribe(() => {
         this.initRaumauswahl();
         this.loadAlleLayouts();
+        this.takeBaselineIfReady();
       });
     } else {
       this.initRaumauswahl();
       this.loadAlleLayouts();
+      this.takeBaselineIfReady();
     }
   }
 

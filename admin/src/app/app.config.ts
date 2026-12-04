@@ -10,6 +10,7 @@ import { provideTranslateHttpLoader } from '@ngx-translate/http-loader';
 
 import { routes } from './app.routes';
 import { authInterceptor } from './services/auth.interceptor';
+import { actingStaffInterceptor } from './services/acting-staff.service';
 import { LanguageService } from './services/language.service';
 
 registerLocaleData(localeDe);
@@ -19,7 +20,7 @@ export const appConfig: ApplicationConfig = {
     provideZoneChangeDetection({ eventCoalescing: true }),
     provideRouter(routes, withComponentInputBinding()),
     provideAnimations(),
-    provideHttpClient(withInterceptors([authInterceptor])),
+    provideHttpClient(withInterceptors([authInterceptor, actingStaffInterceptor])),
     provideNativeDateAdapter(),
     { provide: LOCALE_ID, useValue: 'de-DE' },
     { provide: MAT_DATE_LOCALE, useValue: 'de-DE' },
@@ -32,4 +33,5 @@ export const appConfig: ApplicationConfig = {
       multi: true,
     },
   ]
+  
 };

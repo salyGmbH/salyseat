@@ -2096,6 +2096,14 @@
                     <button type="button" class="merge-hint__chip merge-hint__chip--best" (click)="toggleTableSelection(sugId)">#{{ tableNumberLabel(sugId) }} hinzufügen</button>
                   </div>
                 }
+                <!-- Zu wenig Plätze: klar im Tischbereich statt nur als kleines
+                     Badge oben rechts + Backend-Fehler nach "Anlegen" -->
+                @if (isOverCapacity()) {
+                  <div class="merge-hint merge-hint--over-capacity">
+                    <mat-icon>event_seat</mat-icon>
+                    <span>{{ 'raum_detail.over_capacity_hint' | translate : { party: form.partySize, seats: selectedSeatsTotal() } }}</span>
+                  </div>
+                }
                 @if (mergeSuggestions().length > 0 && form.tableIds.length === 0) {
                   <div class="merge-hint">
                     <mat-icon>merge_type</mat-icon>
@@ -2262,6 +2270,34 @@
         <div class="dialog__actions">
           <button class="dialog__btn dialog__btn--secondary" (click)="closeTablePicker()">{{ 'common.cancel' | translate }}</button>
           <button class="dialog__btn dialog__btn--primary"   (click)="skipTableAndCheckIn()">{{ 'raum_detail.checkin_no_table' | translate }}</button>
+        </div>
+      </div>
+    }
+
+    <!-- ── Rückfrage: mehr Personen als Plätze am gewählten Tisch ─────── -->
+    @if (overCapacityConfirm(); as oc) {
+      <div class="dialog-backdrop dialog-backdrop--conflict" (click)="cancelOverCapacity()"></div>
+      <div class="dialog dialog--conflict">
+        <div class="dialog__title-row">
+          <span class="dialog__conflict-icon"><mat-icon>event_seat</mat-icon></span>
+          <h3 class="dialog__title">{{ 'raum_detail.over_capacity_title' | translate }}</h3>
+          <button type="button" class="dialog__close" (click)="cancelOverCapacity()"><mat-icon>close</mat-icon></button>
+        </div>
+        <p class="dialog__conflict-text">
+          {{ 'raum_detail.over_capacity_text' | translate : { seats: oc.seats, party: oc.party } }}
+        </p>
+        <div class="dialog__conflict-actions">
+          <button type="button" class="dialog__conflict-btn dialog__conflict-btn--place" (click)="confirmOverCapacity()">
+            <mat-icon>add_circle</mat-icon>
+            <span>
+              <strong>{{ 'raum_detail.over_capacity_yes' | translate }}</strong>
+              <small>{{ 'raum_detail.over_capacity_yes_hint' | translate : { extra: oc.party - oc.seats } }}</small>
+            </span>
+          </button>
+          <button type="button" class="dialog__conflict-btn dialog__conflict-btn--cancel" (click)="cancelOverCapacity()">
+            <mat-icon>table_restaurant</mat-icon>
+            <span><strong>{{ 'raum_detail.over_capacity_change' | translate }}</strong></span>
+          </button>
         </div>
       </div>
     }

@@ -184,6 +184,9 @@ class ReservationController extends AbstractController
                 source:          $source,
                 hotelRoomNumber: ($data['room_number'] ?? '') !== '' ? (string) $data['room_number'] : null,
                 kinderStuehle:   max(0, (int) ($data['kinder_stuehle'] ?? 0)),
+                // Strikt === true: nur eine explizite Bestätigung aus dem Admin-Dialog
+                // zählt, kein "1"/"yes" aus irgendeinem anderen Client.
+                allowOverCapacity: ($data['allow_over_capacity'] ?? false) === true,
             ));
         } catch (\DomainException $e) {
             return $this->json(['error' => $e->getMessage()], Response::HTTP_UNPROCESSABLE_ENTITY);

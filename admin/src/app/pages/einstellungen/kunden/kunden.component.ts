@@ -1,4 +1,5 @@
-import { Component, OnInit, inject, signal, computed } from '@angular/core';
+import { Component, ElementRef, OnDestroy, OnInit, ViewChild, effect, inject, signal, computed } from '@angular/core';
+import { Subscription } from 'rxjs';
 import { CommonModule, DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { MatIconModule } from '@angular/material/icon';
@@ -9,6 +10,10 @@ import { TenantSettingsService, ConfigItem } from '../../../services/tenant-sett
 import { ReminderService, Reminder } from '../../../services/reminder.service';
 import { OpenDatePickerDirective } from '../../../shared/directives/open-date-picker.directive';
 import { localDateIso, localDateTimeSpace } from '../../../shared/local-date.util';
+import { ActingStaff, ActingStaffService } from '../../../services/acting-staff.service';
+import { PermissionsService } from '../../../services/permissions.service';
+import { StaffIdCheckService, settingsIdRequired } from '../../../services/staff-id-check.service';
+import { KundenImportComponent } from './kunden-import/kunden-import.component';
 
 type ModalTab  = 'profil' | 'hinweise' | 'reservierungen' | 'erinnerungen' | 'email';
 
@@ -24,21 +29,102 @@ type FilterKey = 'alle' | 'vip' | 'stammgast' | 'neukunde' | 'gesperrt' | 'nosho
 @Component({
   selector: 'app-kunden',
   standalone: true,
-  imports: [CommonModule, FormsModule, MatIconModule, TranslateModule, OpenDatePickerDirective],
+  imports: [CommonModule, FormsModule, MatIconModule, TranslateModule, OpenDatePickerDirective, KundenImportComponent],
   templateUrl: './kunden.component.html',
   styleUrl: './kunden.component.scss'
 })
-export class KundenComponent implements OnInit {
+export class KundenComponent implements OnInit, OnDestroy {
   private readonly guestsService   = inject(GuestsService);
   private readonly tenantSettings  = inject(TenantSettingsService);
   private readonly route           = inject(ActivatedRoute);
   readonly reminderSvc             = inject(ReminderService);
+  private readonly acting          = inject(ActingStaffService);
+  private readonly ids             = inject(StaffIdCheckService);
+  private readonly permissions     = inject(PermissionsService);
+
+  // ── CSV-Import ─────────────────────────────────────────────────────────────
+  readonly importOpen  = signal(false);
+  readonly importDenied = signal<string | null>(null);
+  /** Hier per Mitarbeiter-ID angemeldete Person (s. ActingStaffService.clear). */
+  private ownLogin: ActingStaff | null = null;
+
+  /**
+   * Import = Recht "Einstellungen: Konto" (Massenimport von Personendaten).
+   * Die Kundenseite liegt außerhalb des Einstellungs-Rahmens, deshalb fragt sie
+   * — wie Bewertungen — selbst nach der Mitarbeiter-ID. Ist die ID für die
+   * Einstellungen abgeschaltet, verzichtet auch das Backend auf die Prüfung.
+   */
+  openImport(): void {
+    this.importDenied.set(null);
+    if (!settingsIdRequired(this.tenantSettings.snapshot.staffIdCheck)) {
+      this.importOpen.set(true);
+      return;
+    }
+    this.ids.identify('Kunden importieren', 'settings', p => {
+      this.ownLogin = p;
+      if (this.permissions.can(p.role, 'einstellungen.konto')) {
+        this.importOpen.set(true);
+      } else {
+        this.importDenied.set(`${p.name} hat kein Recht „Einstellungen: Konto & Integrationen“ — der Import ist dafür freigegeben.`);
+        setTimeout(() => this.importDenied.set(null), 7000);
+      }
+    });
+  }
+
+  ngOnDestroy(): void {
+    this.acting.clear('settings', this.ownLogin);
+    this.loadSub?.unsubscribe();
+    this.observer?.disconnect();
+  }
 
   readonly infoOpen = signal(false);
 
   guests      = signal<Guest[]>([]);
   total       = signal(0);
   loading     = signal(false);
+
+  // ── Alle Gäste laden + Infinite Scroll ────────────────────────────────────
+  // Filter, Zähler, Sortierung und Geburtstage laufen clientseitig und stimmen
+  // nur, wenn ALLE Gäste geladen sind. Daher lädt loadGuests() alles in Paketen
+  // (GuestsService.loadAll); gerendert werden aber nur die ersten
+  // `visibleCount` Zeilen — weitere kommen beim Scrollen aus dem Speicher dazu.
+  // Trägt bis einige tausend Gäste; darüber → serverseitige Filter/Paginierung.
+  /** true, solange nach dem ersten Paket noch weitere nachgeladen werden. */
+  loadingMore = signal(false);
+  loadError   = signal<string | null>(null);
+  private loadSub?: Subscription;
+
+  private static readonly RENDER_STEP = 50;
+  visibleCount = signal(KundenComponent.RENDER_STEP);
+
+  visibleGuests = computed(() => this.filteredGuests().slice(0, this.visibleCount()));
+  hasMoreVisible = computed(() => this.visibleCount() < this.filteredGuests().length);
+
+  private observer?: IntersectionObserver;
+
+  /** Sentinel unter der Tabelle — liegt in einem @if, daher Setter statt fester Referenz. */
+  @ViewChild('scrollSentinel') set scrollSentinel(el: ElementRef<HTMLElement> | undefined) {
+    this.observer?.disconnect();
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    // rootMargin: schon ~2 Bildschirmhöhen vor dem Ende nachlegen, damit beim
+    // normalen Scrollen kein "Ende" sichtbar wird.
+    this.observer = new IntersectionObserver(entries => {
+      if (entries.some(e => e.isIntersecting)) this.showMore();
+    }, { rootMargin: '0px 0px 1200px 0px' });
+    this.observer.observe(el.nativeElement);
+  }
+
+  showMore(): void {
+    if (this.hasMoreVisible()) this.visibleCount.update(n => n + KundenComponent.RENDER_STEP);
+  }
+
+  constructor() {
+    // Filter/Sortierung/Suche geändert → wieder oben mit den ersten Zeilen beginnen.
+    effect(() => {
+      this.activeFilter(); this.sortBy(); this.search();
+      this.visibleCount.set(KundenComponent.RENDER_STEP);
+    }, { allowSignalWrites: true });
+  }
   search      = signal('');
   searchInput = '';
 
@@ -221,25 +307,45 @@ export class KundenComponent implements OnInit {
       if (s.vipThreshold)       this.vipThreshold.set(s.vipThreshold);
     });
 
-    const targetGuestId = this.route.snapshot.queryParamMap.get('guest');
-    this.loading.set(true);
-    this.guestsService.load({ search: this.search() || undefined }).subscribe(res => {
-      this.guests.set(res.guests);
-      this.total.set(res.total);
-      this.loading.set(false);
-      if (targetGuestId) {
-        const found = res.guests.find(g => g.id === targetGuestId);
-        if (found) this.openEdit(found);
-      }
-    });
+    this.loadGuests(this.route.snapshot.queryParamMap.get('guest'));
   }
 
-  loadGuests(): void {
+  /**
+   * Lädt alle Gäste (passend zur Suche). Ein laufender Ladevorgang wird
+   * abgebrochen, damit eine ältere Suche nicht die neuere überschreibt.
+   * openGuestId: Gast aus dem Deep-Link (?guest=…) öffnen, sobald er geladen ist.
+   */
+  loadGuests(openGuestId: string | null = null): void {
+    this.loadSub?.unsubscribe();
     this.loading.set(true);
-    this.guestsService.load({ search: this.search() || undefined }).subscribe(res => {
-      this.guests.set(res.guests);
-      this.total.set(res.total);
-      this.loading.set(false);
+    this.loadingMore.set(false);
+    this.loadError.set(null);
+    let pending = openGuestId;
+    let received = false;
+
+    this.loadSub = this.guestsService.loadAll(this.search() || undefined).subscribe({
+      next: res => {
+        received = true;
+        this.guests.set(res.guests);
+        this.total.set(res.total);
+        this.loading.set(false);
+        this.loadingMore.set(!res.done);
+        if (pending) {
+          const found = res.guests.find(g => g.id === pending);
+          if (found) { pending = null; this.openEdit(found); }
+        }
+      },
+      error: () => {
+        // Bereits geladene Gäste bleiben sichtbar; Hinweis, dass die Liste
+        // (und damit die Zähler) unvollständig ist.
+        this.loading.set(false);
+        this.loadingMore.set(false);
+        // Schon das erste Paket fehlgeschlagen → keine Reste der vorherigen Suche zeigen.
+        if (!received) { this.guests.set([]); this.total.set(0); }
+        this.loadError.set(this.guests().length
+          ? `Es konnten nur ${this.guests().length} von ${this.total()} Gästen geladen werden — Filter und Zähler sind unvollständig.`
+          : 'Gäste konnten nicht geladen werden.');
+      },
     });
   }
 

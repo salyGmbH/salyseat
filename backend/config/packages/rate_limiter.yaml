@@ -35,6 +35,13 @@ framework:
             limit: 20
             interval: '1 day'
 
+  # Kassenschnittstelle "Verbindung testen" — jeder Klick ist ein Aufruf beim
+        # Kassenanbieter (mtMax überwacht und sperrt bei Missbrauch) — pro Tenant
+        pos_connection_test:
+            policy: sliding_window
+            limit: 5
+            interval: '10 minutes'
+            
         # Stripe-PaymentIntents (kostet API-Aufrufe, erzeugt Objekte bei Stripe)
         widget_payment_intent:
             policy: sliding_window

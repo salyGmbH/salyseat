@@ -343,3 +343,10 @@
 @media (max-width: 640px) {
   .bw-mail__save { margin-left: 0; width: 100%; justify-content: flex-end; }
 }
+
+// Ablehnung beim Speichern (z. B. fehlendes Recht "Gäste-Kommunikation")
+.bw-error {
+  display: inline-flex; align-items: center; gap: 4px;
+  font-size: 12px; font-weight: 600; color: var(--color-danger);
+  mat-icon { font-size: 15px; width: 15px; height: 15px; }
+}

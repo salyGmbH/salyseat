@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Module\Dashboard\Application\Query;
 
+use App\Module\Pos\Infrastructure\Persistence\DoctrinePosReceiptRepository;
+use App\Module\Pos\Infrastructure\Persistence\DoctrinePosSyncStateRepository;
 use App\Module\Tenant\Application\TenantEntitlements;
 use App\Module\Tenant\Domain\Entity\Tenant;
 use Doctrine\DBAL\Connection;
@@ -15,6 +17,8 @@ final class DashboardStatsHandler
         private readonly Connection $dbal,
         private readonly EntityManagerInterface $em,
         private readonly TenantEntitlements $entitlements,
+        private readonly DoctrinePosReceiptRepository $posReceipts,
+        private readonly DoctrinePosSyncStateRepository $posSyncStates,
     ) {}
 
     public function __invoke(DashboardStatsQuery $query): array
@@ -33,7 +37,28 @@ final class DashboardStatsHandler
             'venues'   => $this->countVenues($tenantId),
             // null = Add-on "Speisekarte" nicht gebucht → Dashboard blendet die Kachel aus.
             'preorders_today' => $this->preordersToday($tenantId, $todayStart, $tomorrowStart),
+            // null = keine Kassenschnittstelle → Kachel zeigt "—".
+            'revenue_today'   => $this->revenueToday($tenantId, $todayStart, $tomorrowStart),
         ];
+    }
+
+    /**
+     * Umsatz heute aus der Kassenschnittstelle (bezahlte Verkaufsbelege, brutto).
+     * null statt 0, solange noch nie erfolgreich abgerufen wurde — sonst stünde
+     * "0 €" da, obwohl wir es schlicht nicht wissen.
+     */
+    private function revenueToday(string $tenantId, \DateTimeImmutable $from, \DateTimeImmutable $to): ?float
+    {
+        $tenant = $this->em->find(Tenant::class, $tenantId);
+        if ($tenant === null || !$this->entitlements->hasAddon($tenant, 'pos')) {
+            return null;
+        }
+        if ($this->posSyncStates->findForTenant($tenant)?->getLastSuccessAt() === null) {
+            return null;
+        }
+
+        // Nur für die Anzeige (gerundet auf ganze Euro) — daher float unkritisch.
+        return (float) $this->posReceipts->paidGrossBetween($tenantId, $from, $to);
     }
 
     /**

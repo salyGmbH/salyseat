@@ -125,6 +125,8 @@ export class ReservationsService {
     /** Mitarbeiter-ID-Abfrage (Audit-Trail) — nur gesetzt wenn der Schalter aktiv ist. */
     performed_by_employee_number?: number;
     kinder_stuehle?: number;
+    /** Bewusst bestätigte Überbelegung (mehr Personen als Plätze am gewählten Tisch) — nur Admin. */
+    allow_over_capacity?: boolean;
   }): Observable<Reservation> {
     return this.http.post<Reservation>(this.base, payload);
   }

@@ -54,6 +54,7 @@ final class PayrollAggregator
         $sums         = [];
         $openNames    = [];
         $longShifts   = [];
+        $unreviewed   = [];
 
         foreach ($entries as $entry) {
             // Defensiv: der Aufrufer filtert schon, aber ein falscher Monat darf
@@ -72,6 +73,12 @@ final class PayrollAggregator
                     $openNames[$employeeId] = $name;
                 }
                 continue;
+            }
+
+            // Automatisch beendet und noch nicht geprüft: die Zeit ist eine Annahme
+            // (geplantes Ende bzw. Höchstdauer) — exportierbar, aber deutlich markiert.
+            if (!$excluded && $entry->needsReview()) {
+                $unreviewed[] = sprintf('%s am %s', $name, $entry->getClockInAt()->format('d.m.Y'));
             }
 
             $clockOut = $entry->getClockOutAt();
@@ -157,6 +164,13 @@ final class PayrollAggregator
             $warnings[] = sprintf(
                 'Ungewöhnlich lange Schichten (über 10 Std. netto, evtl. vergessenes Auschecken): %s.',
                 implode('; ', $longShifts),
+            );
+        }
+
+        if ($unreviewed !== []) {
+            $warnings[] = sprintf(
+                'Automatisch beendet und noch nicht geprüft (vergessenes Ausstempeln): %s. Bitte in der Zeiterfassung bestätigen oder korrigieren.',
+                implode('; ', $unreviewed),
             );
         }
 

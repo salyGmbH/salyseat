@@ -6,9 +6,9 @@
     <div class="grid">
       @for (item of group.items; track item.route) {
         <a class="item"
-           [routerLink]="isLocked(item) ? null : item.route"
+           [routerLink]="isLocked(item) || isDenied(item) ? null : item.route"
            routerLinkActive="active"
-           [class.item--locked]="isLocked(item)">
+           [class.item--locked]="isLocked(item) || isDenied(item)">
           <div class="icon">
             <mat-icon>{{ item.icon || 'settings' }}</mat-icon>
           </div>
@@ -19,6 +19,8 @@
             <span class="item__plan-badge item__plan-badge--addon">{{ 'abo.tag_addon' | translate }}</span>
           } @else if (isLocked(item)) {
             <span class="item__plan-badge">{{ minPlanLabel(item) }}</span>
+          } @else if (isDenied(item)) {
+            <span class="item__plan-badge item__plan-badge--denied"><mat-icon>lock</mat-icon>{{ 'settings.no_permission' | translate }}</span>
           }
         </a>
       }

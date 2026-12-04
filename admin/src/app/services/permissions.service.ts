@@ -7,66 +7,69 @@ import { EmployeeRole } from '../pages/einstellungen/mitarbeiter/mitarbeiter.com
  * Der Key ist gleichzeitig der stabile Identifier fürs Backend.
  */
 export interface PermissionDef {
-  key: string;          // z.B. 'reservierungen.bearbeiten'
+  key: string;          // z.B. 'schichtplan.bearbeiten'
   category: string;     // sichtbare Gruppe
   categoryIcon: string; // Material-Icon-Name
   label: string;        // sichtbares Label
   description?: string;
+  /** Nur Admin, nicht über die Matrix freigebbar (Zeile wird nur angezeigt). */
+  adminOnly?: boolean;
 }
 
+/**
+ * Nur Rechte, die auch wirklich durchgesetzt werden — im Backend
+ * (StaffPermission / SettingsArea / #[RequiresStaffPermission]) und hier im
+ * Frontend. Früher standen hier zusätzlich Reservierungen/Dokumente/Packages,
+ * die nirgends geprüft wurden: ein Häkchen ohne Wirkung ist schlimmer als keins.
+ */
 export const PERMISSION_CATALOG: PermissionDef[] = [
-  // Reservierungen
-  { key: 'reservierungen.lesen',      category: 'rechte.cat_reservations', categoryIcon: 'event_available',
-    label: 'rechte.perm_read',   description: 'rechte.perm_res_read_desc' },
-  { key: 'reservierungen.bearbeiten', category: 'rechte.cat_reservations', categoryIcon: 'event_available',
-    label: 'rechte.perm_edit',   description: 'rechte.perm_res_edit_desc' },
-  { key: 'reservierungen.loeschen',   category: 'rechte.cat_reservations', categoryIcon: 'event_available',
-    label: 'rechte.perm_delete', description: 'rechte.perm_res_delete_desc' },
+  // Einstellungen
+  { key: 'einstellungen.betrieb', category: 'rechte.cat_settings', categoryIcon: 'settings',
+    label: 'rechte.perm_settings_ops', description: 'rechte.perm_settings_ops_desc' },
+  { key: 'einstellungen.gaeste',  category: 'rechte.cat_settings', categoryIcon: 'settings',
+    label: 'rechte.perm_settings_guests', description: 'rechte.perm_settings_guests_desc' },
+  { key: 'einstellungen.konto',   category: 'rechte.cat_settings', categoryIcon: 'settings',
+    label: 'rechte.perm_settings_account', description: 'rechte.perm_settings_account_desc' },
+  { key: 'mitarbeiter.verwalten', category: 'rechte.cat_settings', categoryIcon: 'settings',
+    label: 'rechte.perm_staff_manage', description: 'rechte.perm_staff_manage_desc', adminOnly: true },
 
-  // Dokumente
-  { key: 'dokumente.hochladen',       category: 'rechte.cat_documents', categoryIcon: 'description',
-    label: 'rechte.perm_upload', description: 'rechte.perm_doc_upload_desc' },
-  { key: 'dokumente.loeschen',        category: 'rechte.cat_documents', categoryIcon: 'description',
-    label: 'rechte.perm_delete', description: 'rechte.perm_doc_delete_desc' },
-
-  // Packages
-  { key: 'packages.bearbeiten',       category: 'rechte.cat_packages', categoryIcon: 'inventory_2',
-    label: 'rechte.perm_edit',   description: 'rechte.perm_pkg_edit_desc' },
+  // Schichtplanung
+  { key: 'schichtplan.bearbeiten',       category: 'rechte.cat_shiftplan', categoryIcon: 'calendar_month',
+    label: 'rechte.perm_shift_edit', description: 'rechte.perm_shift_edit_desc' },
+  { key: 'schichtplan.veroeffentlichen', category: 'rechte.cat_shiftplan', categoryIcon: 'calendar_month',
+    label: 'rechte.perm_shift_publish', description: 'rechte.perm_shift_publish_desc' },
 
   // Zeiterfassung
   { key: 'zeiterfassung.alle_mitarbeiter', category: 'rechte.cat_zeiterfassung', categoryIcon: 'schedule',
     label: 'rechte.perm_ze_all', description: 'rechte.perm_ze_all_desc' },
+  { key: 'zeiterfassung.korrigieren', category: 'rechte.cat_zeiterfassung', categoryIcon: 'schedule',
+    label: 'rechte.perm_ze_correct', description: 'rechte.perm_ze_correct_desc' },
 ];
 
 export type RolePermissionMap = Record<EmployeeRole, Record<string, boolean>>;
 
+/** Muss mit StaffPermission::DEFAULTS im Backend übereinstimmen. */
 const DEFAULT_MATRIX: RolePermissionMap = {
-  admin: {
-    'reservierungen.lesen':      true,
-    'reservierungen.bearbeiten': true,
-    'reservierungen.loeschen':   true,
-    'dokumente.hochladen':       true,
-    'dokumente.loeschen':        true,
-    'packages.bearbeiten':       true,
-    'zeiterfassung.alle_mitarbeiter': true,
-  },
+  admin: Object.fromEntries(PERMISSION_CATALOG.map(p => [p.key, true])),
   manager: {
-    'reservierungen.lesen':      true,
-    'reservierungen.bearbeiten': true,
-    'reservierungen.loeschen':   true,
-    'dokumente.hochladen':       true,
-    'dokumente.loeschen':        false,
-    'packages.bearbeiten':       true,
+    'einstellungen.betrieb':          true,
+    'einstellungen.gaeste':           true,
+    'einstellungen.konto':            false,
+    'mitarbeiter.verwalten':          false,
+    'schichtplan.bearbeiten':         true,
+    'schichtplan.veroeffentlichen':   true,
     'zeiterfassung.alle_mitarbeiter': true,
+    'zeiterfassung.korrigieren':      true,
   },
   staff: {
-    'reservierungen.lesen':      true,
-    'reservierungen.bearbeiten': false,
-    'reservierungen.loeschen':   false,
-    'dokumente.hochladen':       false,
-    'dokumente.loeschen':        false,
-    'packages.bearbeiten':       false,
+    'einstellungen.betrieb':          false,
+    'einstellungen.gaeste':           false,
+    'einstellungen.konto':            false,
+    'mitarbeiter.verwalten':          false,
+    'schichtplan.bearbeiten':         false,
+    'schichtplan.veroeffentlichen':   false,
     'zeiterfassung.alle_mitarbeiter': false,
+    'zeiterfassung.korrigieren':      false,
   },
 };
 
@@ -99,25 +102,37 @@ export class PermissionsService {
   constructor() {
     // Berechtigungen beim ersten Laden aus den Tenant-Settings lesen
     this.tenantSettings.load().subscribe(settings => {
-      if (settings.permissions) {
-        const merged = structuredClone(DEFAULT_MATRIX);
-        for (const role of Object.keys(merged) as EmployeeRole[]) {
-          merged[role] = { ...merged[role], ...(settings.permissions![role] ?? {}) };
-        }
-        this._matrix.set(merged);
-      }
+      if (settings.permissions) this._matrix.set(this.merge(settings.permissions));
     });
+  }
+
+  /**
+   * Gespeicherte Werte über die Defaults legen — nur Keys aus dem Katalog: alte,
+   * entfernte Rechte (z. B. 'reservierungen.lesen') fallen beim nächsten
+   * Speichern aus den Einstellungen heraus.
+   */
+  private merge(stored: Record<string, Record<string, boolean>>): RolePermissionMap {
+    const merged = structuredClone(DEFAULT_MATRIX);
+    for (const role of Object.keys(merged) as EmployeeRole[]) {
+      for (const p of PERMISSION_CATALOG) {
+        const v = stored[role]?.[p.key];
+        if (typeof v === 'boolean' && !p.adminOnly) merged[role][p.key] = v;
+      }
+    }
+    return merged;
   }
 
   /** Prüft ob eine Rolle eine Berechtigung hat. Admin immer true. */
   can(role: EmployeeRole, permissionKey: string): boolean {
     if (role === 'admin') return true;
+    if (PERMISSION_CATALOG.find(p => p.key === permissionKey)?.adminOnly) return false;
     return !!this._matrix()[role]?.[permissionKey];
   }
 
-  /** Toggle im UI — Admin-Spalte ist readonly. */
+  /** Toggle im UI — Admin-Spalte und Nur-Admin-Rechte sind readonly. */
   toggle(role: EmployeeRole, permissionKey: string): void {
     if (role === 'admin') return;
+    if (PERMISSION_CATALOG.find(p => p.key === permissionKey)?.adminOnly) return;
     this._matrix.update(m => ({
       ...m,
       [role]: { ...m[role], [permissionKey]: !m[role]?.[permissionKey] },

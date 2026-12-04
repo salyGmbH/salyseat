@@ -33,7 +33,7 @@
     </div>
 
     <div class="actions">
-      <button class="save-button" [class.saved]="saved1()" (click)="saveBlock(1)">
+      <button class="save-button" [class.saved]="saved1()" [class.save-button--dirty]="isBlockDirty(1)" (click)="saveBlock(1)">
         {{ saved1() ? ('common.saved' | translate) : ('common.save' | translate) }}
       </button>
     </div>
@@ -161,7 +161,7 @@
     }
 
     <div class="actions">
-      <button class="save-button" [class.saved]="saved2()" (click)="saveBlock(2)">
+      <button class="save-button" [class.saved]="saved2()" [class.save-button--dirty]="isBlockDirty(2)" (click)="saveBlock(2)">
         {{ saved2() ? ('common.saved' | translate) : ('common.save' | translate) }}
       </button>
     </div>
@@ -197,7 +197,7 @@
     </div>
 
     <div class="actions">
-      <button class="save-button" [class.saved]="saved3()" (click)="saveBlock(3)">
+      <button class="save-button" [class.saved]="saved3()" [class.save-button--dirty]="isBlockDirty(3)" (click)="saveBlock(3)">
         {{ saved3() ? ('common.saved' | translate) : ('common.save' | translate) }}
       </button>
     </div>
@@ -336,7 +336,7 @@
     </div>
 
     <div class="actions">
-      <button class="save-button" [class.saved]="saved4()" (click)="saveBlock(4)">
+      <button class="save-button" [class.saved]="saved4()" [class.save-button--dirty]="isBlockDirty(4)" (click)="saveBlock(4)">
         {{ saved4() ? ('common.saved' | translate) : ('common.save' | translate) }}
       </button>
     </div>
@@ -400,7 +400,7 @@
     }
 
     <div class="actions">
-      <button class="save-button" [class.saved]="saved0()" (click)="saveBlock(0)">
+      <button class="save-button" [class.saved]="saved0()" [class.save-button--dirty]="isBlockDirty(0)" (click)="saveBlock(0)">
         {{ saved0() ? ('common.saved' | translate) : ('common.save' | translate) }}
       </button>
     </div>
@@ -495,7 +495,7 @@
     }
 
     <div class="actions">
-      <button class="save-button" [class.saved]="saved5()" (click)="saveBlock(5)">
+      <button class="save-button" [class.saved]="saved5()" [class.save-button--dirty]="isBlockDirty(5)" (click)="saveBlock(5)">
         {{ saved5() ? ('common.saved' | translate) : ('common.save' | translate) }}
       </button>
     </div>
@@ -733,7 +733,7 @@
     }
 
     <div class="actions">
-      <button class="save-button" [class.saved]="saved12()" (click)="saveBlock(12)">
+      <button class="save-button" [class.saved]="saved12()" [class.save-button--dirty]="isBlockDirty(12)" (click)="saveBlock(12)">
         {{ saved12() ? ('common.saved' | translate) : ('common.save' | translate) }}
       </button>
     </div>
@@ -814,7 +814,7 @@
     }
 
     <div class="actions">
-      <button class="save-button" [class.saved]="saved6()" (click)="saveBlock(6)">
+      <button class="save-button" [class.saved]="saved6()" [class.save-button--dirty]="isBlockDirty(6)" (click)="saveBlock(6)">
         {{ saved6() ? ('common.saved' | translate) : ('common.save' | translate) }}
       </button>
     </div>
@@ -864,7 +864,7 @@
     }
 
     <div class="actions">
-      <button class="save-button" [class.saved]="saved7()" (click)="saveBlock(7)">
+      <button class="save-button" [class.saved]="saved7()" [class.save-button--dirty]="isBlockDirty(7)" (click)="saveBlock(7)">
         {{ saved7() ? ('common.saved' | translate) : ('common.save' | translate) }}
       </button>
     </div>
@@ -954,7 +954,7 @@
     </div>
 
     <div class="actions">
-      <button class="save-button" [class.saved]="saved8()" (click)="saveBlock(8)">
+      <button class="save-button" [class.saved]="saved8()" [class.save-button--dirty]="isBlockDirty(8)" (click)="saveBlock(8)">
         {{ saved8() ? ('common.saved' | translate) : ('common.save' | translate) }}
       </button>
     </div>
@@ -1041,7 +1041,7 @@
     </div>
 
     <div class="actions">
-      <button class="save-button" [class.saved]="saved9()" (click)="saveBlock(9)">
+      <button class="save-button" [class.saved]="saved9()" [class.save-button--dirty]="isBlockDirty(9)" (click)="saveBlock(9)">
         {{ saved9() ? ('common.saved' | translate) : ('common.save' | translate) }}
       </button>
     </div>
@@ -1080,7 +1080,7 @@
     </div>
 
     <div class="actions">
-      <button class="save-button" [class.saved]="saved10()" (click)="saveBlock(10)">
+      <button class="save-button" [class.saved]="saved10()" [class.save-button--dirty]="isBlockDirty(10)" (click)="saveBlock(10)">
         {{ saved10() ? ('common.saved' | translate) : ('common.save' | translate) }}
       </button>
     </div>
@@ -1114,7 +1114,7 @@
     </div>
 
     <div class="actions">
-      <button class="save-button" [class.saved]="saved11()" (click)="saveBlock(11)">
+      <button class="save-button" [class.saved]="saved11()" [class.save-button--dirty]="isBlockDirty(11)" (click)="saveBlock(11)">
         {{ saved11() ? ('common.saved' | translate) : ('common.save' | translate) }}
       </button>
     </div>
@@ -1161,7 +1161,7 @@
     </div>
 
     <div class="actions">
-      <button class="save-button" [class.saved]="saved13()" (click)="saveBlock(13)">
+      <button class="save-button" [class.saved]="saved13()" [class.save-button--dirty]="isBlockDirty(13)" (click)="saveBlock(13)">
         {{ saved13() ? ('common.saved' | translate) : ('common.save' | translate) }}
       </button>
     </div>
@@ -1208,7 +1208,7 @@
     </div>
 
     <div class="actions">
-      <button class="save-button" [class.saved]="saved14()" (click)="saveBlock(14)">
+      <button class="save-button" [class.saved]="saved14()" [class.save-button--dirty]="isBlockDirty(14)" (click)="saveBlock(14)">
         {{ saved14() ? ('common.saved' | translate) : ('common.save' | translate) }}
       </button>
     </div>
@@ -1293,7 +1293,7 @@
     </div>
 
     <div class="actions">
-      <button class="save-button" [class.saved]="saved15()" (click)="saveBlock(15)">
+      <button class="save-button" [class.saved]="saved15()" [class.save-button--dirty]="isBlockDirty(15)" (click)="saveBlock(15)">
         {{ saved15() ? ('common.saved' | translate) : ('common.save' | translate) }}
       </button>
     </div>
@@ -1329,7 +1329,7 @@
     </div>
 
     <div class="actions">
-      <button class="save-button" [class.saved]="saved16()" (click)="saveBlock(16)">
+      <button class="save-button" [class.saved]="saved16()" [class.save-button--dirty]="isBlockDirty(16)" (click)="saveBlock(16)">
         {{ saved16() ? ('common.saved' | translate) : ('common.save' | translate) }}
       </button>
     </div>

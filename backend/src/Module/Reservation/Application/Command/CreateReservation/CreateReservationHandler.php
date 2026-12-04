@@ -108,6 +108,10 @@ final class CreateReservationHandler
             if ($normalizedGuestPhone !== null) {
                 $guest->setPhone($normalizedGuestPhone);
             }
+        } elseif ($guest->getName() === '' && trim($cmd->guestName) !== '') {
+            // Per CSV-Import nur mit E-Mail angelegter Gast: Name aus der ersten
+            // Buchung übernehmen. Ein vorhandener Name wird nie überschrieben.
+            $guest->setName(trim($cmd->guestName));
         }
 
         if ($this->isEffectivelyBlocked($guest, $tenant) && !$cmd->adminOverride) {
@@ -261,7 +265,24 @@ final class CreateReservationHandler
                     ]);
                     throw new \DomainException('Der gewählte Tisch ist nicht verfügbar.');
                 }
-                if ($totalSeats !== null && $totalSeats < $cmd->partySize) {
+                // Bewusste Überbelegung durch das Personal (Zusatzstuhl): im Admin
+                // nach Rückfrage erlaubt, im Widget nie. Bewusst vor der Ablehnung
+                // unten und mit eigenem Log-Eintrag, damit im Support nachvollziehbar
+                // bleibt, dass die Überbelegung gewollt war und kein Prüfungsfehler.
+                $overCapacityAccepted = $totalSeats !== null
+                    && $totalSeats < $cmd->partySize
+                    && $cmd->adminOverride
+                    && $cmd->allowOverCapacity;
+                if ($overCapacityAccepted) {
+                    $this->logger->info('Überbelegung eines Tisches vom Personal bestätigt', [
+                        'venue_id'     => $cmd->venueId,
+                        'table_number' => $cmd->tableNumber,
+                        'table_ids'    => $comboTableNumbers,
+                        'party_size'   => $cmd->partySize,
+                        'total_seats'  => $totalSeats,
+                    ]);
+                }
+                if ($totalSeats !== null && $totalSeats < $cmd->partySize && !$overCapacityAccepted) {
                     $this->logger->warning('Reservierungsversuch mit zu kleinem Tisch abgelehnt', [
                         'venue_id'     => $cmd->venueId,
                         'table_number' => $cmd->tableNumber,

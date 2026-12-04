@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Api\Controller\Admin;
 
+use App\Api\Security\Attribute\RequiresStaffPermission;
+use App\Module\Staff\Domain\Permission\StaffPermission;
 use App\Api\Security\Attribute\RequiresAddon;
 use App\Module\Tenant\Infrastructure\Persistence\DoctrineTenantRepository;
 use App\Module\User\Domain\Entity\User;
@@ -52,6 +54,7 @@ class WhatsAppConfigController extends AbstractController
      * gespeicherten Stand in der DB.
      */
     #[Route('/test', name: 'admin_whatsapp_test', methods: ['POST'])]
+    #[RequiresStaffPermission(StaffPermission::EINSTELLUNGEN_KONTO)]
     public function test(#[CurrentUser] User $user, Request $request): JsonResponse
     {
         $data = json_decode($request->getContent(), true) ?? [];
@@ -97,6 +100,7 @@ class WhatsAppConfigController extends AbstractController
     }
 
     #[Route('/config', name: 'admin_whatsapp_config_put', methods: ['PUT'])]
+    #[RequiresStaffPermission(StaffPermission::EINSTELLUNGEN_KONTO)]
     public function putConfig(#[CurrentUser] User $user, Request $request): JsonResponse
     {
         $data = json_decode($request->getContent(), true);

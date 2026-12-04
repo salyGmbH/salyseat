@@ -86,4 +86,15 @@ class ShiftEntry
     {
         $this->employeeId = $employeeId;
     }
+
+    /**
+     * Schicht per Drag & Drop in eine andere Zelle (Mitarbeiter und/oder Tag)
+     * verschieben. Ob die Zielzelle frei ist, prüft der Aufrufer — der
+     * Unique-Index (tenant, employee, date) fängt den Rest ab.
+     */
+    public function moveTo(string $employeeId, \DateTimeImmutable $date): void
+    {
+        $this->employeeId = $employeeId;
+        $this->date       = $date->setTime(0, 0);
+    }
 }

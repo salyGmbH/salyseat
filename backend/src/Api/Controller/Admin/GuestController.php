@@ -4,15 +4,21 @@ declare(strict_types=1);
 
 namespace App\Api\Controller\Admin;
 
+use App\Api\Security\Attribute\RequiresStaffPermission;
 use App\Messenger\Message\SendCancellationEmail;
 use App\Messenger\Message\SendConfirmationEmail;
 use App\Messenger\Message\SendNoShowEmail;
 use App\Messenger\Message\SendReminderEmail;
+use App\Module\Reservation\Application\Command\ImportGuests\GuestImportColumns;
+use App\Module\Reservation\Application\Command\ImportGuests\ImportGuestsCommand;
+use App\Module\Reservation\Application\Command\ImportGuests\ImportGuestsHandler;
 use App\Module\Reservation\Application\Query\ListGuests\ListGuestsHandler;
 use App\Module\Reservation\Application\Query\ListGuests\ListGuestsQuery;
 use App\Module\Reservation\Domain\Entity\Reservation;
+use App\Module\Reservation\Infrastructure\Import\GuestCsvReader;
 use App\Module\Reservation\Infrastructure\Persistence\DoctrineGuestRepository;
 use App\Module\Reservation\Infrastructure\Persistence\DoctrineReservationRepository;
+use App\Module\Staff\Domain\Permission\StaffPermission;
 use App\Module\User\Domain\Entity\User;
 use App\Shared\Phone\PhoneNumberNormalizer;
 use Doctrine\ORM\EntityManagerInterface;
@@ -34,6 +40,7 @@ class GuestController extends AbstractController
         private readonly DoctrineReservationRepository $reservationRepo,
         private readonly EntityManagerInterface       $em,
         private readonly MessageBusInterface          $bus,
+        private readonly ImportGuestsHandler          $importHandler,
     ) {}
 
     // ── Liste ─────────────────────────────────────────────────────────────────
@@ -58,6 +65,78 @@ class GuestController extends AbstractController
                 offset:   $offset,
             ))
         );
+    }
+
+    // ── CSV-Import ────────────────────────────────────────────────────────────
+
+    /**
+     * Gäste aus CSV importieren (multipart: file, mapping?, dry_run, marketing_consent).
+     *
+     * Ablauf im Admin: erst dry_run=1 ohne mapping → Kopfzeile, erkannte Zuordnung
+     * und Vorschau zurück; der Nutzer korrigiert ggf. die Zuordnung (erneut dry_run),
+     * dann dry_run=0 mit derselben Datei. Die Datei wird nicht zwischengespeichert —
+     * personenbezogene Daten sollen nicht als Upload-Rest auf dem Server liegen.
+     *
+     * Recht: Konto (Massenimport von Personendaten ist nichts fürs Service-Personal).
+     */
+    #[Route('/import', name: 'admin_guest_import', methods: ['POST'])]
+    #[RequiresStaffPermission(StaffPermission::EINSTELLUNGEN_KONTO)]
+    public function import(Request $request, #[CurrentUser] User $user): JsonResponse
+    {
+        $tenant = $user->getTenant();
+        if ($tenant === null) {
+            return $this->json(['error' => 'Kein Tenant.'], Response::HTTP_FORBIDDEN);
+        }
+
+        $file = $request->files->get('file');
+        if ($file === null || !$file->isValid()) {
+            return $this->json(['error' => 'Bitte eine CSV-Datei auswählen (maximal 5 MB).'], Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+        if ($file->getSize() > GuestCsvReader::MAX_BYTES) {
+            return $this->json(['error' => 'Die Datei ist zu groß (maximal 5 MB).'], Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+
+        $dryRun  = filter_var($request->request->get('dry_run', '1'), FILTER_VALIDATE_BOOLEAN);
+        $consent = filter_var($request->request->get('marketing_consent', '0'), FILTER_VALIDATE_BOOLEAN);
+
+        try {
+            $csv = GuestCsvReader::read((string) file_get_contents($file->getPathname()));
+
+            $rawMapping = $request->request->get('mapping');
+            $mapping = $rawMapping !== null && $rawMapping !== ''
+                ? GuestImportColumns::sanitize((array) json_decode((string) $rawMapping, true), count($csv['headers']))
+                : GuestImportColumns::detect($csv['headers']);
+
+            $hasEmail = in_array(GuestImportColumns::EMAIL, $mapping, true);
+            // Ohne erkannte E-Mail-Spalte nur Kopfzeile + Zuordnung zurück — der
+            // Nutzer ordnet die Spalte in der Vorschau selbst zu.
+            if (!$hasEmail) {
+                if (!$dryRun) {
+                    throw new \DomainException('Bitte die Spalte mit der E-Mail-Adresse zuordnen — sie ist Pflicht.');
+                }
+                return $this->json([
+                    'headers' => $csv['headers'],
+                    'mapping' => (object) $mapping,
+                    'result'  => null,
+                ]);
+            }
+
+            $result = ($this->importHandler)(new ImportGuestsCommand(
+                tenantId:         $tenant->getId()->toRfc4122(),
+                rows:             $csv['rows'],
+                mapping:          $mapping,
+                dryRun:           $dryRun,
+                marketingConsent: $consent,
+            ));
+        } catch (\DomainException $e) {
+            return $this->json(['error' => $e->getMessage()], Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+
+        return $this->json([
+            'headers' => $csv['headers'],
+            'mapping' => (object) $mapping,
+            'result'  => $result->toArray(),
+        ]);
     }
 
     // ── Reservierungen eines Gastes ───────────────────────────────────────────

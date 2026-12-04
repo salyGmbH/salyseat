@@ -4,6 +4,11 @@ import { RouterLink } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
 import { TranslateModule } from '@ngx-translate/core';
 import { PlanFeature, PlanService } from '../../../services/plan.service';
+import { ActingStaffService } from '../../../services/acting-staff.service';
+import { PermissionsService } from '../../../services/permissions.service';
+import { canOpenSettingsPage } from '../../../services/settings-access';
+import { settingsIdRequired } from '../../../services/staff-id-check.service';
+import { TenantSettingsService } from '../../../services/tenant-settings.service';
 
 interface SettingsItem {
   label: string;
@@ -28,6 +33,20 @@ interface SettingsGroup {
 })
 export class OverviewComponent {
   readonly plan = inject(PlanService);
+  private readonly acting      = inject(ActingStaffService);
+  private readonly permissions = inject(PermissionsService);
+  private readonly tenantSettings = inject(TenantSettingsService);
+
+  /** Fehlt der beim Betreten angemeldeten Person das Recht für den Bereich der Seite? (Rechte-Matrix) */
+  isDenied(item: SettingsItem): boolean {
+    const idRequired = settingsIdRequired(this.tenantSettings.snapshot.staffIdCheck);
+    const person     = this.acting.for('settings');
+    // Mitarbeiter-ID für Einstellungen abgeschaltet und niemand angemeldet: die
+    // Mitarbeiter-Seite fragt beim Öffnen selbst nach (settingsPageGuard) —
+    // deshalb nicht als gesperrt anzeigen.
+    if (!idRequired && !person) return false;
+    return !canOpenSettingsPage(item.route, person, this.permissions, idRequired);
+  }
 
   constructor() {
     this.plan.loadAddons();
@@ -116,6 +135,7 @@ export class OverviewComponent {
       items: [
         { label: 'Kalender-Sync',              route: 'kalender-sync',          icon: 'event' },              // Google/iCal
         { label: 'PMS Integration',            route: 'pms-anbindung',          icon: 'hotel',          addonKey: 'pms' },
+        { label: 'Kassenschnittstelle',        route: 'kassen-anbindung',       icon: 'point_of_sale',  addonKey: 'pos' },
         { label: 'WhatsApp-Reservierung',      route: 'whatsapp-anbindung',     icon: 'chat',           addonKey: 'whatsapp' },
       ],
     },

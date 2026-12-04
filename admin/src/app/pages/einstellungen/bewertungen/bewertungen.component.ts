@@ -1,10 +1,12 @@
-import { Component, OnInit, computed, inject } from '@angular/core';
+import { Component, OnDestroy, OnInit, computed, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { MatIconModule } from '@angular/material/icon';
 import { TranslateModule } from '@ngx-translate/core';
 import { GuestReviewService, GuestReview } from '../../../services/guest-review.service';
 import { TenantSettingsService } from '../../../services/tenant-settings.service';
+import { ActingStaff, ActingStaffService } from '../../../services/acting-staff.service';
+import { StaffIdCheckService } from '../../../services/staff-id-check.service';
 
 interface CategoryStat {
   key: 'ratingService' | 'ratingFood' | 'ratingAmbiance' | 'ratingValue';
@@ -19,7 +21,13 @@ interface CategoryStat {
   templateUrl: './bewertungen.component.html',
   styleUrl: './bewertungen.component.scss',
 })
-export class BewertungenComponent implements OnInit {
+export class BewertungenComponent implements OnInit, OnDestroy {
+  private readonly acting = inject(ActingStaffService);
+  private readonly ids    = inject(StaffIdCheckService);
+  /** Hier per Mitarbeiter-ID angemeldete Person (null = niemand). */
+  private ownLogin: ActingStaff | null = null;
+  saveError: string | null = null;
+
   readonly reviewSvc = inject(GuestReviewService);
   private readonly tenantSettings = inject(TenantSettingsService);
 
@@ -161,7 +169,23 @@ export class BewertungenComponent implements OnInit {
     else this.expandedComments.add(id);
   }
 
+  /**
+   * Die Bewertungs-Einstellungen gehören zu "Gäste-Kommunikation" — die Seite
+   * selbst ist Tagesgeschäft (Bewertungen lesen), deshalb fragt erst das
+   * Speichern nach der Mitarbeiter-ID; das Backend prüft das Recht.
+   */
   save(): void {
+    this.saveError = null;
+    this.ids.identify('Bewertungs-Einstellungen', 'settings', p => { this.ownLogin = p; this.doSave(); });
+  }
+
+  ngOnDestroy(): void {
+    // Nur die eigene Anmeldung löschen — nicht die, die settingsEntryGuard beim
+    // Wechsel in die Einstellungen schon gesetzt hat (s. ActingStaffService.clear).
+    this.acting.clear('settings', this.ownLogin);
+  }
+
+  private doSave(): void {
     this.saving = true;
     const snapshot = this.tenantSettings.snapshot;
     this.tenantSettings.save({
@@ -175,7 +199,7 @@ export class BewertungenComponent implements OnInit {
         this.savedDelay   = this.reviewDelay;
         setTimeout(() => this.saved = false, 2000);
       },
-      error: () => { this.saving = false; },
+      error: err => { this.saving = false; this.saveError = err?.error?.error ?? null; },
     });
   }
 }

@@ -100,7 +100,10 @@
 // ── Kennzahlen ────────────────────────────────────────────────────────────
 .ze-stats {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  // minmax(0, …) statt 1fr: sonst setzt der nicht umbrechende Wert
+  // („8 Std. 23 Min.“) die Mindestbreite und die dritte Kachel lief auf dem
+  // Tablet rechts über den Rand.
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
 
   @media (max-width: 640px) {
@@ -108,41 +111,64 @@
   }
 }
 
+// Tablet hochkant: Kacheln kompakter, Wert darf umbrechen statt abgeschnitten zu werden
+@media (min-width: 641px) and (max-width: 960px) {
+  .ze-stats { gap: 10px; }
+  .ze-stat { gap: 10px; padding: 12px 12px; }
+  .ze-stat__icon { width: 36px; height: 36px; border-radius: 10px;
+    mat-icon { font-size: 19px; width: 19px; height: 19px; } }
+  .ze-stat__value { font-size: 17px; white-space: normal; }
+  .ze-stat__label { font-size: 11.5px; }
+}
+
 .ze-stat {
+  --stat-c: var(--color-primary);
   display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: 4px;
-  padding: 16px;
+  gap: 14px;
+  padding: 14px 18px;
   background: $color-surface;
   border: 1px solid $color-border;
   border-radius: 14px;
+
+  // Jede Kennzahl mit eigener, ruhiger Farbe
+  &--live  { --stat-c: var(--color-success); }
+  &--total { --stat-c: var(--color-primary); }
+  &--avg   { --stat-c: var(--color-accent); }
 }
 
 .ze-stat__icon {
-  width: 30px;
-  height: 30px;
-  border-radius: 50%;
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--accent-soft-bg);
-  color: $color-accent-text;
-  margin-bottom: 2px;
+  flex-shrink: 0;
+  background: color-mix(in srgb, var(--stat-c) 14%, transparent);
+  color: var(--stat-c);
 
-  mat-icon { font-size: 17px; width: 17px; height: 17px; }
+  mat-icon { font-size: 22px; width: 22px; height: 22px; }
+}
+
+.ze-stat__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
 }
 
 .ze-stat__value {
-  font-size: 24px;
+  font-size: 21px;
   font-weight: 800;
   line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .ze-stat__label {
-  font-size: 11.5px;
+  font-size: 12px;
   color: $color-text-muted;
-  text-align: center;
 }
 
 // ── Zwei-Spalten-Layout ────────────────────────────────────────────────
@@ -161,22 +187,29 @@
 .ze-kiosk {
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: stretch;
   gap: 10px;
-  padding: 8px 0 22px;
-  margin-bottom: 6px;
+  padding: 4px 0 18px;
+  margin-bottom: 4px;
   border-bottom: 1px solid $color-border;
 }
 
+// Stempel-Knopf über die volle Kartenbreite statt frei schwebend in der Mitte
 .ze-kiosk__btn {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 8px;
-  padding: 16px 32px;
+  padding: 15px 24px;
   border-radius: 12px;
+  box-shadow: 0 4px 14px rgba(var(--color-accent-rgb), .22);
   border: none;
   background: $color-accent;
-  color: #f0f0f0;
+  // Dunkle Schrift auf dem Akzent-Gelb (#ffb700, in allen drei Themes gleich)
+  // — Kontrast ~11:1 statt ~1,6:1 mit Weiß. Bewusst fester Wert und nicht
+  // var(--color-dark): die ist im hellen Theme fast weiß. Die Varianten
+  // --pause/--checkout/--ghost setzen ihre eigene Farbe weiter unten.
+  color: #111111;
   font-size: 15px;
   font-weight: 700;
   cursor: pointer;
@@ -217,7 +250,10 @@
 .ze-kiosk__btn--checkout {
   padding: 10px 22px;
   font-size: 13px;
+  box-shadow: none;
 }
+.ze-kiosk__btn--ghost { box-shadow: none; }
+.ze-action-choice { align-self: center; min-width: 260px; }
 
 .ze-kiosk__btn--pause { background: transparent; border: 1px solid $color-accent; color: $color-accent; }
 .ze-kiosk__btn--checkout { background: transparent; border: 1px solid var(--color-danger); color: var(--color-danger); }
@@ -251,9 +287,10 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 9px 12px;
-  border-radius: 8px;
-  background: rgba(var(--color-success-rgb, 34 197 94), .08);
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(var(--color-success-rgb, 34 197 94), .07);
+  border: 1px solid rgba(var(--color-success-rgb, 34 197 94), .18);
 
   &--violation {
     background: var(--accent-soft-bg);
@@ -262,6 +299,34 @@
 
   &--pause {
     background: var(--accent-soft-bg);
+  }
+}
+
+// Avatar wie im Schichtplan: Farbton pro Person aus dem Namen
+.ze-avatar {
+  position: relative;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  font-size: 11px;
+  font-weight: 700;
+  background: hsl(var(--av-h, 220) 65% 55% / .16);
+  color: hsl(var(--av-h, 220) 60% 52%);
+  box-shadow: inset 0 0 0 1px hsl(var(--av-h, 220) 65% 55% / .35);
+
+  &--sm { width: 26px; height: 26px; font-size: 9.5px; }
+
+  // „Ist da“-Punkt sitzt jetzt am Avatar
+  .ze-live-dot {
+    position: absolute;
+    right: -1px;
+    bottom: -1px;
+    border: 2px solid $color-surface;
+    box-sizing: content-box;
   }
 }
 
@@ -314,28 +379,34 @@
   gap: 10px;
 }
 
+// Zeitraum als Segment-Schalter (eine Fläche, aktiver Teil hervorgehoben)
 .ze-report__presets {
-  display: flex;
-  gap: 6px;
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  border: 1px solid $color-border;
+  background: $color-surface-soft;
 }
 
 .ze-preset {
   padding: 6px 12px;
-  border-radius: 999px;
-  border: 1px solid $color-border;
+  border-radius: 7px;
+  border: none;
   background: transparent;
   color: $color-text-muted;
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 600;
   cursor: pointer;
   transition: all .15s;
+  white-space: nowrap;
 
-  &:hover { border-color: rgba(var(--color-text-rgb), .3); color: $color-text-on-dark; }
+  &:hover { color: $color-text-on-dark; }
 
   &--active {
-    border-color: $color-accent-text;
     background: var(--accent-soft-bg);
     color: $color-accent-text;
+    box-shadow: inset 0 0 0 1px var(--accent-soft-border);
   }
 }
 
@@ -359,16 +430,21 @@
 .ze-report__summary {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 0;
 }
 
+// Zeilen wie eine Tabelle: Avatar + Name (breiter, nicht mehr „Staff Mitarbei…“),
+// Balken, Dauer, Details — mit feiner Trennlinie statt freier Abstände.
 .ze-bar-row {
   display: grid;
-  grid-template-columns: minmax(70px, 110px) 1fr auto auto;
+  grid-template-columns: minmax(130px, 200px) 1fr auto auto;
   align-items: center;
-  gap: 10px;
-  padding: 4px 0;
-  font-size: 12px;
+  gap: 12px;
+  padding: 10px 2px;
+  font-size: 12.5px;
+  border-bottom: 1px solid $color-border;
+
+  &:last-child { border-bottom: none; }
 }
 
 .ze-bar-row__details-btn {
@@ -391,7 +467,7 @@
 .ze-bar-row__label-wrap {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 8px;
   min-width: 0;
 }
 
@@ -404,16 +480,16 @@
 }
 
 .ze-bar-row__track {
-  height: 8px;
-  border-radius: 4px;
-  background: rgba(var(--color-text-rgb), 0.08);
+  height: 10px;
+  border-radius: 999px;
+  background: rgba(var(--color-text-rgb), 0.07);
   overflow: hidden;
 }
 
 .ze-bar-row__fill {
   height: 100%;
-  border-radius: 4px;
-  background: $color-accent;
+  border-radius: 999px;
+  background: linear-gradient(90deg, color-mix(in srgb, $color-accent 70%, transparent), $color-accent);
   transition: width .3s ease;
 }
 
@@ -778,3 +854,90 @@
 }
 
 @keyframes spin { to { transform: rotate(360deg); } }
+
+// ── Vergessenes Ausstempeln: Prüfen / Rückfrage ───────────────────────────
+.ze-review-banner {
+  display: flex; align-items: center; gap: 8px;
+  margin-bottom: 12px; padding: 10px 12px; border-radius: 10px;
+  background: rgba(var(--color-warn-rgb), .10);
+  border: 1px solid rgba(var(--color-warn-rgb), .35);
+  color: var(--color-text); font-size: 12.5px; font-weight: 600;
+
+  mat-icon { flex-shrink: 0; color: var(--color-warn); }
+  span { flex: 1; }
+}
+.ze-review-banner__btn {
+  padding: 5px 12px; border-radius: 7px; border: none; cursor: pointer;
+  background: var(--color-warn); color: #111; font-weight: 700; font-size: 12px; font-family: inherit;
+  &:hover { filter: brightness(1.05); }
+}
+
+.ze-review-list { display: flex; flex-direction: column; gap: 10px; overflow-y: auto; margin-top: 12px; }
+.ze-review-item {
+  padding: 10px 12px; border-radius: 10px;
+  border: 1px solid $color-border; background: $color-surface-soft;
+  display: flex; flex-direction: column; gap: 4px;
+}
+.ze-review-item__head { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.ze-review-item__date { margin-left: auto; font-size: 11.5px; color: $color-text-muted; }
+.ze-review-item__times {
+  display: flex; align-items: center; gap: 4px;
+  font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums;
+  mat-icon { font-size: 15px; width: 15px; height: 15px; color: $color-text-muted; }
+}
+.ze-review-item__dur { font-size: 12px; font-weight: 500; color: $color-text-muted; margin-left: 4px; }
+.ze-review-item__why { font-size: 11.5px; color: $color-text-muted; }
+.ze-review-item__self {
+  display: flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600;
+  mat-icon { font-size: 14px; width: 14px; height: 14px; color: var(--color-warn); }
+}
+.ze-review-item__form {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 6px;
+  label { display: flex; flex-direction: column; gap: 3px; font-size: 11px; font-weight: 600; color: $color-text-muted; }
+  input {
+    padding: 6px 8px; border-radius: 7px; border: 1px solid $color-border;
+    background: $color-surface; color: $color-text-on-dark; font-family: inherit; font-size: 12.5px; min-width: 0;
+  }
+}
+.ze-review-item__reason { grid-column: 1 / -1; }
+.ze-review-item__actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
+
+.ze-shift-row__auto, .ze-shift-row__corr {
+  display: flex; align-items: flex-start; gap: 5px;
+  font-size: 11.5px; color: $color-text-muted; line-height: 1.4;
+  mat-icon { font-size: 14px; width: 14px; height: 14px; flex-shrink: 0; margin-top: 1px; }
+}
+.ze-shift-row__auto--pending { color: var(--color-warn); font-weight: 600; }
+
+.ze-modal__text { margin: 8px 0 0; font-size: 12.5px; line-height: 1.5; color: $color-text-on-dark; }
+.ze-modal__field {
+  display: flex; flex-direction: column; gap: 4px; margin-top: 12px;
+  font-size: 12px; font-weight: 600; color: $color-text-muted;
+  input {
+    padding: 8px 10px; border-radius: 8px; border: 1px solid $color-border;
+    background: $color-surface-soft; color: $color-text-on-dark; font-family: inherit; font-size: 14px;
+  }
+}
+
+@media (max-width: 640px) {
+  .ze-review-item__form { grid-template-columns: 1fr; }
+}
+
+// ── Schicht-Details: Korrigieren / Löschen (Leitung) ──────────────────────
+.ze-shift-row__edit { display: flex; justify-content: flex-end; gap: 6px; margin-top: 6px; }
+.ze-shift-row__edit-btn {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 3px 10px; border-radius: 7px; border: 1px solid $color-border;
+  background: transparent; color: $color-text-muted; cursor: pointer;
+  font-family: inherit; font-size: 11.5px; font-weight: 600;
+  mat-icon { font-size: 14px; width: 14px; height: 14px; }
+  &:hover { color: $color-text-on-dark; border-color: rgba(var(--color-text-rgb), .3); }
+  &--danger:hover { color: var(--color-danger); border-color: var(--color-danger); }
+}
+.ze-modal__btn--danger { background: var(--color-danger); color: #fff; &:hover { opacity: .9; } &:disabled { opacity: .4; cursor: not-allowed; } }
+.ze-shift-row__delete-hint { grid-column: 1 / -1; margin: 0; font-size: 11px; color: $color-text-muted; }
+// Gelöschte Fehlstempelung: bleibt sichtbar (Nachweis), zählt aber nicht
+.ze-shift-row--deleted {
+  opacity: .6;
+  .ze-shift-row__time, .ze-shift-row__duration { text-decoration: line-through; }
+}

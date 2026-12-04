@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Api\Controller\Admin;
 
+use App\Api\Security\Attribute\RequiresStaffPermission;
+use App\Module\Staff\Domain\Permission\StaffPermission;
 use App\Module\Tenant\Infrastructure\Persistence\DoctrineTenantRepository;
 use App\Module\User\Domain\Entity\User;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -39,6 +41,7 @@ class CalendarFeedController extends AbstractController
     }
 
     #[Route('/regenerate', name: 'admin_calendar_regenerate', methods: ['POST'])]
+    #[RequiresStaffPermission(StaffPermission::EINSTELLUNGEN_KONTO)]
     public function regenerate(#[CurrentUser] User $user, Request $request): JsonResponse
     {
         $tenant = $user->getTenant();

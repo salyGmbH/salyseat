@@ -16,6 +16,8 @@ use App\Module\Availability\Infrastructure\Persistence\DoctrineTableBlockReposit
 use App\Module\Availability\Infrastructure\Persistence\DoctrineVenueBlockRepository;
 use App\Module\Payment\Domain\Gateway\PaymentGatewayInterface;
 use App\Module\Reservation\Domain\Entity\Reservation;
+use App\Module\Staff\Application\Permission\StaffPermissionGuard;
+use App\Module\Staff\Domain\Entity\Staff;
 use App\Module\Staff\Infrastructure\Persistence\DoctrineStaffRepository;
 use App\Module\Tenant\Domain\Entity\Tenant;
 use App\Module\Tenant\Infrastructure\Persistence\DoctrineTenantRepository;
@@ -75,8 +77,8 @@ final class TenantIsolationTest extends TestCase
             guestName:  'Max Mustermann',
             guestEmail: 'max@example.com',
             partySize:  2,
-            startsAt:   new \DateTimeImmutable('2026-12-03 19:00:00'),
-            endsAt:     new \DateTimeImmutable('2026-12-03 21:00:00'),
+            startsAt:   new \DateTimeImmutable('2026-12-05 19:00:00'),
+            endsAt:     new \DateTimeImmutable('2026-12-05 21:00:00'),
         );
         $r->setPaymentIntent('pi_test_123', 'manual');
         $r->markPaymentAuthorized(); // setPaymentIntent() setzt nur 'pending'; 'authorized' kommt vom Stripe-Webhook
@@ -226,27 +228,84 @@ final class TenantIsolationTest extends TestCase
 
     // ── Tenant-Einstellungen ─────────────────────────────────────────────────
 
+    /** Settings-Controller mit Mitarbeiterin Nr. 7 in der angegebenen Rolle. */
+    private function settingsController(string $role): TenantSettingsController
+    {
+        $staff = new Staff($this->tenantA, 7, 'Mia', null, $role);
+        $staffRepo = $this->createStub(DoctrineStaffRepository::class);
+        $staffRepo->method('findActiveByTenantAndNumber')->willReturnCallback(fn (Tenant $t, int $n) => $n === 7 ? $staff : null);
+
+        return $this->withContainer(new TenantSettingsController(
+            $this->createStub(DoctrineTenantRepository::class),
+            new StaffPermissionGuard($staffRepo),
+            $this->actorResolver(),
+            $this->auditLogger(),
+        ));
+    }
+
     public function testTenantCannotActivateAddonsViaSettingsPut(): void
     {
         $this->tenantA->setUiSettings(['addons' => ['reviews'], 'widgetDesign' => ['layout' => 'card']]);
 
-        $tenants = $this->createStub(DoctrineTenantRepository::class);
-        $controller = $this->withContainer(new TenantSettingsController(
-            $tenants,
-            $this->createStub(DoctrineStaffRepository::class),
-            $this->actorResolver(),
-            $this->auditLogger(),
-        ));
-
-        $controller->put($this->adminA, new Request(content: json_encode([
+        $this->settingsController('admin')->put($this->adminA, new Request(content: json_encode([
             'addons'       => ['reviews', 'whatsapp', 'pms'],   // Selbstbedienung → muss ignoriert werden
             '_publicKey'   => 'fremder-key',
             'widgetDesign' => ['layout' => 'sidebar'],           // legitime Änderung
+            'actingEmployeeNumber' => 7,
         ], JSON_THROW_ON_ERROR)));
 
         $saved = $this->tenantA->getUiSettings();
         self::assertSame(['reviews'], $saved['addons']);
         self::assertArrayNotHasKey('_publicKey', $saved);
         self::assertSame(['layout' => 'sidebar'], $saved['widgetDesign']);
+    }
+
+    public function testSettingsChangeWithoutStaffIdIsRejected(): void
+    {
+        $this->tenantA->setUiSettings(['widgetDesign' => ['layout' => 'card']]);
+
+        $response = $this->settingsController('admin')->put($this->adminA, new Request(content: json_encode([
+            'widgetDesign' => ['layout' => 'sidebar'],
+        ], JSON_THROW_ON_ERROR)));
+
+        self::assertSame(403, $response->getStatusCode());
+        self::assertSame(['layout' => 'card'], $this->tenantA->getUiSettings()['widgetDesign']);
+    }
+
+    public function testStaffMayNotChangeSettingsButUnchangedSnapshotPasses(): void
+    {
+        $this->tenantA->setUiSettings(['widgetDesign' => ['layout' => 'card'], 'reservationTiming' => ['defaultDurationMinutes' => 120]]);
+        $controller = $this->settingsController('staff');
+
+        $denied = $controller->put($this->adminA, new Request(content: json_encode([
+            'widgetDesign' => ['layout' => 'card'],
+            'reservationTiming' => ['defaultDurationMinutes' => 90],
+            'actingEmployeeNumber' => 7,
+        ], JSON_THROW_ON_ERROR)));
+        self::assertSame(403, $denied->getStatusCode());
+        self::assertSame(['defaultDurationMinutes' => 120], $this->tenantA->getUiSettings()['reservationTiming']);
+
+        // Nichts geändert → keine Rechte nötig (z. B. doppeltes Speichern)
+        $same = $controller->put($this->adminA, new Request(content: json_encode([
+            'widgetDesign' => ['layout' => 'card'],
+        ], JSON_THROW_ON_ERROR)));
+        self::assertSame(200, $same->getStatusCode());
+    }
+
+    public function testManagerMayChangeOperationsButNotAccount(): void
+    {
+        $this->tenantA->setUiSettings(['reservationTiming' => ['defaultDurationMinutes' => 120]]);
+        $controller = $this->settingsController('manager');
+
+        $ok = $controller->put($this->adminA, new Request(['acting_staff' => '7'], content: json_encode([
+            'reservationTiming' => ['defaultDurationMinutes' => 90],
+        ], JSON_THROW_ON_ERROR)));
+        self::assertSame(200, $ok->getStatusCode());
+
+        $denied = $controller->put($this->adminA, new Request(['acting_staff' => '7'], content: json_encode([
+            'sessionTtlSeconds' => 60,
+        ], JSON_THROW_ON_ERROR)));
+        self::assertSame(403, $denied->getStatusCode());
+        self::assertStringContainsString('Konto & Integrationen', json_decode($denied->getContent(), true)['error']);
     }
 }

@@ -57,8 +57,21 @@ final class ShiftAuditFormatter
         ?string $end,
         ?string $note,
     ): string {
+        return $this->employee($employeeId) . ' · ' . $this->describeDayValues($date, $type, $start, $end, $note);
+    }
+
+    /**
+     * Ohne Mitarbeiter, z. B. "Mo 13.10. · Früh 07:00–15:00" — für die Mail an
+     * den Mitarbeiter selbst (Veröffentlichung des Plans).
+     */
+    public function describeDay(ShiftEntry $s): string
+    {
+        return $this->describeDayValues($s->getDate(), $s->getType(), $s->getStartTime(), $s->getEndTime(), $s->getNote());
+    }
+
+    private function describeDayValues(\DateTimeImmutable $date, string $type, ?string $start, ?string $end, ?string $note): string
+    {
         $parts = [
-            $this->employee($employeeId),
             self::WEEKDAYS[(int) $date->format('N') - 1] . ' ' . $date->format('d.m.'),
             trim($this->typeLabel($type) . ($start && $end ? ' ' . substr($start, 0, 5) . '–' . substr($end, 0, 5) : '')),
         ];

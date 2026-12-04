@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Api\Controller\Admin;
 
+use App\Api\Security\Attribute\RequiresStaffPermission;
+use App\Module\Staff\Domain\Permission\StaffPermission;
 use App\Module\Tenant\Application\Menu\MenuPdfExtractorInterface;
 use App\Module\Tenant\Application\Menu\PreorderMenuSanitizer;
 use App\Module\Tenant\Application\Menu\PreorderMenuSource;
@@ -64,6 +66,7 @@ class PreorderMenuController extends AbstractController
     }
 
     #[Route('/import', name: 'admin_preorder_menu_import', methods: ['POST'])]
+    #[RequiresStaffPermission(StaffPermission::EINSTELLUNGEN_GAESTE)]
     public function import(Request $request, #[CurrentUser] User $user): JsonResponse
     {
         $tenant = $this->tenantWithAddon($user);
@@ -106,6 +109,7 @@ class PreorderMenuController extends AbstractController
     }
 
     #[Route('', name: 'admin_preorder_menu_put', methods: ['PUT'])]
+    #[RequiresStaffPermission(StaffPermission::EINSTELLUNGEN_GAESTE)]
     public function put(Request $request, #[CurrentUser] User $user): JsonResponse
     {
         $tenant = $this->tenantWithAddon($user);

@@ -821,7 +821,6 @@ export class RaumDetailComponent implements OnInit, OnDestroy {
     if (this.tlLongPressTimer) { clearTimeout(this.tlLongPressTimer); this.tlLongPressTimer = null; }
     if (this.longPressTimer)   { clearTimeout(this.longPressTimer);   this.longPressTimer = null; }
     if (this.searchTimeout)    { clearTimeout(this.searchTimeout);    this.searchTimeout = null; }
-    if (this.undoTimer)        { clearTimeout(this.undoTimer);        this.undoTimer = null; }
     document.removeEventListener('visibilitychange', this.onVisibilityChange);
     this.stopLivePoll();
   }
@@ -1026,6 +1025,49 @@ export class RaumDetailComponent implements OnInit, OnDestroy {
 
   cancelClosedDayBooking(): void {
     this.closedDayConfirm.set(null);
+  }
+
+  // ── Überbelegung (mehr Personen als Plätze am gewählten Tisch) ─────────
+  // Vorher kam der Fehler "nicht genug Plätze" erst als Backend-Antwort nach
+  // "Anlegen", und es gab keinen Weg, bewusst z. B. einen Zusatzstuhl an einen
+  // 5er-Tisch zu stellen. Jetzt: Hinweis direkt im Tischbereich + Rückfrage
+  // beim Anlegen; bestätigt → allow_over_capacity an die Admin-API. Das
+  // Backend bleibt maßgeblich (Widget darf weiterhin nie überbelegen).
+
+  /** Offene Rückfrage "Trotzdem anlegen?" mit den Zahlen für den Dialogtext. */
+  overCapacityConfirm = signal<{ seats: number; party: number } | null>(null);
+
+  /**
+   * Bestätigte Kombination aus Tischen + Personenzahl. Bewusst als Schlüssel
+   * statt boolean: wird danach Tisch oder Personenzahl geändert und reicht es
+   * wieder nicht, soll erneut gefragt werden — die alte Bestätigung galt für
+   * eine andere Situation.
+   */
+  private overCapacityAcceptedKey: string | null = null;
+
+  private overCapacityKey(): string {
+    return `${[...this.form.tableIds].sort((a, b) => a - b).join(',')}|${this.form.partySize}`;
+  }
+
+  /** Tisch(e) gewählt, aber zusammen weniger Plätze als Personen. */
+  isOverCapacity(): boolean {
+    return this.form.tableIds.length > 0 && this.selectedSeatsTotal() < this.form.partySize;
+  }
+
+  private isOverCapacityAccepted(): boolean {
+    return this.isOverCapacity() && this.overCapacityAcceptedKey === this.overCapacityKey();
+  }
+
+  confirmOverCapacity(): void {
+    this.overCapacityAcceptedKey = this.overCapacityKey();
+    this.overCapacityConfirm.set(null);
+    // Erneut durch saveForm() statt direkt anlegen — so laufen Konflikt-Check
+    // und Mitarbeiter-ID-Abfrage genauso wie bei jeder anderen Buchung.
+    this.saveForm();
+  }
+
+  cancelOverCapacity(): void {
+    this.overCapacityConfirm.set(null);
   }
 
   // ── Reservierungs-State ────────────────────────────────────────────────
@@ -1684,6 +1726,23 @@ export class RaumDetailComponent implements OnInit, OnDestroy {
       action === 'reopen'
         ? (res.backendId ? 'confirmed' : 'upcoming')
         : (action as FloorReservationStatus);
+
+    // Storno/No-Show aus der Kundenkarte liefen bisher direkt über setStatus()
+    // — ohne die Mitarbeiter-ID-Abfrage, die dieselben Aktionen im Listen-Menü
+    // (cancel()/markNoShow()) haben, und ohne Stopp des Getränke-Timers. Die
+    // Abfrage ließ sich so einfach umgehen. Jetzt gleicher Weg wie dort; die
+    // Karte zeigt den neuen Status erst nach Bestätigung (Abbruch = unverändert).
+    if (newStatus === 'cancelled' || newStatus === 'no-show') {
+      const staffAction: StaffIdAction = newStatus === 'cancelled' ? 'reservation_cancel' : 'reservation_no_show';
+      this.requestStaffIdThen(staffAction, (performedBy) => {
+        this.getraenke.cancelTimer(res.id);
+        this.reservationsService.setStatus(res.id, newStatus, performedBy);
+        // Karte könnte inzwischen geschlossen oder auf einen anderen Gast gewechselt sein.
+        this.guestCardRes.update(r => r?.id === res.id ? { ...r, status: newStatus } : r);
+      });
+      return;
+    }
+
     this.gcStatusLoading.set(true);
     this.reservationsService.setStatus(res.id, newStatus);
     this.guestCardRes.set({ ...res, status: newStatus });
@@ -3113,6 +3172,8 @@ export class RaumDetailComponent implements OnInit, OnDestroy {
 
   closeFormDialog() {
     this.closedDayOverrideDate.set(null);
+    this.overCapacityConfirm.set(null);
+    this.overCapacityAcceptedKey = null;
     this.newDialogOpen.set(false);
     this.editDialogOpen.set(false);
     this.editingId.set(null);
@@ -3500,6 +3561,15 @@ export class RaumDetailComponent implements OnInit, OnDestroy {
         return;
       }
 
+      // Zu wenig Plätze → erst nachfragen, statt die Backend-Ablehnung abzuwarten.
+      // Vor dem Konflikt-Check: Passt der Tisch gar nicht, ist die Frage nach
+      // einer Zeitüberschneidung zweitrangig.
+      if (this.isOverCapacity() && !this.isOverCapacityAccepted()) {
+        this.overCapacityConfirm.set({ seats: this.selectedSeatsTotal(), party: this.form.partySize });
+        this.formSaving.set(false);
+        return;
+      }
+
       // Konflikt-Check: überlappende lokale Reservierungen für den gewählten Tisch.
       const conflicting = this.findConflictingReservations(
         room.id, formDateVal, this.form.time, this.form.durationMinutes, selectedTableIds, null,
@@ -3603,6 +3673,7 @@ export class RaumDetailComponent implements OnInit, OnDestroy {
       room_number:      this.form.roomNumber || undefined,
       performed_by_employee_number: performedBy?.employeeNumber,
       kinder_stuehle:   this.kinderStuehleAktiv() && this.form.kinderStuehle > 0 ? this.form.kinderStuehle : undefined,
+      allow_over_capacity: this.isOverCapacityAccepted() || undefined,
     }).subscribe({
       next: res => {
         this.reservationsService.update(local.id, { backendId: res.id });

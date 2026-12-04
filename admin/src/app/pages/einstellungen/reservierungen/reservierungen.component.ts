@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, signal } from '@angular/core';
+import { Component, computed, effect, HostListener, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { MatIconModule } from '@angular/material/icon';
@@ -10,6 +10,7 @@ import {
   TenantSettingsService,
 } from '../../../services/tenant-settings.service';
 import { DEFAULT_GETRAENKE_SETTINGS, GetraenkeReminderService } from '../../../services/getraenke-reminder.service';
+import { DirtyTracker, HasUnsavedChanges } from '../../../shared/unsaved-changes';
 
 interface DurationPreset {
   label: string;
@@ -23,7 +24,7 @@ interface DurationPreset {
   templateUrl: './reservierungen.component.html',
   styleUrl: './reservierungen.component.scss'
 })
-export class ReservierungenComponent {
+export class ReservierungenComponent implements HasUnsavedChanges {
 
   private readonly timing          = inject(ReservationTimingService);
   private readonly getraenke       = inject(GetraenkeReminderService);
@@ -68,6 +69,42 @@ export class ReservierungenComponent {
   savedWinback          = signal<boolean>(false);
   readonly winbackWeekPresets = [4, 6, 8, 12, 16];
 
+  // ── Ungespeicherte Änderungen ────────────────────────────────────────────────
+  // Jede Karte speichert NUR ihren eigenen Teil (eigene save*()-Methode). Wer
+  // z. B. Dauer und Clean-up ändert, aber nur unten bei Clean-up speichert,
+  // verlor die Dauer bislang still beim Verlassen der Seite. Daher pro Karte
+  // vergleichen — die Keys entsprechen genau den Speichern-Buttons im Template.
+  readonly dirty = new DirtyTracker({
+    duration:     () => this.defaultDuration(),
+    autoExpire:   () => this.autoExpire(),
+    cleanup:      () => [this.cleanupOn(), this.cleanupMinutes()],
+    getraenke:    () => [this.getraenkeOn(), this.getraenkeMinutes()],
+    vip:          () => this.vipThresholdInput,
+    winback:      () => [this.winbackEnabled(), this.winbackInactiveWeeks(), this.winbackCooldownWeeks(), this.winbackMessage],
+    noShow:       () => this.noShowThreshold(),
+    autoCheckout: () => this.autoCheckout(),
+  });
+
+  hasUnsavedChanges(): boolean {
+    this.dirty.refresh();
+    return this.dirty.anyDirty();
+  }
+
+  // Nach jeder Eingabe neu vergleichen. setTimeout, damit ngModel/(click)-Handler
+  // den neuen Wert bereits übernommen haben, wenn verglichen wird.
+  @HostListener('input')
+  @HostListener('change')
+  @HostListener('click')
+  onUserInput(): void {
+    setTimeout(() => this.dirty.refresh());
+  }
+
+  // Tab schließen / neu laden — deckt der Router-Guard nicht ab.
+  @HostListener('window:beforeunload', ['$event'])
+  onBeforeUnload(event: BeforeUnloadEvent): void {
+    if (this.hasUnsavedChanges()) event.preventDefault();
+  }
+
   constructor() {
     // Gleicher Grund/gleicher Fix wie unten: getraenkeOn/getraenkeMinutes werden
     // unten mit dem aktuellen Stand von GetraenkeReminderService initialisiert,
@@ -76,6 +113,9 @@ export class ReservierungenComponent {
     effect(() => {
       this.getraenkeOn.set(this.getraenke.enabled());
       this.getraenkeMinutes.set(this.getraenke.minutes());
+      // Kommt der Backend-Stand des Service erst nach dem Öffnen der Seite an,
+      // ist DAS der gespeicherte Stand — sonst gälte die Karte sofort als geändert.
+      this.dirty.markClean('getraenke');
     }, { allowSignalWrites: true });
 
     this.tenantSettings.load().subscribe(s => {
@@ -111,6 +151,9 @@ export class ReservierungenComponent {
       this.winbackInactiveWeeks.set(wb?.inactiveWeeks ?? 8);
       this.winbackCooldownWeeks.set(wb?.cooldownWeeks ?? 8);
       this.winbackMessage = s.emailSettings?.content?.['guest_winback']?.footerText ?? '';
+
+      // Getränke bewusst ausgenommen — deren Baseline setzt der effect() oben.
+      this.dirty.markClean('duration', 'autoExpire', 'cleanup', 'vip', 'winback', 'noShow', 'autoCheckout');
     });
   }
 
@@ -215,6 +258,7 @@ export class ReservierungenComponent {
       ...this.tenantSettings.snapshot,
       noShowAutoBlockThreshold: this.noShowThreshold(),
     }).subscribe();
+    this.dirty.markClean('noShow');
     this.savedNoShowThreshold.set(true);
     setTimeout(() => this.savedNoShowThreshold.set(false), 2000);
   }
@@ -243,12 +287,14 @@ export class ReservierungenComponent {
   saveDuration(): void {
     this.setDuration(this.defaultDuration());
     this.timing.save({ defaultDurationMinutes: this.defaultDuration() });
+    this.dirty.markClean('duration');
     this.savedDuration.set(true);
     setTimeout(() => this.savedDuration.set(false), 2000);
   }
 
   saveAutoExpire(): void {
     this.timing.save({ autoExpireEnabled: this.autoExpire() });
+    this.dirty.markClean('autoExpire');
     this.savedAutoExpire.set(true);
     setTimeout(() => this.savedAutoExpire.set(false), 2000);
   }
@@ -256,12 +302,14 @@ export class ReservierungenComponent {
   saveCleanup(): void {
     this.setCleanup(this.cleanupMinutes());
     this.timing.save({ cleanupEnabled: this.cleanupOn(), cleanupMinutes: this.cleanupMinutes() });
+    this.dirty.markClean('cleanup');
     this.savedCleanup.set(true);
     setTimeout(() => this.savedCleanup.set(false), 2000);
   }
 
   saveGetraenke(): void {
     this.getraenke.saveSettings({ enabled: this.getraenkeOn(), minutes: this.getraenkeMinutes() });
+    this.dirty.markClean('getraenke');
     this.savedGetraenke.set(true);
     setTimeout(() => this.savedGetraenke.set(false), 2000);
   }
@@ -273,6 +321,7 @@ export class ReservierungenComponent {
       ...this.tenantSettings.snapshot,
       autoCheckoutEnabled: this.autoCheckout(),
     }).subscribe();
+    this.dirty.markClean('autoCheckout');
     this.savedAutoCheckout.set(true);
     setTimeout(() => this.savedAutoCheckout.set(false), 2000);
   }
@@ -282,6 +331,7 @@ export class ReservierungenComponent {
     this.vipThreshold.set(t);
     this.vipThresholdInput = t;
     this.tenantSettings.save({ ...this.tenantSettings.snapshot, vipThreshold: t }).subscribe();
+    this.dirty.markClean('vip');
     this.savedVipThreshold.set(true);
     setTimeout(() => this.savedVipThreshold.set(false), 2000);
   }
@@ -315,6 +365,7 @@ export class ReservierungenComponent {
       emailSettings: { ...email, content },
     }).subscribe();
 
+    this.dirty.markClean('winback');
     this.savedWinback.set(true);
     setTimeout(() => this.savedWinback.set(false), 2000);
   }

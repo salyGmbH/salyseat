@@ -148,41 +148,213 @@ export class ReservierungslisteComponent implements OnInit {
     }
   }
 
+  /**
+   * PDF = Tagesliste für Service/Küche. Enthält genau die gefilterten Einträge
+   * (Filter/Sortierung wie auf der Seite — hier nichts zusätzlich filtern).
+   * Bewusst OHNE E-Mail: die Liste liegt ausgedruckt offen am Pass, für
+   * Rückfragen reicht das Telefon. Stornierte/No-Shows bleiben drin (wer nur
+   * die sehen will, filtert danach), werden aber grau gesetzt.
+   *
+   * Schrift ist die jsPDF-Standardschrift (WinAnsi): Zeichen wie ●/⚠ fehlen
+   * dort — der Status-Punkt wird deshalb gezeichnet, nicht als Text gesetzt.
+   */
   private downloadPdf(data: Reservation[]): void {
-    const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+    const doc   = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+    const pageW = doc.internal.pageSize.getWidth();
+    const pageH = doc.internal.pageSize.getHeight();
+    const left  = 12;
+    const right = pageW - 12;
 
-    doc.setFontSize(16);
-    doc.setTextColor(30, 30, 30);
-    doc.text('Reservierungen', 14, 16);
+    const inactive = (r: Reservation) => r.status === 'cancelled' || r.status === 'no_show';
+    const active   = data.filter(r => !inactive(r));
+    const guests   = active.reduce((sum, r) => sum + (r.party_size ?? 0), 0);
+    const multiDay = new Set(data.map(r => r.starts_at.substring(0, 10))).size > 1;
+    const multiRoom = new Set(data.map(r => r.venue_id)).size > 1;
 
-    doc.setFontSize(9);
+    // ── Kopf ──
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(18);
+    doc.setTextColor(25, 25, 25);
+    doc.text('Reservierungen', left, 17);
+
+    doc.setFontSize(12);
+    doc.text(this.pdfDateLabel(), right, 17, { align: 'right' });
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(9.5);
+    doc.setTextColor(70, 70, 70);
+    const summary = [
+      `${active.length} ${active.length === 1 ? 'Reservierung' : 'Reservierungen'}`,
+      `${guests} ${guests === 1 ? 'Person' : 'Personen'} erwartet`,
+    ];
+    const off = data.length - active.length;
+    if (off > 0) summary.push(`${off} storniert / No-Show`);
+    doc.text(summary.join('   ·   '), left, 24);
+
     doc.setTextColor(120, 120, 120);
-    doc.text(
-      `${this.dateLabel()}  ·  ${data.length} Einträge  ·  erstellt am ${new Date().toLocaleDateString('de-DE')}`,
-      14, 23,
-    );
+    doc.text(this.pdfFilterLabel(), right, 24, { align: 'right' });
+
+    doc.setDrawColor(200, 200, 200);
+    doc.setLineWidth(0.3);
+    doc.line(left, 27.5, right, 27.5);
+
+    // ── Tabelle ──
+    type Cell = string | { content: string; colSpan?: number; styles?: Record<string, unknown> };
+    const body: Cell[][] = [];
+    const rowRes: (Reservation | null)[] = [];   // Zeilenindex → Reservierung (null = Tages-Zwischenzeile)
+    let lastDay = '';
+
+    for (const r of data) {
+      const day = r.starts_at.substring(0, 10);
+      if (multiDay && day !== lastDay) {
+        lastDay = day;
+        const ofDay = data.filter(x => x.starts_at.startsWith(day) && !inactive(x));
+        const dayGuests = ofDay.reduce((sum, x) => sum + (x.party_size ?? 0), 0);
+        body.push([{
+          content: `${this.formatDate(r.starts_at)}   ·   ${ofDay.length} Res.   ·   ${dayGuests} Pers.`,
+          colSpan: 7,
+          styles: { fontStyle: 'bold', fillColor: [236, 239, 243], textColor: [40, 40, 40], fontSize: 9.5 },
+        }]);
+        rowRes.push(null);
+      }
+
+      const name   = r.guest_first_name ? `${r.guest_first_name} ${r.guest_name}` : r.guest_name;
+      const flags: string[] = [];
+      if (r.guest_blocked) flags.push('Gesperrt');
+      if (r.guest_no_show_count > 0) flags.push(`! ${r.guest_no_show_count}x No-Show`);
+
+      const table = this.getTableDisplay(r);
+      const tableCell = [table ? `Tisch ${table}` : '—', multiRoom ? r.venue_name : ''].filter(Boolean).join('\n');
+
+      const persCell = r.kinder_stuehle ? `${r.party_size}\n+${r.kinder_stuehle} KS` : String(r.party_size);
+
+      body.push([
+        `${this.formatTime(r.starts_at)} – ${this.formatTime(r.ends_at)}`,
+        tableCell,
+        flags.length ? `${name}\n${flags.join(' · ')}` : name,
+        persCell,
+        r.guest_phone || '—',
+        this.labelForBooking(r.status),
+        this.pdfNotes(r),
+      ]);
+      rowRes.push(r);
+    }
 
     autoTable(doc, {
-      startY: 28,
-      head: [['Datum / Zeit', 'Gast', 'Anlass', 'Pers.', 'E-Mail', 'Telefon', 'Status', 'Notiz']],
-      body: data.map(r => [
-        `${this.formatDate(r.starts_at)}\n${this.formatTime(r.starts_at)} – ${this.formatTime(r.ends_at)}`,
-        r.guest_first_name ? `${r.guest_first_name} ${r.guest_name}` : r.guest_name,
-        r.occasion ?? '',
-        String(r.party_size),
-        this.isRealEmail(r.guest_email) ? r.guest_email : '—',
-        r.guest_phone ?? '—',
-        STATUS_LABELS[r.status as ReservationStatus] ?? r.status,
-        r.guest_notes ?? '',
-      ]),
-      styles:     { fontSize: 9, cellPadding: 3 },
-      headStyles: { fillColor: [243, 244, 246], textColor: [50, 50, 50], fontStyle: 'bold' },
-      alternateRowStyles: { fillColor: [250, 250, 250] },
-      columnStyles: { 2: { halign: 'center' } },
+      startY: 31,
+      margin: { left, right: 12, bottom: 16 },
+      head: [['Zeit', 'Tisch', 'Gast', 'Pers.', 'Telefon', 'Status', 'Hinweise & Notizen']],
+      body: body as any,
+      theme: 'plain',
+      styles: { fontSize: 9, cellPadding: { top: 2.6, bottom: 2.6, left: 2.5, right: 2.5 }, textColor: [35, 35, 35], valign: 'top', overflow: 'linebreak' },
+      headStyles: { fontStyle: 'bold', fontSize: 8, textColor: [110, 110, 110], fillColor: [255, 255, 255] },
+      columnStyles: {
+        0: { cellWidth: 25, fontStyle: 'bold' },
+        1: { cellWidth: 26 },
+        2: { cellWidth: 48 },
+        3: { cellWidth: 14, halign: 'center', fontStyle: 'bold', fontSize: 10.5 },
+        4: { cellWidth: 30 },
+        5: { cellWidth: 30, cellPadding: { top: 2.6, bottom: 2.6, left: 6, right: 2.5 } },
+        6: { cellWidth: 'auto' },
+      },
+      didParseCell: hook => {
+        if (hook.section !== 'body') return;
+        const r = rowRes[hook.row.index];
+        if (!r) return;
+        // Stornierte/No-Shows grau — bleiben lesbar, fallen aber nicht ins Auge
+        if (inactive(r)) {
+          hook.cell.styles.textColor = [160, 160, 160];
+          if (hook.column.index !== 6) hook.cell.styles.fontStyle = 'italic';
+        }
+        // Zweite Zeile in Gast (Warnung) ist Teil desselben Textes — No-Show-Gäste
+        // farblich markieren, damit der Hinweis beim Überfliegen auffällt.
+        if (hook.column.index === 2 && !inactive(r) && (r.guest_blocked || r.guest_no_show_count > 0)) {
+          hook.cell.styles.textColor = [180, 60, 30];
+        }
+      },
+      didDrawCell: hook => {
+        // Feine Trennlinie unter jeder Zeile (statt Zebrastreifen — ruhiger im Druck)
+        if (hook.section === 'body' && hook.column.index === 0) {
+          doc.setDrawColor(228, 228, 228);
+          doc.setLineWidth(0.2);
+          doc.line(left, hook.cell.y + hook.cell.height, right, hook.cell.y + hook.cell.height);
+        }
+        if (hook.section === 'head' && hook.column.index === 0) {
+          doc.setDrawColor(190, 190, 190);
+          doc.setLineWidth(0.3);
+          doc.line(left, hook.cell.y + hook.cell.height, right, hook.cell.y + hook.cell.height);
+        }
+        // Status-Punkt in der Tenant-Statusfarbe
+        if (hook.section === 'body' && hook.column.index === 5) {
+          const r = rowRes[hook.row.index];
+          if (!r) return;
+          const [cr, cg, cb] = this.hexToRgb(this.colorForBooking(r.status));
+          doc.setFillColor(cr, cg, cb);
+          doc.circle(hook.cell.x + 3.2, hook.cell.y + 4.4, 1.3, 'F');
+        }
+      },
     });
+
+    // ── Fußzeile auf jeder Seite ──
+    const now   = new Date();
+    const stamp = `Erstellt am ${now.toLocaleDateString('de-DE')}, ${now.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr`;
+    const pages = doc.getNumberOfPages();
+    for (let i = 1; i <= pages; i++) {
+      doc.setPage(i);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(7.5);
+      doc.setTextColor(140, 140, 140);
+      doc.text(`${stamp}   ·   Enthält personenbezogene Daten – nach Gebrauch vernichten`, left, pageH - 8);
+      doc.text(`Seite ${i} / ${pages}`, right, pageH - 8, { align: 'right' });
+    }
 
     const filename = `Reservierungen_${this.dateLabel().replace(/\s/g, '')}.pdf`;
     doc.save(filename);
+  }
+
+  /** Alles, was Service/Küche wissen müssen — eine Angabe pro Zeile. */
+  private pdfNotes(r: Reservation): string {
+    const lines: string[] = [];
+    const tags = [...(r.guest_hinweise ?? []), ...(r.guest_gasttypen ?? [])];
+    if (tags.length)             lines.push(tags.join(' · '));
+    if (r.occasion)              lines.push(`Anlass: ${r.occasion}`);
+    if (r.packages?.length)      lines.push(`Packages: ${this.packageSummary(r).replace(/×/g, 'x')}`);
+    if (r.preorder_items?.length) {
+      lines.push(`Vorbestellt: ${r.preorder_items.map(p => `${p.quantity}x ${p.dish_name}`).join(', ')}`);
+    }
+    if (r.guest_notes?.trim())   lines.push(`Gast: ${r.guest_notes.trim()}`);
+    if (r.admin_notes?.trim())   lines.push(`Intern: ${r.admin_notes.trim()}`);
+    if (r.guest_internal_notes?.trim()) lines.push(`Gastprofil: ${r.guest_internal_notes.trim()}`);
+    return lines.join('\n');
+  }
+
+  private pdfDateLabel(): string {
+    const fmt = (iso: string) => this.formatDate(`${iso}T00:00`);
+    if (!this.filterTo || this.filterFrom === this.filterTo) return fmt(this.filterFrom);
+    return `${fmt(this.filterFrom)} – ${fmt(this.filterTo)}`;
+  }
+
+  /** Aktive Filter, damit eine gefilterte Liste nicht für vollständig gehalten wird. */
+  private pdfFilterLabel(): string {
+    const parts: string[] = [];
+    if (this.activeVenues.length) {
+      const names = this.availableRooms().filter(v => this.activeVenues.includes(v.id)).map(v => v.name);
+      parts.push(`Raum: ${names.join(', ')}`);
+    }
+    if (this.activeStatuses.length) {
+      parts.push(`Status: ${this.activeStatuses.map(s => this.statusLabel(s)).join(', ')}`);
+    }
+    if (this.activeTags.length) parts.push(`Merkmale: ${this.activeTags.join(', ')}`);
+    if (this.filterWithNote)    parts.push('nur mit Notiz');
+    return parts.length ? `Filter – ${parts.join('  ·  ')}` : 'Alle Räume und Status';
+  }
+
+  private hexToRgb(hex: string): [number, number, number] {
+    let c = (hex ?? '').trim().replace('#', '');
+    if (c.length === 3) c = c.split('').map(x => x + x).join('');
+    if (!/^[0-9a-f]{6}$/i.test(c)) return [107, 114, 128];
+    const n = parseInt(c, 16);
+    return [(n >> 16) & 0xff, (n >> 8) & 0xff, n & 0xff];
   }
 
   // ── Laden ──────────────────────────────────────────────────────────────

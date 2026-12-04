@@ -1,5 +1,7 @@
 import { Routes } from '@angular/router';
 import { planGuard, addonGuard } from '../../services/auth.guard';
+import { settingsEntryGuard, settingsPageGuard } from '../../services/settings-access';
+import { unsavedChangesGuard } from '../../shared/unsaved-changes';
 import { EinstellungenComponent } from './einstellungen.component';
 import { OverviewComponent } from './overview/overview.component';
 
@@ -33,6 +35,7 @@ import { RundgangComponent } from './rundgang/rundgang.component';
 import { GutscheinDesignerComponent } from './gutschein-designer/gutschein-designer.component';
 import { AboComponent } from './abo/abo.component';
 import { PmsAnbindungComponent } from './pms-anbindung/pms-anbindung.component';
+import { KassenAnbindungComponent } from './kassen-anbindung/kassen-anbindung.component';
 import { WhatsappAnbindungComponent } from './whatsapp-anbindung/whatsapp-anbindung.component';
 import { KalenderSyncComponent } from './kalender-sync/kalender-sync.component';
 import { BewertungenComponent } from './bewertungen/bewertungen.component';
@@ -55,16 +58,25 @@ export const EINSTELLUNGEN_ROUTES: Routes = [
   // Reservierungsliste = tägliche Arbeit, keine Einstellung → eigener Punkt
   // "Reservierungen" in der linken Navigation (vorher nur als Kachel hier).
   { path: 'reservierungsliste', component: ReservierungslisteComponent },
+  // Kunden/Gäste = tägliche Arbeit (Gast nachschlagen, Notizen, Sperre) →
+  // eigener Punkt "Kunden" in der linken Navigation (vorher Kachel hier).
+  // Pfad bleibt, da Dashboard, Statistiken und Raumansicht dorthin verlinken.
+  { path: 'kunden',             component: KundenComponent },
 
   {
     path: '',
     component: EinstellungenComponent,
+    // Mitarbeiter-ID einmal beim Betreten (gilt bis zum Verlassen der
+    // Einstellungen); jede Seite prüft das Recht ihres Bereichs
+    // (settings-access.ts — Anzeige; durchgesetzt wird im Backend).
+    canActivate: [settingsEntryGuard],
+    canActivateChild: [settingsPageGuard],
     children: [
       { path: '', component: OverviewComponent },
 
       { path: 'allgemein',      component: AllgemeinComponent },
       { path: 'widget',                component: WidgetComponent },
-      { path: 'widget-einstellungen', component: WidgetEinstellungenComponent },
+      { path: 'widget-einstellungen', component: WidgetEinstellungenComponent, canDeactivate: [unsavedChangesGuard] },
       { path: 'restaurantplan', component: RestaurantplanComponent },
       { path: 'mitarbeiter',    component: MitarbeiterComponent },
 
@@ -74,7 +86,7 @@ export const EINSTELLUNGEN_ROUTES: Routes = [
       { path: 'status-kennzeichnungen', component: StatusFarbenComponent },
 
       { path: 'packages',          component: PackagesComponent, canActivate: [addonGuard('packages')] },
-      { path: 'reservierungen',    component: ReservierungenComponent },
+      { path: 'reservierungen',    component: ReservierungenComponent, canDeactivate: [unsavedChangesGuard] },
       { path: 'login',             component: LoginComponent },
       { path: 'statistiken',       component: StatistikenComponent },
       { path: 'sprachen',          component: SprachenComponent },
@@ -88,14 +100,14 @@ export const EINSTELLUNGEN_ROUTES: Routes = [
       { path: 'oeffnungszeiten', component: OeffnungszeitenComponent },
       { path: 'integrationen',   component: IntegrationenComponent },
       { path: 'backup',          component: BackupComponent },
-      { path: 'kunden',          component: KundenComponent },
       { path: 'speisekarte',     component: SpeisekarteComponent, canActivate: [addonGuard('speisekarte')] },
       { path: 'rundgang',        component: RundgangComponent,    canActivate: [addonGuard('rundgang')] },
       { path: 'abo',                component: AboComponent },
       { path: 'pms-anbindung',      component: PmsAnbindungComponent, canActivate: [addonGuard('pms')] },
+      { path: 'kassen-anbindung',   component: KassenAnbindungComponent, canActivate: [addonGuard('pos')] },
       { path: 'whatsapp-anbindung', component: WhatsappAnbindungComponent, canActivate: [addonGuard('whatsapp')] },
       { path: 'kalender-sync',      component: KalenderSyncComponent },
-      // notizen, gutschein-designer und bewertungen stehen bewusst nicht mehr
+      // notizen, gutschein-designer, bewertungen, reservierungsliste und kunden stehen bewusst nicht mehr
       // hier, sondern oben auf gleicher Ebene — siehe Kommentar dort.
     ]
   }

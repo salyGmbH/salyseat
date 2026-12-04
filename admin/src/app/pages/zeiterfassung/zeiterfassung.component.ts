@@ -5,16 +5,17 @@ import { MatIconModule } from '@angular/material/icon';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import { SchichtplanungService, TimeClockEntry, TimeClockSummaryRow, WorkingTimeViolation } from '../../services/schichtplanung.service';
+import { SchichtplanungService, TimeClockCorrection, TimeClockEntry, TimeClockSummaryRow, WorkingTimeViolation } from '../../services/schichtplanung.service';
 import { VerifiedStaff } from '../../services/staff.service';
 import { StaffIdPromptComponent } from '../../shared/staff-id-prompt/staff-id-prompt.component';
 import { PermissionsService } from '../../services/permissions.service';
+import { TimeRangeInputComponent } from './time-range-input/time-range-input.component';
 import { DatevExportDialogComponent } from './datev-export-dialog/datev-export-dialog.component';
 
 @Component({
   selector: 'app-zeiterfassung',
   standalone: true,
-  imports: [CommonModule, FormsModule, MatIconModule, TranslateModule, StaffIdPromptComponent, DatevExportDialogComponent],
+  imports: [CommonModule, FormsModule, MatIconModule, TranslateModule, StaffIdPromptComponent, DatevExportDialogComponent, TimeRangeInputComponent],
   templateUrl: './zeiterfassung.component.html',
   styleUrl: './zeiterfassung.component.scss',
 })
@@ -64,6 +65,7 @@ export class ZeiterfassungComponent implements OnInit {
   readonly reportLoading = signal(true);
   readonly reportSummary = signal<TimeClockSummaryRow[]>([]);
   readonly reportEntries = signal<TimeClockEntry[]>([]);
+  readonly reportDeleted = signal<TimeClockEntry[]>([]);
 
   reportFrom = this.toIso(new Date(new Date().setDate(new Date().getDate() - 7)));
   reportTo   = this.toIso(new Date());
@@ -83,7 +85,8 @@ export class ZeiterfassungComponent implements OnInit {
   readonly shiftsDetailEntries = computed(() => {
     const row = this.shiftsDetailFor();
     if (!row) return [];
-    return this.reportEntries()
+    // Gelöschte Fehlstempelungen durchgestrichen mit anzeigen (Nachweis), gezählt werden sie nicht.
+    return [...this.reportEntries(), ...this.reportDeleted()]
       .filter(e => e.employeeId === row.employeeId)
       .sort((a, b) => b.clockInAt.localeCompare(a.clockInAt));
   });
@@ -149,7 +152,169 @@ export class ZeiterfassungComponent implements OnInit {
     this.identifyPromptOpen.set(false);
     this.loadLiveEntries();
     this.loadReport();
+    this.loadReview();
     this.startLivePolling();
+  }
+
+  // ── Vergessenes Ausstempeln: Prüfen durch die Leitung ───────────────────
+  // Das System beendet vergessene Stempelungen nach der Höchstdauer (Backend-Job)
+  // und markiert sie "zu prüfen". Wer die Berechtigung "zeiterfassung.korrigieren"
+  // hat, bestätigt oder korrigiert sie hier — jede Änderung steht im Verlauf.
+  readonly canReview     = signal(false);
+  readonly reviewEntries = signal<TimeClockEntry[]>([]);
+  readonly reviewOpen    = signal(false);
+  readonly reviewBusyId  = signal<string | null>(null);
+  readonly reviewError   = signal<{ id: string; message: string } | null>(null);
+  readonly correctingId  = signal<string | null>(null);
+  correctIn = ''; correctOut = ''; correctReason = '';
+
+  loadReview(): void {
+    const staff = this.identifiedStaff();
+    if (!staff) return;
+    this.spService.loadTimeClockReview(staff.employeeNumber).subscribe({
+      next: r => {
+        this.canReview.set(r.canReview);
+        this.reviewEntries.set(r.entries);
+        if (r.entries.length === 0) this.reviewOpen.set(false);
+      },
+      error: () => { this.canReview.set(false); this.reviewEntries.set([]); },
+    });
+  }
+
+  confirmReview(entry: TimeClockEntry): void {
+    this.runReview(entry, 'confirm');
+  }
+
+  startCorrect(entry: TimeClockEntry): void {
+    this.correctIn     = this.toLocalInput(entry.clockInAt);
+    this.correctOut    = entry.clockOutAt ? this.toLocalInput(entry.clockOutAt) : '';
+    this.correctReason = '';
+    this.reviewError.set(null);
+    this.deletingId.set(null);
+    this.correctingId.set(entry.id);
+  }
+
+  /** Schnellwahl fürs Ende: die Angabe des Mitarbeiters (die bisherige Zeit steht schon in der Zeile darüber). */
+  correctSuggestions(entry: TimeClockEntry): { label: string; value: string }[] {
+    if (!entry.selfReportedClockOutAt) return [];
+    const time = new Date(entry.selfReportedClockOutAt).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+    return [{ label: this.translate.instant('zeiterfassung.tri_self', { time }), value: entry.selfReportedClockOutAt }];
+  }
+
+  saveCorrect(entry: TimeClockEntry): void {
+    this.runReview(entry, 'correct', { clockIn: this.correctIn, clockOut: this.correctOut, reason: this.correctReason });
+  }
+
+  // Löschen einer Fehlstempelung (Schicht-Details): Grund ist Pflicht, bleibt im Verlauf.
+  readonly deletingId = signal<string | null>(null);
+  deleteReason = '';
+
+  startDelete(entry: TimeClockEntry): void {
+    this.deleteReason = '';
+    this.reviewError.set(null);
+    this.correctingId.set(null);
+    this.deletingId.set(entry.id);
+  }
+
+  confirmDelete(entry: TimeClockEntry): void {
+    this.runReview(entry, 'delete', { reason: this.deleteReason });
+  }
+
+  /** Korrigieren/Löschen in den Schicht-Details: nur abgeschlossene, nicht gelöschte Einträge. */
+  canEditEntry(e: TimeClockEntry): boolean {
+    return this.canReview() && !!e.clockOutAt && !e.deletedAt;
+  }
+
+  private runReview(entry: TimeClockEntry, action: 'confirm' | 'correct' | 'delete', correction?: { clockIn?: string; clockOut?: string; reason: string }): void {
+    const staff = this.identifiedStaff();
+    if (!staff || this.reviewBusyId()) return;
+    this.reviewBusyId.set(entry.id);
+    this.reviewError.set(null);
+    this.spService.reviewTimeClockEntry(entry.id, staff.employeeNumber, action, correction).subscribe({
+      next: () => {
+        this.reviewBusyId.set(null);
+        this.correctingId.set(null);
+        this.deletingId.set(null);
+        this.loadReview();
+        this.loadReport();
+      },
+      error: err => {
+        this.reviewBusyId.set(null);
+        this.reviewError.set({ id: entry.id, message: err?.error?.error ?? this.translate.instant('zeiterfassung.review_failed') });
+      },
+    });
+  }
+
+  // ── Vergessenes Ausstempeln: Angabe des Mitarbeiters beim Einstempeln ────
+  readonly forgotten      = signal<{ staff: VerifiedStaff & { employeeNumber: number }; entry: TimeClockEntry } | null>(null);
+  readonly forgottenBusy  = signal(false);
+  readonly forgottenError = signal<string | null>(null);
+  forgottenOut = '';
+
+  private askForForgottenClockOut(staff: VerifiedStaff & { employeeNumber: number }, entry: TimeClockEntry): void {
+    this.forgottenOut = entry.clockOutAt ? this.toLocalInput(entry.clockOutAt) : '';
+    this.forgottenError.set(null);
+    this.forgotten.set({ staff, entry });
+  }
+
+  /** "Stimmt so" übernimmt die automatische Zeit, sonst die eingegebene. */
+  submitForgotten(keepAutomatic = false): void {
+    const f = this.forgotten();
+    if (!f || this.forgottenBusy()) return;
+    const clockOut = keepAutomatic && f.entry.clockOutAt ? this.toLocalInput(f.entry.clockOutAt) : this.forgottenOut;
+    this.forgottenBusy.set(true);
+    this.forgottenError.set(null);
+    this.spService.reportForgottenClockOut(f.entry.id, f.staff.id, clockOut).subscribe({
+      next: () => {
+        this.forgottenBusy.set(false);
+        this.forgotten.set(null);
+        this.timeClockError.set(false);
+        this.timeClockMessage.set(this.translate.instant('zeiterfassung.forgotten_saved', { name: f.staff.name }));
+        this.loadReport();
+        this.loadReview();
+      },
+      error: err => {
+        this.forgottenBusy.set(false);
+        this.forgottenError.set(err?.error?.error ?? this.translate.instant('zeiterfassung.review_failed'));
+      },
+    });
+  }
+
+  /** Endzeit für die Rückfrage — mit Datum, wenn sie nicht am Einstempel-Tag liegt (Nachtschicht/Höchstdauer). */
+  forgottenOutLabel(e: TimeClockEntry): string {
+    if (!e.clockOutAt) return '';
+    const out = new Date(e.clockOutAt);
+    const time = out.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+    return out.toDateString() === new Date(e.clockInAt).toDateString()
+      ? time
+      : `${out.toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' })} ${time}`;
+  }
+
+  /** Später: die Leitung klärt es in der Prüfung. */
+  skipForgotten(): void { this.forgotten.set(null); }
+
+  autoCloseText(e: TimeClockEntry): string {
+    if (!e.autoClosedAt) return '';
+    return this.translate.instant(e.autoCloseReason === 'planned_end' ? 'zeiterfassung.auto_planned_end' : 'zeiterfassung.auto_max_duration');
+  }
+
+  correctionText(c: TimeClockCorrection): string {
+    const t = (iso: string | null) => iso ? this.formatDateTime(iso) : '—';
+    const parts: string[] = [];
+    if (c.clockIn)  parts.push(this.translate.instant('zeiterfassung.corr_in',  { from: t(c.clockIn.from),  to: t(c.clockIn.to) }));
+    if (c.clockOut) parts.push(this.translate.instant('zeiterfassung.corr_out', { from: t(c.clockOut.from), to: t(c.clockOut.to) }));
+    const head = this.translate.instant('zeiterfassung.corr_kind_' + c.kind, { by: c.by, at: this.formatDateTime(c.at) });
+    const reason = c.reason ? ` („${c.reason}“)` : '';
+    if (c.kind === 'delete') return head + reason;
+    const what = parts.length ? parts.join(', ') : this.translate.instant('zeiterfassung.corr_unchanged');
+    return `${head}: ${what}${reason}`;
+  }
+
+  /** ISO → "YYYY-MM-DDTHH:mm" in lokaler Zeit (Wert für <input type="datetime-local">). */
+  private toLocalInput(iso: string): string {
+    const d = new Date(iso);
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
   }
 
   /**
@@ -158,7 +323,8 @@ export class ZeiterfassungComponent implements OnInit {
    * SOBALD sie eintritt — ohne dass jemand die Seite neu laden muss.
    */
   private startLivePolling(): void {
-    const intervalId = setInterval(() => this.loadLiveEntries(), 60_000);
+    // Prüfliste mit: der Hintergrund-Job kann jederzeit eine Stempelung beenden.
+    const intervalId = setInterval(() => { this.loadLiveEntries(); this.loadReview(); }, 60_000);
     this.destroyRef.onDestroy(() => clearInterval(intervalId));
   }
 
@@ -233,11 +399,16 @@ export class ZeiterfassungComponent implements OnInit {
       next: r => {
         this.reportSummary.set(r.summary);
         this.reportEntries.set(r.entries);
+        this.reportDeleted.set(r.deletedEntries);
+        // Schicht-Details offen? Mit den neuen Summen aktualisieren (z. B. nach Korrektur).
+        const open = this.shiftsDetailFor();
+        if (open) this.shiftsDetailFor.set(r.summary.find(s => s.employeeId === open.employeeId) ?? { ...open, minutes: 0, entryCount: 0 });
         this.reportLoading.set(false);
       },
       error: () => {
         this.reportSummary.set([]);
         this.reportEntries.set([]);
+        this.reportDeleted.set([]);
         this.reportLoading.set(false);
       },
     });
@@ -259,6 +430,8 @@ export class ZeiterfassungComponent implements OnInit {
       this.runStempelAction(staff, this.spService.checkIn(staff.id), {
         successMessage: entry => `${staff.name} eingecheckt um ${new Date(entry.clockInAt).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}`,
         conflictMessage: `${staff.name} ist bereits eingecheckt.`,
+        // Beim letzten Mal vergessen auszustempeln → gleich nachfragen, solange es frisch ist.
+        after: entry => { if (entry.previousNeedsReview) this.askForForgottenClockOut(staff, entry.previousNeedsReview); },
       });
       return;
     }
@@ -299,7 +472,7 @@ export class ZeiterfassungComponent implements OnInit {
   private runStempelAction(
     staff: VerifiedStaff & { employeeNumber: number },
     action$: ReturnType<SchichtplanungService['checkIn']>,
-    messages: { successMessage: (entry: TimeClockEntry) => string; conflictMessage: string },
+    messages: { successMessage: (entry: TimeClockEntry) => string; conflictMessage: string; after?: (entry: TimeClockEntry) => void },
   ): void {
     this.timeClockBusy.set(true);
 
@@ -310,6 +483,7 @@ export class ZeiterfassungComponent implements OnInit {
         this.timeClockMessage.set(messages.successMessage(entry));
         this.loadLiveEntries();
         this.loadReport();
+        messages.after?.(entry);
       },
       error: (err) => {
         this.timeClockBusy.set(false);
@@ -385,6 +559,17 @@ export class ZeiterfassungComponent implements OnInit {
     });
   }
 
+  /** Rein optisch: Initialen + Farbton für den Avatar (gleiche Logik wie im Schichtplan). */
+  initials(name: string): string {
+    return name.split(/\s+/).filter(Boolean).map(p => p[0]).join('').slice(0, 2).toUpperCase();
+  }
+
+  avatarHue(name: string): number {
+    let h = 0;
+    for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+    return h % 360;
+  }
+
   formatDuration(minutes: number): string {
     const h = Math.floor(minutes / 60);
     const m = minutes % 60;
@@ -441,7 +626,8 @@ export class ZeiterfassungComponent implements OnInit {
       body: this.reportEntries().map(e => [
         e.employeeName,
         this.formatDateTime(e.clockInAt),
-        e.clockOutAt ? this.formatDateTime(e.clockOutAt) : '—',
+        (e.clockOutAt ? this.formatDateTime(e.clockOutAt) : '—')
+          + (e.autoClosedAt ? (e.reviewStatus === 'pending' ? '\n(automatisch beendet, ungeprüft)' : '\n(automatisch beendet, geprüft)') : ''),
         this.formatDuration(e.durationMinutes),
         this.formatPausesForPdf(e),
         e.note || '',

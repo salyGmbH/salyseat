@@ -1,5 +1,6 @@
 import { inject } from '@angular/core';
 import { CanActivateFn, Router, UrlTree } from '@angular/router';
+import { Observable, map } from 'rxjs';
 import { AuthService } from './auth.service';
 import { PlanFeature, PlanService } from './plan.service';
 
@@ -35,12 +36,19 @@ export const planGuard = (feature: PlanFeature): CanActivateFn =>
 /**
  * Blockiert Routen die ein bestimmtes Add-on benötigen.
  * Leitet auf /einstellungen/abo um wenn das Add-on nicht aktiv ist.
+ *
+ * Gebuchte Add-ons stehen im Login-User und sind sofort bekannt. Ob ein Add-on
+ * im Plan ENTHALTEN ist, steht dagegen im Katalog — der wird vor der
+ * Entscheidung geladen (s. PlanService.ensureAddons()), sonst leitet ein
+ * direkter Aufruf/Neuladen fälschlich auf das Abo um.
  */
 export const addonGuard = (key: string): CanActivateFn =>
-  (): boolean | UrlTree => {
+  (): boolean | UrlTree | Observable<boolean | UrlTree> => {
     const plan   = inject(PlanService);
     const router = inject(Router);
-    return plan.hasAddon(key) ? true : router.createUrlTree(['/einstellungen/abo']);
+    const decide = () => plan.hasAddon(key) ? true : router.createUrlTree(['/einstellungen/abo']);
+    if (plan.hasAddon(key)) return true;
+    return plan.ensureAddons().pipe(map(decide));
   };
 
 /**

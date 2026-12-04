@@ -52,6 +52,15 @@ class ShiftSettings
     #[ORM\Column(type: 'smallint', options: ['unsigned' => true, 'default' => 240])]
     private int $breakGapThresholdMinutes = 240;
 
+    /**
+     * Vergessenes Ausstempeln: nach so vielen Minuten seit dem Einstempeln beendet
+     * das System den Eintrag und markiert ihn zur Prüfung (TimeClockEntry::autoClose).
+     * 0 = aus. Default 12 Std.: 10 Std. Höchstarbeitszeit (§3 ArbZG) plus Pausen
+     * und etwas Puffer — kürzer würde echte lange Schichten abschneiden.
+     */
+    #[ORM\Column(type: 'smallint', options: ['unsigned' => true, 'default' => 720])]
+    private int $autoCloseAfterMinutes = 720;
+
     /** Konfigurierbare Zeiten für die built-in Schichten (early/late/night) */
     #[ORM\Column(type: 'json', nullable: true)]
     private ?array $shiftTimes = null;
@@ -83,6 +92,7 @@ class ShiftSettings
     public function getUserShifts(): ?array { return $this->userShifts; }
     public function getGuestsPerStaffPerHour(): int { return $this->guestsPerStaffPerHour; }
     public function getBreakGapThresholdMinutes(): int { return $this->breakGapThresholdMinutes; }
+    public function getAutoCloseAfterMinutes(): int { return $this->autoCloseAfterMinutes; }
     public function getDatevExportSettings(): DatevExportSettings { return DatevExportSettings::fromArray($this->datevExport); }
 
     public function setOvertimeLimit(int $limit): void { $this->overtimeLimit = max(1, $limit); }
@@ -91,6 +101,12 @@ class ShiftSettings
     public function setUserShifts(?array $userShifts): void { $this->userShifts = $userShifts; }
     public function setGuestsPerStaffPerHour(int $value): void { $this->guestsPerStaffPerHour = max(1, $value); }
     public function setDatevExportSettings(DatevExportSettings $settings): void { $this->datevExport = $settings->toArray(); }
+
+    /** 0 = aus, sonst 6–24 Std. — unter 6 Std. würde normale Schichten abschneiden. */
+    public function setAutoCloseAfterMinutes(int $minutes): void
+    {
+        $this->autoCloseAfterMinutes = $minutes <= 0 ? 0 : max(360, min(1440, $minutes));
+    }
 
     /** Geklammert auf 30 Min. bis 10 Std. — muss unter der 11h-Ruhezeit-Grenze bleiben, sonst wäre die Prüfung wirkungslos. */
     public function setBreakGapThresholdMinutes(int $minutes): void { $this->breakGapThresholdMinutes = max(30, min(600, $minutes)); }

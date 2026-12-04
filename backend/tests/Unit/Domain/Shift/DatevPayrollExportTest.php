@@ -33,14 +33,14 @@ final class DatevPayrollExportTest extends TestCase
 
     public function testNettoZeitZiehtPausenAb(): void
     {
-        $entry = $this->shift(self::ANNA, '2026-12-01 09:00', '2026-12-01 17:30', [['12:00', '12:45']]);
+        $entry = $this->shift(self::ANNA, '2026-12-10 09:00', '2026-12-10 17:30', [['12:00', '12:45']]);
 
         $this->assertSame(465, $entry->netWorkedMinutes()); // 8,5 Std. − 45 Min.
     }
 
     public function testOffenerEintragHatKeineNettoZeit(): void
     {
-        $entry = new TimeClockEntry($this->tenant, self::ANNA, new \DateTimeImmutable('2026-12-01 09:00'));
+        $entry = new TimeClockEntry($this->tenant, self::ANNA, new \DateTimeImmutable('2026-12-10 12:00'));
 
         $this->assertNull($entry->netWorkedMinutes());
     }
@@ -111,9 +111,9 @@ final class DatevPayrollExportTest extends TestCase
     public function testSummiertNettoMinutenProMitarbeiter(): void
     {
         $export = $this->aggregate([
-            $this->shift(self::ANNA, '2026-11-16 10:00', '2026-11-16 18:00', [['13:00', '13:30']]), // 450
-            $this->shift(self::ANNA, '2026-11-16 10:00', '2026-11-16 14:00'),                          // 240
-            $this->shift(self::BEN,  '2026-11-17 17:00', '2026-11-17 23:10'),                          // 370
+            $this->shift(self::ANNA, '2026-12-05 10:00', '2026-12-05 18:00', [['13:00', '13:30']]), // 450
+            $this->shift(self::ANNA, '2026-12-05 10:00', '2026-12-05 14:00'),                          // 240
+            $this->shift(self::BEN,  '2026-12-05 17:00', '2026-12-05 23:10'),                          // 370
         ]);
 
         $this->assertTrue($export->isExportable(), implode(' ', $export->blockers));
@@ -133,10 +133,10 @@ final class DatevPayrollExportTest extends TestCase
     public function testNachtschichtZaehltZumMonatDesCheckIns(): void
     {
         $export = $this->aggregate([
-            // Beginnt im Oktober → gehört NICHT in den November-Export.
-            $this->shift(self::ANNA, '2026-11-30 22:00', '2026-11-01 03:00'),
-            // Beginnt am letzten Novembertag, endet im Dezember → komplett November.
-            $this->shift(self::BEN,  '2026-11-30 22:00', '2026-12-01 02:00'),
+            // Beginnt im November → gehört NICHT in den Dezember-Export.
+            $this->shift(self::ANNA, '2026-11-30 22:00', '2026-12-01 03:00'),
+            // Beginnt am letzten Dezembertag, endet im Januar → komplett Dezember.
+            $this->shift(self::BEN,  '2026-12-31 22:00', '2027-01-01 02:00'),
         ]);
 
         $this->assertCount(1, $export->lines);
@@ -146,10 +146,10 @@ final class DatevPayrollExportTest extends TestCase
 
     public function testOffeneSchichtBlockiertDenExport(): void
     {
-        $open = new TimeClockEntry($this->tenant, self::BEN, new \DateTimeImmutable('2026-11-17 17:00'));
+        $open = new TimeClockEntry($this->tenant, self::BEN, new \DateTimeImmutable('2026-12-15 17:00'));
 
         $export = $this->aggregate([
-            $this->shift(self::ANNA, '2026-11-16 10:00', '2026-11-16 18:00'),
+            $this->shift(self::ANNA, '2026-12-05 10:00', '2026-12-05 18:00'),
             $open,
         ]);
 
@@ -162,8 +162,8 @@ final class DatevPayrollExportTest extends TestCase
         $settings = DatevExportSettings::create('1234567', '42', '100', [self::ANNA => '14']);
 
         $export = $this->aggregate([
-            $this->shift(self::ANNA, '2026-11-16 10:00', '2026-11-16 18:00'),
-            $this->shift(self::BEN,  '2026-11-16 10:00', '2026-11-16 18:00'),
+            $this->shift(self::ANNA, '2026-12-05 10:00', '2026-12-05 18:00'),
+            $this->shift(self::BEN,  '2026-12-05 10:00', '2026-12-05 18:00'),
         ], $settings);
 
         $this->assertFalse($export->isExportable());
@@ -174,7 +174,7 @@ final class DatevPayrollExportTest extends TestCase
     {
         $settings = DatevExportSettings::create(null, '42', '100', [self::ANNA => '14', self::BEN => '15']);
 
-        $export = $this->aggregate([$this->shift(self::ANNA, '2026-11-16 10:00', '2026-11-16 18:00')], $settings);
+        $export = $this->aggregate([$this->shift(self::ANNA, '2026-12-05 10:00', '2026-12-05 18:00')], $settings);
 
         $this->assertFalse($export->isExportable());
     }
@@ -187,12 +187,27 @@ final class DatevPayrollExportTest extends TestCase
     public function testLaufenderMonatUndUeberlangeSchichtErzeugenWarnungen(): void
     {
         $export = $this->aggregate(
-            [$this->shift(self::ANNA, '2026-11-16 08:00', '2026-11-16 20:00')], // 12 Std. netto
-            now: new \DateTimeImmutable('2026-11-20 12:00'),
+            [$this->shift(self::ANNA, '2026-12-01 08:00', '2026-12-01 20:00')], // 12 Std. netto
+            now: new \DateTimeImmutable('2026-12-05 12:00'),
         );
 
         $this->assertTrue($export->isExportable());
         $this->assertCount(2, $export->warnings);
+    }
+
+    public function testAutomatischBeendeteUngepruefteSchichtWarnt(): void
+    {
+        $auto = new TimeClockEntry($this->tenant, self::BEN, new \DateTimeImmutable('2026-12-03 07:00'));
+        $auto->autoClose(new \DateTimeImmutable('2026-12-03 15:00'), TimeClockEntry::AUTO_CLOSE_PLANNED_END, new \DateTimeImmutable('2026-12-03 19:00'));
+
+        $export = $this->aggregate([$this->shift(self::ANNA, '2026-12-05 10:00', '2026-12-05 18:00'), $auto]);
+
+        $this->assertTrue($export->isExportable(), 'nur Warnung, kein Blocker — die Zeit ist plausibel gesetzt');
+        $this->assertCount(1, $export->warnings);
+        $this->assertStringContainsString('Ben am 03.12.2026', $export->warnings[0]);
+
+        $auto->confirmReview('Chefin', new \DateTimeImmutable('2026-12-04 12:00'));
+        $this->assertSame([], $this->aggregate([$auto])->warnings, 'nach Prüfung keine Warnung mehr');
     }
 
     // ── DatevLodasFileWriter ───────────────────────────────────────────────
@@ -201,8 +216,8 @@ final class DatevPayrollExportTest extends TestCase
     {
         $settings = $this->settings();
         $export   = $this->aggregate([
-            $this->shift(self::ANNA, '2026-11-16 10:00', '2026-11-16 18:00', [['13:00', '13:30']]),
-            $this->shift(self::BEN,  '2026-11-17 17:00', '2026-11-17 23:10'),
+            $this->shift(self::ANNA, '2026-12-05 10:00', '2026-12-05 18:00', [['13:00', '13:30']]),
+            $this->shift(self::BEN,  '2026-12-05 17:00', '2026-12-05 23:10'),
         ], $settings);
 
         $writer = new DatevLodasFileWriter();
@@ -222,18 +237,18 @@ final class DatevPayrollExportTest extends TestCase
             '1;u_lod_bwd_buchung_standard;abrechnung_zeitraum#bwd;bs_wert_butab#bwd;bs_nr#bwd;la_eigene#bwd;pnr#bwd;',
             '',
             '[Bewegungsdaten]',
-            '1;01.11.2026;7,50;1;100;14;',
-            '1;01.11.2026;6,17;1;100;15;',
+            '1;01.12.2026;7,50;1;100;14;',
+            '1;01.12.2026;6,17;1;100;15;',
         ]) . "\r\n";
 
         $this->assertSame($expected, $file);
-        $this->assertSame('DATEV_LODAS_42_2026-11.txt', $writer->fileName($export, $settings));
+        $this->assertSame('DATEV_LODAS_42_2026-12.txt', $writer->fileName($export, $settings));
     }
 
     public function testWriterVerweigertBlockiertenExport(): void
     {
         $settings = DatevExportSettings::create('1234567', '42', '100', []);
-        $export   = $this->aggregate([$this->shift(self::ANNA, '2026-11-16 10:00', '2026-11-16 18:00')], $settings);
+        $export   = $this->aggregate([$this->shift(self::ANNA, '2026-12-05 10:00', '2026-12-05 18:00')], $settings);
 
         $this->expectException(\DomainException::class);
         (new DatevLodasFileWriter())->write($export, $settings);
@@ -256,25 +271,25 @@ final class DatevPayrollExportTest extends TestCase
     {
         $settings = DatevExportSettings::create('1234567', '42', '100', [self::ANNA => '14', self::BEN => '15'], [self::BEN => '0250']);
         $export   = $this->aggregate([
-            $this->shift(self::ANNA, '2026-11-16 10:00', '2026-11-16 12:00'),
-            $this->shift(self::BEN,  '2026-11-16 10:00', '2026-11-16 13:00'),
+            $this->shift(self::ANNA, '2026-12-05 10:00', '2026-12-05 12:00'),
+            $this->shift(self::BEN,  '2026-12-05 10:00', '2026-12-05 13:00'),
         ], $settings);
 
         $file = (new DatevLodasFileWriter())->write($export, $settings);
 
-        $this->assertStringContainsString("1;01.11.2026;2,00;1;100;14;\r\n", $file);
-        $this->assertStringContainsString("1;01.11.2026;3,00;1;250;15;\r\n", $file);
+        $this->assertStringContainsString("1;01.12.2026;2,00;1;100;14;\r\n", $file);
+        $this->assertStringContainsString("1;01.12.2026;3,00;1;250;15;\r\n", $file);
     }
 
     public function testAusgenommenerMitarbeiterFehltInDateiUndBlockiertNichts(): void
     {
         // Ben: festes Gehalt → ausgenommen, keine Personalnummer, sogar noch eingecheckt.
         $settings = DatevExportSettings::create('1234567', '42', '100', [self::ANNA => '14'], [], [self::BEN]);
-        $open     = new TimeClockEntry($this->tenant, self::BEN, new \DateTimeImmutable('2026-11-17 17:00'));
+        $open     = new TimeClockEntry($this->tenant, self::BEN, new \DateTimeImmutable('2026-12-05 17:00'));
 
         $export = $this->aggregate([
-            $this->shift(self::ANNA, '2026-11-16 10:00', '2026-11-16 12:00'),
-            $this->shift(self::BEN,  '2026-11-16 08:00', '2026-11-16 20:00'), // 12 Std. — keine Warnung für Ausgenommene
+            $this->shift(self::ANNA, '2026-12-05 10:00', '2026-12-05 12:00'),
+            $this->shift(self::BEN,  '2026-12-05 08:00', '2026-12-05 20:00'), // 12 Std. — keine Warnung für Ausgenommene
             $open,
         ], $settings);
 
@@ -287,7 +302,7 @@ final class DatevPayrollExportTest extends TestCase
 
         $file = (new DatevLodasFileWriter())->write($export, $settings);
         $this->assertStringNotContainsString(';15;', $file);
-        $this->assertSame(1, substr_count($file, "1;01.11.2026;"));
+        $this->assertSame(1, substr_count($file, "1;01.12.2026;"));
     }
 
     public function testFehlendeLohnartBlockiertNurBetroffeneMitarbeiter(): void
@@ -296,8 +311,8 @@ final class DatevPayrollExportTest extends TestCase
         $settings = DatevExportSettings::create('1234567', '42', null, [self::ANNA => '14', self::BEN => '15'], [self::ANNA => '100']);
 
         $export = $this->aggregate([
-            $this->shift(self::ANNA, '2026-11-16 10:00', '2026-11-16 12:00'),
-            $this->shift(self::BEN,  '2026-11-16 10:00', '2026-11-16 12:00'),
+            $this->shift(self::ANNA, '2026-12-05 10:00', '2026-12-05 12:00'),
+            $this->shift(self::BEN,  '2026-12-05 10:00', '2026-12-05 12:00'),
         ], $settings);
 
         $this->assertFalse($export->isExportable());
@@ -308,7 +323,7 @@ final class DatevPayrollExportTest extends TestCase
     {
         $settings = DatevExportSettings::create('1234567', '42', '100', [], [], [self::ANNA]);
 
-        $export = $this->aggregate([$this->shift(self::ANNA, '2026-11-16 10:00', '2026-11-16 12:00')], $settings);
+        $export = $this->aggregate([$this->shift(self::ANNA, '2026-12-05 10:00', '2026-12-05 12:00')], $settings);
 
         $this->assertFalse($export->isExportable());
     }
@@ -348,11 +363,11 @@ final class DatevPayrollExportTest extends TestCase
     private function aggregate(array $entries, ?DatevExportSettings $settings = null, ?\DateTimeImmutable $now = null): \App\Module\Shift\Domain\Datev\PayrollExport
     {
         return (new PayrollAggregator())->aggregate(
-            PayrollPeriod::fromString('2026-11'),
+            PayrollPeriod::fromString('2026-12'),
             $settings ?? $this->settings(),
             $entries,
             [self::ANNA => 'Anna', self::BEN => 'Ben'],
-            $now ?? new \DateTimeImmutable('2026-12-05 12:00'),
+            $now ?? new \DateTimeImmutable('2027-01-05 12:00'),
         );
     }
 

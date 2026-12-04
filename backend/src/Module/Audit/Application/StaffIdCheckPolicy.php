@@ -11,6 +11,7 @@ use App\Module\Tenant\Domain\Entity\Tenant;
  * serverseitig — Gegenstück zu staffIdActionEnabled() im Admin-Frontend
  * (services/staff-id-check.service.ts). Beide müssen dieselben Regeln haben:
  *
+ *  - Aktionen mit Rechteprüfung   → immer aktiv (ALWAYS, s. u.)
  *  - Hauptschalter aus            → keine Aktion aktiv
  *  - `actions` fehlt (Alt-Config) → die vier ursprünglichen Reservierungs-Aktionen
  *  - sonst                        → genau die angehakten Aktionen
@@ -37,6 +38,18 @@ final class StaffIdCheckPolicy
         self::RESERVATION_NO_SHOW,
     ];
 
+    /**
+     * Schichtplan und Einstellungen prüfen Rechte der Person (Rechte-Matrix) —
+     * die Mitarbeiter-ID ist dort Pflicht und damit auch der Verlauf. Gegenstück
+     * zu ALWAYS_IDENTIFIED im Frontend; in der Auswahl stehen sie nicht mehr.
+     */
+    private const ALWAYS = [
+        self::SHIFT_EDIT,
+        self::SHIFT_SWAP,
+        self::PACKAGES_SAVE,
+        self::OPENING_HOURS_SAVE,
+    ];
+
     public function isEnabled(Tenant $tenant, string $check): bool
     {
         return self::isEnabledIn($tenant->getUiSettings()['staffIdCheck'] ?? null, $check);
@@ -45,6 +58,9 @@ final class StaffIdCheckPolicy
     /** Pure Variante für Tests und für Aufrufer, die die Settings schon in der Hand haben. */
     public static function isEnabledIn(mixed $config, string $check): bool
     {
+        if (in_array($check, self::ALWAYS, true)) {
+            return true;
+        }
         if (!is_array($config) || empty($config['enabled'])) {
             return false;
         }

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Api\Controller\Admin;
 
+use App\Module\Staff\Domain\Permission\StaffPermission;
+use App\Api\Security\Attribute\RequiresStaffPermission;
 use App\Api\Security\Attribute\RequiresAddon;
 use App\Messenger\Message\SendShiftPlanPdf;
 use App\Module\Audit\Application\AuditActorResolver;
@@ -11,11 +13,27 @@ use App\Module\Audit\Application\AuditLogger;
 use App\Module\Audit\Application\StaffIdCheckPolicy;
 use App\Module\Audit\Domain\Entity\AuditLogEntry;
 use App\Module\Shift\Application\Audit\ShiftAuditFormatter;
+use App\Module\Shift\Application\Command\PublishShiftWeek\PublishShiftWeekCommand;
+use App\Module\Shift\Application\Command\PublishShiftWeek\PublishShiftWeekHandler;
+use App\Module\Shift\Application\Query\CheckShiftPlanCompliance\CheckShiftPlanComplianceHandler;
+use App\Module\Shift\Application\Query\CheckShiftPlanCompliance\CheckShiftPlanComplianceQuery;
+use App\Module\Shift\Application\Query\ComparePlanWithTimeClock\ComparePlanWithTimeClockHandler;
+use App\Module\Shift\Application\Query\ComparePlanWithTimeClock\ComparePlanWithTimeClockQuery;
+use App\Module\Shift\Application\Query\GetShiftWeekPublication\GetShiftWeekPublicationHandler;
+use App\Module\Shift\Application\Query\GetShiftWeekPublication\GetShiftWeekPublicationQuery;
+use App\Module\Shift\Application\ShiftDateRange;
+use App\Module\Shift\Application\TimeClockEntryNotFound;
+use App\Module\Shift\Application\Command\ReportForgottenClockOut\ReportForgottenClockOutCommand;
+use App\Module\Shift\Application\Command\ReportForgottenClockOut\ReportForgottenClockOutHandler;
+use App\Module\Shift\Application\Command\ReviewTimeClockEntry\ReviewTimeClockEntryCommand;
+use App\Module\Shift\Application\Command\ReviewTimeClockEntry\ReviewTimeClockEntryHandler;
+use App\Module\Shift\Domain\Repository\TimeClockEntryRepositoryInterface;
 use App\Module\Shift\Application\Query\PrepareDatevExport\PrepareDatevExportHandler;
 use App\Module\Shift\Application\Query\PrepareDatevExport\PrepareDatevExportQuery;
 use App\Module\Shift\Domain\Datev\DatevExportSettings;
 use App\Module\Shift\Domain\Datev\PayrollLine;
 use App\Module\Shift\Infrastructure\Datev\DatevLodasFileWriter;
+use App\Module\Shift\Infrastructure\Persistence\TimeClockLock;
 use Symfony\Component\HttpFoundation\HeaderUtils;
 use App\Module\Shift\Domain\Entity\ShiftAvailability;
 use App\Module\Shift\Domain\Entity\ShiftEntry;
@@ -31,6 +49,7 @@ use App\Module\Staff\Domain\Entity\Staff;
 use App\Module\Tenant\Domain\Entity\Tenant;
 use App\Module\User\Domain\Entity\User;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -57,6 +76,13 @@ class ShiftPlanController extends AbstractController
         private readonly DatevLodasFileWriter $datevWriter,
         private readonly AuditActorResolver $actorResolver,
         private readonly AuditLogger $auditLogger,
+        private readonly CheckShiftPlanComplianceHandler $checkCompliance,
+        private readonly GetShiftWeekPublicationHandler $getPublication,
+        private readonly PublishShiftWeekHandler $publishWeek,
+        private readonly ComparePlanWithTimeClockHandler $comparePlanWithTimeClock,
+        private readonly ReviewTimeClockEntryHandler $reviewTimeClockEntry,
+        private readonly ReportForgottenClockOutHandler $reportForgottenClockOut,
+        private readonly TimeClockEntryRepositoryInterface $timeClockEntries,
     ) {}
 
     // ═══════════════════════════════════════════════════════════════════════
@@ -135,6 +161,7 @@ class ShiftPlanController extends AbstractController
 
     /** POST /api/v1/admin/shift-plan/shifts — upsert (employee+date eindeutig) */
     #[Route('/shifts', name: 'admin_shifts_upsert', methods: ['POST'])]
+    #[RequiresStaffPermission(StaffPermission::SCHICHTPLAN_BEARBEITEN)]
     public function upsertShift(Request $request, #[CurrentUser] User $user): JsonResponse
     {
         $tenant = $this->requireTenant($user);
@@ -170,6 +197,12 @@ class ShiftPlanController extends AbstractController
             'date'       => $date,
         ]);
 
+        // Kopieren per Drag & Drop / Schnellplanung: nur in eine FREIE Zelle. Ohne
+        // diese Prüfung würde ein paralleler Eintrag am anderen Gerät still überschrieben.
+        if ($shift !== null && ($data['if_absent'] ?? false) === true) {
+            return $this->occupiedTarget();
+        }
+
         $fmt    = $this->shiftFormatter($tenant);
         $before = $shift !== null ? $fmt->describe($shift) : null;
 
@@ -180,7 +213,12 @@ class ShiftPlanController extends AbstractController
             $this->em->persist($shift);
         }
 
-        $this->em->flush();
+        try {
+            $this->em->flush();
+        } catch (UniqueConstraintViolationException) {
+            // Zwei Geräte legen gleichzeitig in derselben Zelle an.
+            return $this->occupiedTarget();
+        }
 
         // Popup "Speichern" ohne Änderung → kein Eintrag.
         $after = $fmt->describe($shift);
@@ -197,6 +235,7 @@ class ShiftPlanController extends AbstractController
 
     /** POST /api/v1/admin/shift-plan/shifts/bulk — mehrere Schichten auf einmal */
     #[Route('/shifts/bulk', name: 'admin_shifts_bulk', methods: ['POST'])]
+    #[RequiresStaffPermission(StaffPermission::SCHICHTPLAN_BEARBEITEN)]
     public function bulkUpsertShifts(Request $request, #[CurrentUser] User $user): JsonResponse
     {
         $tenant = $this->requireTenant($user);
@@ -270,6 +309,7 @@ class ShiftPlanController extends AbstractController
 
     /** DELETE /api/v1/admin/shift-plan/shifts/{id} */
     #[Route('/shifts/{id}', name: 'admin_shifts_delete', methods: ['DELETE'])]
+    #[RequiresStaffPermission(StaffPermission::SCHICHTPLAN_BEARBEITEN)]
     public function deleteShift(string $id, Request $request, #[CurrentUser] User $user): JsonResponse
     {
         $tenant = $this->requireTenant($user);
@@ -295,6 +335,7 @@ class ShiftPlanController extends AbstractController
 
     /** PATCH /api/v1/admin/shift-plan/shifts/{id}/employee — Mitarbeiter tauschen */
     #[Route('/shifts/{id}/employee', name: 'admin_shifts_reassign', methods: ['PATCH'])]
+    #[RequiresStaffPermission(StaffPermission::SCHICHTPLAN_BEARBEITEN)]
     public function reassignShift(string $id, Request $request, #[CurrentUser] User $user): JsonResponse
     {
         $tenant = $this->requireTenant($user);
@@ -333,6 +374,158 @@ class ShiftPlanController extends AbstractController
         return $this->json($this->serializeShift($shift));
     }
 
+    /**
+     * PATCH /api/v1/admin/shift-plan/shifts/{id}/move — per Drag & Drop in eine
+     * andere Zelle (Mitarbeiter und/oder Tag). Die Zielzelle muss frei sein:
+     * Tauschen ist bewusst eine eigene, ausdrückliche Aktion (Tauschanfrage).
+     */
+    #[Route('/shifts/{id}/move', name: 'admin_shifts_move', methods: ['PATCH'])]
+    #[RequiresStaffPermission(StaffPermission::SCHICHTPLAN_BEARBEITEN)]
+    public function moveShift(string $id, Request $request, #[CurrentUser] User $user): JsonResponse
+    {
+        $tenant = $this->requireTenant($user);
+        if ($tenant === null) return $this->noTenant();
+
+        $shift = $this->resolveShift($id, $tenant);
+        if ($shift === null) {
+            return $this->json(['error' => 'Schicht nicht gefunden.'], Response::HTTP_NOT_FOUND);
+        }
+
+        $data = json_decode($request->getContent(), true) ?? [];
+        // Streng: createFromFormat nimmt auch "2027-3-1" oder "2027-02-30" (→ 02.03.) an.
+        $rawDate = (string) ($data['date'] ?? '');
+        $date    = \DateTimeImmutable::createFromFormat('!Y-m-d', $rawDate);
+        if ($date === false || $date->format('Y-m-d') !== $rawDate) {
+            return $this->json(['error' => 'Ungültiges Datum.'], Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+        $employeeId = $this->knownEmployeeId(trim((string) ($data['employee_id'] ?? '')), $tenant);
+        if ($employeeId === null) {
+            return $this->unknownEmployee();
+        }
+
+        $sameCell = $employeeId === $shift->getEmployeeId() && $date->format('Y-m-d') === $shift->getDate()->format('Y-m-d');
+        if ($sameCell) {
+            return $this->json($this->serializeShift($shift));
+        }
+
+        $occupied = $this->em->getRepository(ShiftEntry::class)->findOneBy([
+            'tenant' => $tenant, 'employeeId' => $employeeId, 'date' => $date,
+        ]);
+        if ($occupied !== null) {
+            return $this->occupiedTarget();
+        }
+
+        $fmt     = $this->shiftFormatter($tenant);
+        $before  = $fmt->describe($shift);
+        $oldDate = $shift->getDate();
+        $shift->moveTo($employeeId, $date);
+
+        try {
+            $this->em->flush();
+        } catch (UniqueConstraintViolationException) {
+            // Zwischen Prüfung und Speichern hat ein anderes Gerät die Zelle belegt.
+            return $this->occupiedTarget();
+        }
+
+        $this->auditShift($tenant, $user, $request, StaffIdCheckPolicy::SHIFT_EDIT, 'shift_moved',
+            ['shift' => ['from' => $before, 'to' => $fmt->describe($shift)]],
+            min($oldDate, $shift->getDate()),
+            max($oldDate, $shift->getDate()),
+        );
+
+        return $this->json($this->serializeShift($shift));
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════
+    // PRÜFUNG (Arbeitszeitgesetz, Minijob) · VERÖFFENTLICHUNG
+    // ═══════════════════════════════════════════════════════════════════════
+
+    /** GET /api/v1/admin/shift-plan/compliance?from=YYYY-MM-DD&to=YYYY-MM-DD */
+    #[Route('/compliance', name: 'admin_shift_compliance', methods: ['GET'])]
+    public function compliance(Request $request, #[CurrentUser] User $user): JsonResponse
+    {
+        $tenant = $this->requireTenant($user);
+        if ($tenant === null) return $this->noTenant();
+
+        try {
+            return $this->json(($this->checkCompliance)(new CheckShiftPlanComplianceQuery(
+                $tenant->getId()->toRfc4122(),
+                $request->query->getString('from'),
+                $request->query->getString('to'),
+            )));
+        } catch (\DomainException $e) {
+            return $this->json(['error' => $e->getMessage()], Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+    }
+
+    /** GET /api/v1/admin/shift-plan/publication?week=YYYY-MM-DD (Montag) */
+    #[Route('/publication', name: 'admin_shift_publication_get', methods: ['GET'])]
+    public function publication(Request $request, #[CurrentUser] User $user): JsonResponse
+    {
+        $tenant = $this->requireTenant($user);
+        if ($tenant === null) return $this->noTenant();
+
+        try {
+            return $this->json(($this->getPublication)(new GetShiftWeekPublicationQuery(
+                $tenant->getId()->toRfc4122(),
+                $request->query->getString('week'),
+            )));
+        } catch (\DomainException $e) {
+            return $this->json(['error' => $e->getMessage()], Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+    }
+
+    /**
+     * POST /api/v1/admin/shift-plan/publication — { week, notify }
+     * Woche veröffentlichen; betroffene Mitarbeiter bekommen ihre Einsätze per Mail.
+     */
+    #[Route('/publication', name: 'admin_shift_publication_publish', methods: ['POST'])]
+    #[RequiresStaffPermission(StaffPermission::SCHICHTPLAN_VEROEFFENTLICHEN)]
+    public function publish(Request $request, #[CurrentUser] User $user): JsonResponse
+    {
+        $tenant = $this->requireTenant($user);
+        if ($tenant === null) return $this->noTenant();
+
+        $data  = json_decode($request->getContent(), true) ?? [];
+        $week  = (string) ($data['week'] ?? '');
+        try {
+            $range = ShiftDateRange::week($week);
+        } catch (\DomainException $e) {
+            return $this->json(['error' => $e->getMessage()], Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+        $actor = $this->actorResolver->resolveFromRequest($user, $tenant, $request);
+
+        try {
+            $result = ($this->publishWeek)(new PublishShiftWeekCommand(
+                $tenant->getId()->toRfc4122(),
+                $week,
+                ($data['notify'] ?? true) !== false,
+                $actor->staffName ?? $actor->userLabel,
+            ));
+        } catch (\DomainException $e) {
+            return $this->json(['error' => $e->getMessage()], Response::HTTP_CONFLICT);
+        }
+
+        if (!$result->unchanged) {
+            $this->auditShift($tenant, $user, $request, StaffIdCheckPolicy::SHIFT_EDIT, 'plan_published',
+                [
+                    'week'     => ['from' => null, 'to' => $result->weekLabel],
+                    'notified' => ['from' => null, 'to' => count($result->notified)],
+                ],
+                $range->from,
+                $range->to,
+            );
+        }
+
+        return $this->json([
+            'first'    => $result->firstPublication,
+            'unchanged' => $result->unchanged,
+            'notified' => $result->notified,
+            'skipped'  => $result->skipped,
+            'status'   => ($this->getPublication)(new GetShiftWeekPublicationQuery($tenant->getId()->toRfc4122(), $week)),
+        ]);
+    }
+
     // ═══════════════════════════════════════════════════════════════════════
     // AVAILABILITY
     // ═══════════════════════════════════════════════════════════════════════
@@ -350,6 +543,7 @@ class ShiftPlanController extends AbstractController
 
     /** PUT /api/v1/admin/shift-plan/availability — upsert */
     #[Route('/availability', name: 'admin_shift_avail_upsert', methods: ['PUT'])]
+    #[RequiresStaffPermission(StaffPermission::SCHICHTPLAN_BEARBEITEN)]
     public function upsertAvailability(Request $request, #[CurrentUser] User $user): JsonResponse
     {
         $tenant = $this->requireTenant($user);
@@ -385,6 +579,7 @@ class ShiftPlanController extends AbstractController
 
     /** DELETE /api/v1/admin/shift-plan/availability/{employeeId}/{weekday} */
     #[Route('/availability/{employeeId}/{weekday}', name: 'admin_shift_avail_delete', methods: ['DELETE'])]
+    #[RequiresStaffPermission(StaffPermission::SCHICHTPLAN_BEARBEITEN)]
     public function deleteAvailability(string $employeeId, int $weekday, #[CurrentUser] User $user): JsonResponse
     {
         $tenant = $this->requireTenant($user);
@@ -422,6 +617,7 @@ class ShiftPlanController extends AbstractController
 
     /** POST /api/v1/admin/shift-plan/templates */
     #[Route('/templates', name: 'admin_shift_templates_create', methods: ['POST'])]
+    #[RequiresStaffPermission(StaffPermission::SCHICHTPLAN_BEARBEITEN)]
     public function createTemplate(Request $request, #[CurrentUser] User $user): JsonResponse
     {
         $tenant = $this->requireTenant($user);
@@ -444,6 +640,7 @@ class ShiftPlanController extends AbstractController
 
     /** DELETE /api/v1/admin/shift-plan/templates/{id} */
     #[Route('/templates/{id}', name: 'admin_shift_templates_delete', methods: ['DELETE'])]
+    #[RequiresStaffPermission(StaffPermission::SCHICHTPLAN_BEARBEITEN)]
     public function deleteTemplate(string $id, #[CurrentUser] User $user): JsonResponse
     {
         $tenant = $this->requireTenant($user);
@@ -480,6 +677,7 @@ class ShiftPlanController extends AbstractController
 
     /** PUT /api/v1/admin/shift-plan/settings */
     #[Route('/settings', name: 'admin_shift_settings_put', methods: ['PUT'])]
+    #[RequiresStaffPermission(StaffPermission::SCHICHTPLAN_BEARBEITEN)]
     public function saveSettings(Request $request, #[CurrentUser] User $user): JsonResponse
     {
         $tenant = $this->requireTenant($user);
@@ -506,6 +704,9 @@ class ShiftPlanController extends AbstractController
         if (isset($data['break_gap_threshold_minutes'])) {
             $s->setBreakGapThresholdMinutes((int) $data['break_gap_threshold_minutes']);
         }
+        if (isset($data['auto_close_after_minutes'])) {
+            $s->setAutoCloseAfterMinutes((int) $data['auto_close_after_minutes']);
+        }
 
         $this->em->flush();
         return $this->json($this->serializeSettings($s));
@@ -528,6 +729,7 @@ class ShiftPlanController extends AbstractController
 
     /** PUT /api/v1/admin/shift-plan/wages/{employeeId} */
     #[Route('/wages/{employeeId}', name: 'admin_shift_wages_upsert', methods: ['PUT'])]
+    #[RequiresStaffPermission(StaffPermission::SCHICHTPLAN_BEARBEITEN)]
     public function upsertWage(string $employeeId, Request $request, #[CurrentUser] User $user): JsonResponse
     {
         $tenant = $this->requireTenant($user);
@@ -548,17 +750,21 @@ class ShiftPlanController extends AbstractController
         $wage = $this->em->getRepository(ShiftWage::class)->findOneBy([
             'tenant' => $tenant, 'employeeId' => $employeeId,
         ]);
-
-        if ($rate === 0.0) {
-            if ($wage !== null) { $this->em->remove($wage); $this->em->flush(); }
-            return $this->json(['ok' => true]);
-        }
+        // Fehlt "minijob" (ältere Aufrufer), bleibt das bisherige Kennzeichen erhalten.
+        $minijob = array_key_exists('minijob', $data) ? (bool) $data['minijob'] : ($wage?->isMinijob() ?? false);
 
         if ($wage !== null) {
             $wage->setHourlyRate($rate);
+            $wage->setMinijob($minijob);
         } else {
-            $wage = new ShiftWage($tenant, $employeeId, $rate);
+            $wage = new ShiftWage($tenant, $employeeId, $rate, $minijob);
             $this->em->persist($wage);
+        }
+
+        if ($wage->isEmpty()) {
+            $this->em->remove($wage);
+            $this->em->flush();
+            return $this->json(['ok' => true]);
         }
 
         $this->em->flush();
@@ -594,7 +800,7 @@ class ShiftPlanController extends AbstractController
         // "offenen Eintrag prüfen" und "neuen Eintrag anlegen" überholen.
         // MySQL GET_LOCK() erlaubt max. 64 Zeichen — zwei volle UUIDs passen nicht rein,
         // daher gehasht.
-        $lockName     = 'time_clock:' . substr(sha1($tenant->getId()->toRfc4122() . ':' . $employeeId), 0, 16);
+        $lockName     = TimeClockLock::nameFor($tenant->getId()->toRfc4122(), $employeeId);
         $lockAcquired = (int) $this->dbal->fetchOne('SELECT GET_LOCK(?, ?)', [$lockName, 5]);
         if ($lockAcquired !== 1) {
             $this->logger->error('Konnte Zeiterfassungs-Lock nicht erhalten (Timeout)', [
@@ -627,7 +833,16 @@ class ShiftPlanController extends AbstractController
             $this->findOrCreateSettings($tenant)->getBreakGapThresholdMinutes(),
         );
 
-        return $this->json($this->serializeTimeClockEntry($entry, $staff->getName(), $violations), Response::HTTP_CREATED);
+        // Vergessenes Ausstempeln (letzte 14 Tage, noch unbeantwortet)? Dann fragt das
+        // Kiosk gleich nach der tatsächlichen Zeit (POST /time-clock/entries/{id}/report-clock-out).
+        // Älteres klärt die Leitung in der Prüfung — nach Wochen erinnert sich niemand genau.
+        $previous = $this->timeClockEntries->findLatestAwaitingSelfReport($tenant->getId(), $employeeId, $entry->getClockInAt()->modify('-14 days'));
+        $askFor   = $previous !== null ? $this->serializeTimeClockEntry($previous, $staff->getName()) : null;
+
+        return $this->json(
+            $this->serializeTimeClockEntry($entry, $staff->getName(), $violations) + ['previous_needs_review' => $askFor],
+            Response::HTTP_CREATED,
+        );
     }
 
     /** POST /api/v1/admin/shift-plan/time-clock/check-out — { employee_id, note? } */
@@ -648,7 +863,7 @@ class ShiftPlanController extends AbstractController
 
         // Gleicher Lock-Namensraum wie in checkIn() — nur für diesen einen Mitarbeiter,
         // andere Mitarbeiter checken unabhängig davon parallel ein/aus (s. Kommentar dort).
-        $lockName     = 'time_clock:' . substr(sha1($tenant->getId()->toRfc4122() . ':' . $employeeId), 0, 16);
+        $lockName     = TimeClockLock::nameFor($tenant->getId()->toRfc4122(), $employeeId);
         $lockAcquired = (int) $this->dbal->fetchOne('SELECT GET_LOCK(?, ?)', [$lockName, 5]);
         if ($lockAcquired !== 1) {
             $this->logger->error('Konnte Zeiterfassungs-Lock nicht erhalten (Timeout)', [
@@ -722,7 +937,7 @@ class ShiftPlanController extends AbstractController
 
         // Gleicher Lock-Namensraum wie checkIn()/checkOut() — nur für diesen einen
         // Mitarbeiter, andere Mitarbeiter sind unabhängig davon.
-        $lockName     = 'time_clock:' . substr(sha1($tenant->getId()->toRfc4122() . ':' . $employeeId), 0, 16);
+        $lockName     = TimeClockLock::nameFor($tenant->getId()->toRfc4122(), $employeeId);
         $lockAcquired = (int) $this->dbal->fetchOne('SELECT GET_LOCK(?, ?)', [$lockName, 5]);
         if ($lockAcquired !== 1) {
             $this->logger->error('Konnte Zeiterfassungs-Lock nicht erhalten (Timeout)', [
@@ -826,6 +1041,7 @@ class ShiftPlanController extends AbstractController
         $qb = $this->em->createQueryBuilder()
             ->select('e')->from(TimeClockEntry::class, 'e')
             ->where('e.tenant = :tenant')
+            ->andWhere('e.deletedAt IS NULL') // gelöschte Fehlstempelungen zählen nicht (s. deleted_entries)
             ->setParameter('tenant', $tenant->getId(), UuidType::NAME)
             ->orderBy('e.clockInAt', 'ASC');
 
@@ -875,6 +1091,19 @@ class ShiftPlanController extends AbstractController
                 ),
                 $entries,
             ),
+            // Gelöschte Fehlstempelungen im Zeitraum — nur als Nachweis (durchgestrichen
+            // in den Schicht-Details), nie in Summen. Gleiche Sichtbarkeit wie die Einträge.
+            'deleted_entries' => array_map(
+                fn(TimeClockEntry $e) => $this->serializeTimeClockEntry($e, $names[$e->getEmployeeId()] ?? '—'),
+                array_values(array_filter(
+                    $this->timeClockEntries->findDeletedByTenantAndClockInRange(
+                        $tenant->getId(),
+                        new \DateTimeImmutable(($from !== '' ? $from : '1970-01-01') . ' 00:00:00'),
+                        new \DateTimeImmutable(($to !== '' ? $to : '2999-12-31') . ' 23:59:59'),
+                    ),
+                    fn(TimeClockEntry $e) => $this->canSeeAllTimeClock($tenant, $viewer) || $e->getEmployeeId() === $viewer->getId()->toRfc4122(),
+                )),
+            ),
             'summary' => array_map(
                 fn(string $employeeId, array $s) => [
                     'employee_id'   => $employeeId,
@@ -886,6 +1115,162 @@ class ShiftPlanController extends AbstractController
                 array_values($summary),
             ),
         ]);
+    }
+
+    /**
+     * GET /api/v1/admin/shift-plan/time-clock/plan-vs-actual?from=…&to=…&employeeNumber=…
+     * Soll (Schichtplan) vs. Ist (Stempeluhr) pro Mitarbeiter und Tag. Gleiche
+     * Sichtbarkeitsregel wie der Report: ohne gültige Mitarbeiter-Nummer nichts,
+     * ohne Recht "alle Mitarbeiter" nur die eigenen Zeilen.
+     */
+    #[Route('/time-clock/plan-vs-actual', name: 'admin_time_clock_plan_vs_actual', methods: ['GET'])]
+    public function planVsActual(Request $request, #[CurrentUser] User $user): JsonResponse
+    {
+        $tenant = $this->requireTenant($user);
+        if ($tenant === null) return $this->noTenant();
+
+        $viewer = $this->findViewerByNumber($tenant, (int) $request->query->get('employeeNumber', 0));
+        if ($viewer === null) {
+            return $this->json(['error' => 'Mitarbeiter-Nummer unbekannt.'], Response::HTTP_FORBIDDEN);
+        }
+        $all = $this->canSeeAllTimeClock($tenant, $viewer);
+
+        try {
+            $rows = ($this->comparePlanWithTimeClock)(new ComparePlanWithTimeClockQuery(
+                $tenant->getId()->toRfc4122(),
+                $request->query->getString('from'),
+                $request->query->getString('to'),
+                $all ? null : $viewer->getId()->toRfc4122(),
+            ));
+        } catch (\DomainException $e) {
+            return $this->json(['error' => $e->getMessage()], Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+
+        return $this->json(['scope' => $all ? 'all' : 'own', 'rows' => $rows]);
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════
+    // VERGESSENES AUSSTEMPELN: Prüfen · Korrigieren · Selbstauskunft
+    // ═══════════════════════════════════════════════════════════════════════
+
+    /**
+     * GET /api/v1/admin/shift-plan/time-clock/review?employeeNumber=…
+     * Zu prüfende Einträge (automatisch beendet) — nur für Personen mit der
+     * Berechtigung "zeiterfassung.korrigieren"; sonst leer mit can_review=false.
+     */
+    #[Route('/time-clock/review', name: 'admin_time_clock_review_list', methods: ['GET'])]
+    public function timeClockReviewList(Request $request, #[CurrentUser] User $user): JsonResponse
+    {
+        $tenant = $this->requireTenant($user);
+        if ($tenant === null) return $this->noTenant();
+
+        $viewer = $this->findViewerByNumber($tenant, (int) $request->query->get('employeeNumber', 0));
+        if ($viewer === null || !$this->canCorrectTimeClock($tenant, $viewer)) {
+            return $this->json(['can_review' => false, 'entries' => []]);
+        }
+
+        $names = $this->staffNameMap($tenant);
+
+        return $this->json([
+            'can_review' => true,
+            'entries'    => array_map(
+                fn (TimeClockEntry $e) => $this->serializeTimeClockEntry($e, $names[$e->getEmployeeId()] ?? '—'),
+                $this->timeClockEntries->findNeedingReview($tenant->getId()),
+            ),
+        ]);
+    }
+
+    /**
+     * POST /api/v1/admin/shift-plan/time-clock/entries/{id}/review
+     * { employeeNumber, action: confirm|correct, clock_in?, clock_out?, reason? }
+     */
+    #[Route('/time-clock/entries/{id}/review', name: 'admin_time_clock_review', methods: ['POST'])]
+    public function timeClockReview(string $id, Request $request, #[CurrentUser] User $user): JsonResponse
+    {
+        $tenant = $this->requireTenant($user);
+        if ($tenant === null) return $this->noTenant();
+
+        $data   = json_decode($request->getContent(), true) ?? [];
+        $viewer = $this->findViewerByNumber($tenant, (int) ($data['employeeNumber'] ?? 0));
+        if ($viewer === null || !$this->canCorrectTimeClock($tenant, $viewer)) {
+            return $this->json(['error' => 'Keine Berechtigung, Zeiten zu prüfen oder zu korrigieren.'], Response::HTTP_FORBIDDEN);
+        }
+
+        try {
+            $entry = ($this->reviewTimeClockEntry)(new ReviewTimeClockEntryCommand(
+                $tenant->getId()->toRfc4122(),
+                $id,
+                (string) ($data['action'] ?? ''),
+                $viewer->getName(),
+                $this->parseLocalDateTime($data['clock_in'] ?? null),
+                $this->parseLocalDateTime($data['clock_out'] ?? null),
+                isset($data['reason']) ? (string) $data['reason'] : null,
+            ));
+        } catch (TimeClockEntryNotFound $e) {
+            return $this->json(['error' => $e->getMessage()], Response::HTTP_NOT_FOUND);
+        } catch (\DomainException $e) {
+            return $this->json(['error' => $e->getMessage()], Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+
+        $this->logger->info('Stempel-Eintrag geprüft', [
+            'tenant' => $tenant->getId()->toRfc4122(), 'entry' => $id,
+            'action' => $data['action'] ?? null, 'by' => $viewer->getEmployeeNumber(),
+        ]);
+
+        return $this->json($this->serializeTimeClockEntry($entry, $this->staffNameMap($tenant)[$entry->getEmployeeId()] ?? '—'));
+    }
+
+    /**
+     * POST /api/v1/admin/shift-plan/time-clock/entries/{id}/report-clock-out
+     * { employee_id, clock_out } — Angabe des Mitarbeiters beim nächsten Einstempeln.
+     * Gleiche Vertrauensstufe wie das Ein-/Auschecken selbst (Kiosk, Mitarbeiter-ID).
+     */
+    #[Route('/time-clock/entries/{id}/report-clock-out', name: 'admin_time_clock_report_clock_out', methods: ['POST'])]
+    public function timeClockReportClockOut(string $id, Request $request, #[CurrentUser] User $user): JsonResponse
+    {
+        $tenant = $this->requireTenant($user);
+        if ($tenant === null) return $this->noTenant();
+
+        $data  = json_decode($request->getContent(), true) ?? [];
+        $staff = $this->resolveStaff(trim((string) ($data['employee_id'] ?? '')), $tenant);
+        if ($staff === null) {
+            return $this->json(['error' => 'Mitarbeiter nicht gefunden.'], Response::HTTP_NOT_FOUND);
+        }
+        $clockOut = $this->parseLocalDateTime($data['clock_out'] ?? null);
+        if ($clockOut === null) {
+            return $this->json(['error' => 'Bitte eine gültige Uhrzeit angeben.'], Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+
+        try {
+            $entry = ($this->reportForgottenClockOut)(new ReportForgottenClockOutCommand(
+                $tenant->getId()->toRfc4122(), $id, $staff->getId()->toRfc4122(), $staff->getName(), $clockOut,
+            ));
+        } catch (TimeClockEntryNotFound $e) {
+            return $this->json(['error' => $e->getMessage()], Response::HTTP_NOT_FOUND);
+        } catch (\DomainException $e) {
+            return $this->json(['error' => $e->getMessage()], Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+
+        return $this->json($this->serializeTimeClockEntry($entry, $staff->getName()));
+    }
+
+    private function parseLocalDateTime(mixed $value): ?\DateTimeImmutable
+    {
+        if (!is_string($value) || $value === '') return null;
+        $d = \DateTimeImmutable::createFromFormat('!Y-m-d\TH:i', $value);
+        if ($d !== false && $d->format('Y-m-d\TH:i') === $value) return $d;
+        $d = \DateTimeImmutable::createFromFormat(\DateTimeInterface::ATOM, $value);
+        return $d === false ? null : $d->setTimezone(new \DateTimeZone(date_default_timezone_get()));
+    }
+
+    /**
+     * Zeiten prüfen/korrigieren: Admin immer, sonst Berechtigung
+     * 'zeiterfassung.korrigieren' aus der Rechte-Matrix (Tenant-uiSettings) —
+     * Default wie im Frontend (PermissionsService): Manager ja, Staff nein.
+     */
+    private function canCorrectTimeClock(Tenant $tenant, Staff $viewer): bool
+    {
+        return StaffPermission::allows($tenant->getUiSettings()['permissions'] ?? [], $viewer->getRole(), StaffPermission::ZEITERFASSUNG_KORRIGIEREN);
     }
 
     // ═══════════════════════════════════════════════════════════════════════
@@ -1119,6 +1504,7 @@ class ShiftPlanController extends AbstractController
 
     /** PATCH /api/v1/admin/shift-plan/swaps/{id} */
     #[Route('/swaps/{id}', name: 'admin_shift_swaps_update', methods: ['PATCH'])]
+    #[RequiresStaffPermission(StaffPermission::SCHICHTPLAN_BEARBEITEN)]
     public function updateSwap(string $id, Request $request, #[CurrentUser] User $user): JsonResponse
     {
         $tenant = $this->requireTenant($user);
@@ -1177,6 +1563,7 @@ class ShiftPlanController extends AbstractController
 
     /** POST /api/v1/admin/shift-plan/send-pdf — im Browser erzeugtes PDF an Mitarbeiter mailen */
     #[Route('/send-pdf', name: 'admin_shift_plan_send_pdf', methods: ['POST'])]
+    #[RequiresStaffPermission(StaffPermission::SCHICHTPLAN_VEROEFFENTLICHEN)]
     public function sendPdf(Request $request, #[CurrentUser] User $user): JsonResponse
     {
         $tenant = $this->requireTenant($user);
@@ -1308,6 +1695,11 @@ class ShiftPlanController extends AbstractController
         return $ids;
     }
 
+    private function occupiedTarget(): JsonResponse
+    {
+        return $this->json(['error' => 'In dieser Zelle ist bereits eine Schicht eingetragen.'], Response::HTTP_CONFLICT);
+    }
+
     private function unknownEmployee(): JsonResponse
     {
         return $this->json(['error' => 'Mitarbeiter nicht gefunden. Bitte die Seite neu laden.'], Response::HTTP_UNPROCESSABLE_ENTITY);
@@ -1339,15 +1731,13 @@ class ShiftPlanController extends AbstractController
      * Admin darf immer alle Zeiterfassungs-Werte sehen (hart, wie überall sonst
      * in der Berechtigungs-Matrix). Für andere Rollen entscheidet die im
      * Superadmin/Rechte-Bereich gepflegte Berechtigung
-     * 'zeiterfassung.alle_mitarbeiter' (Default false, s. PermissionsService
-     * im Frontend) — kommt aus tenant.uiSettings.permissions, nie vom Client.
+     * 'zeiterfassung.alle_mitarbeiter' — kommt aus tenant.uiSettings.permissions,
+     * nie vom Client. Default wie in der Matrix angezeigt (StaffPermission):
+     * vorher galt hier für Manager "nein", obwohl die Matrix "ja" zeigte.
      */
     private function canSeeAllTimeClock(Tenant $tenant, Staff $viewer): bool
     {
-        if ($viewer->getRole() === 'admin') return true;
-
-        $permissions = $tenant->getUiSettings()['permissions'] ?? [];
-        return (bool) ($permissions[$viewer->getRole()]['zeiterfassung.alle_mitarbeiter'] ?? false);
+        return StaffPermission::allows($tenant->getUiSettings()['permissions'] ?? [], $viewer->getRole(), StaffPermission::ZEITERFASSUNG_ALLE);
     }
 
     private function durationMinutes(TimeClockEntry $e): int
@@ -1397,6 +1787,7 @@ class ShiftPlanController extends AbstractController
             'user_shifts'               => $s->getUserShifts(),
             'guests_per_staff_per_hour' => $s->getGuestsPerStaffPerHour(),
             'break_gap_threshold_minutes' => $s->getBreakGapThresholdMinutes(),
+            'auto_close_after_minutes'    => $s->getAutoCloseAfterMinutes(),
         ];
     }
 
@@ -1436,6 +1827,7 @@ class ShiftPlanController extends AbstractController
             'id'          => $w->getId()->toRfc4122(),
             'employee_id' => $w->getEmployeeId(),
             'hourly_rate' => $w->getHourlyRate(),
+            'minijob'     => $w->isMinijob(),
         ];
     }
 
@@ -1460,6 +1852,13 @@ class ShiftPlanController extends AbstractController
                 $e->getPauses(),
             ),
             'violations'     => $violations,
+            // Vergessenes Ausstempeln / Prüfung (TimeClockEntry::autoClose ff.)
+            'auto_closed_at'     => $e->getAutoClosedAt()?->format(\DateTimeInterface::ATOM),
+            'auto_close_reason'  => $e->getAutoCloseReason(),
+            'review_status'      => $e->getReviewStatus(),
+            'self_reported_clock_out_at' => $e->getSelfReportedClockOutAt()?->format(\DateTimeInterface::ATOM),
+            'corrections'        => $e->getCorrections(),
+            'deleted_at'         => $e->getDeletedAt()?->format(\DateTimeInterface::ATOM),
         ];
     }
 
@@ -1475,6 +1874,7 @@ class ShiftPlanController extends AbstractController
             ->where('e.tenant = :tenant')
             ->andWhere('e.employeeId = :employeeId')
             ->andWhere('e.clockOutAt IS NOT NULL')
+            ->andWhere('e.deletedAt IS NULL')
             ->andWhere('e.clockInAt < :beforeClockIn')
             ->setParameter('tenant', $tenant->getId(), UuidType::NAME)
             ->setParameter('employeeId', $employeeId)

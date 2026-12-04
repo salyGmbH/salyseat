@@ -1,0 +1,13 @@
+{# Eigene Einträge der Woche als Zeilen — leer = nicht (mehr) eingeplant. #}
+{% set intro = is_update
+    ? 'dein Schichtplan für ' ~ week_label ~ ' bei ' ~ venue_name ~ ' wurde geändert. So sieht er jetzt aus:'
+    : 'der Schichtplan für ' ~ week_label ~ ' bei ' ~ venue_name ~ ' ist da. Deine Einsätze:' %}
+{% include 'email/_layout.html.twig' with {
+    heading_title: is_update ? 'Schichtplan geändert' : 'Schichtplan',
+    fixed_lines: [intro, ''] | merge(lines is empty ? ['Für diese Woche bist du aktuell nicht eingeplant.'] : lines),
+    show_details: false,
+    mail_content: null,
+    design:    design,
+    social:    social,
+    header_image: header_image,
+} %}

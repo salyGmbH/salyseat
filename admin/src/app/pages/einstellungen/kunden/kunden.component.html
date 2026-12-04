@@ -36,7 +36,7 @@
     <div class="birthday-alert__text">
       <strong>{{ 'kunden.birthday_today' | translate }}</strong>
       @for (g of birthdayGuests(); track g.id; let last = $last) {
-        <span class="birthday-alert__name" (click)="openEdit(g)">{{ g.name }}</span>@if (!last) { <span>, </span> }
+        <span class="birthday-alert__name" (click)="openEdit(g)">{{ g.name || g.email }}</span>@if (!last) { <span>, </span> }
       }
     </div>
   </div>
@@ -56,7 +56,7 @@
     <div class="birthday-alert__text">
       <strong>{{ 'kunden.anniversary_today' | translate }}</strong>
       @for (g of weddingGuests(); track g.id; let last = $last) {
-        <span class="birthday-alert__name" (click)="openEdit(g)">{{ g.name }}</span>@if (!last) { <span>, </span> }
+        <span class="birthday-alert__name" (click)="openEdit(g)">{{ g.name || g.email }}</span>@if (!last) { <span>, </span> }
       }
     </div>
   </div>
@@ -70,14 +70,26 @@
     <div class="guest-topbar__left">
       <h2 class="guest-topbar__title">{{ 'kunden.all_customers' | translate }}</h2>
       @if (!loading()) {
-        <span class="guest-count">
-          {{ filteredGuests().length }}
-          @if (activeFilter() !== 'alle') { <span class="guest-count__of">von {{ total() }}</span> }
-          {{ 'kunden.entries' | translate }}
-        </span>
+        @if (loadingMore()) {
+          <!-- Noch nicht alle Gäste da → Zähler/Filter sind vorläufig -->
+          <span class="guest-count guest-count--loading">
+            <span class="spinner spinner--xs"></span>
+            {{ 'kunden.loading_progress' | translate: { loaded: guests().length, total: total() } }}
+          </span>
+        } @else {
+          <span class="guest-count">
+            {{ filteredGuests().length }}
+            @if (activeFilter() !== 'alle') { <span class="guest-count__of">von {{ total() }}</span> }
+            {{ 'kunden.entries' | translate }}
+          </span>
+        }
       }
     </div>
 
+    <div class="guest-topbar__right">
+    <button type="button" class="guest-import-btn" (click)="openImport()">
+      <mat-icon>upload_file</mat-icon> {{ 'kunden_import.open' | translate }}
+    </button>
     <div class="guest-search">
       <mat-icon class="guest-search__icon">search</mat-icon>
       <input
@@ -93,7 +105,12 @@
         </button>
       }
     </div>
+    </div>
   </div>
+
+  @if (importDenied()) {
+    <div class="guest-import-denied"><mat-icon>lock</mat-icon> {{ importDenied() }}</div>
+  }
 
   <!-- ── Filter-Chips ─────────────────────────────────────────────────────── -->
   <div class="filter-chips-row">
@@ -197,7 +214,15 @@
     </div>
   }
 
-  @if (!loading() && filteredGuests().length === 0) {
+  @if (loadError()) {
+    <div class="guest-load-error">
+      <mat-icon>error_outline</mat-icon>
+      <span>{{ loadError() }}</span>
+      <button type="button" (click)="loadGuests()">{{ 'kunden.retry' | translate }}</button>
+    </div>
+  }
+
+  @if (!loading() && filteredGuests().length === 0 && !loadingMore()) {
     <div class="guest-empty">
       <mat-icon>{{ activeFilter() === 'alle' ? 'person_off' : 'filter_list_off' }}</mat-icon>
       <p>{{ activeFilter() === 'alle' ? ('kunden.no_customers' | translate) : ('kunden.no_filter_results' | translate) }}</p>
@@ -221,7 +246,7 @@
           </tr>
         </thead>
         <tbody>
-          @for (g of filteredGuests(); track g.id) {
+          @for (g of visibleGuests(); track g.id) {
             <tr [class.row--blocked]="g.blocked" (click)="openEdit(g)" class="row--clickable">
               <!-- Gast -->
               <td>
@@ -231,10 +256,10 @@
                       <circle cx="20" cy="15" r="7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
                       <path d="M6 36c0-7.732 6.268-14 14-14s14 6.268 14 14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
                     </svg>
-                    <span class="guest-avatar__initials">{{ initials(g.name) }}</span>
+                    <span class="guest-avatar__initials">{{ initials(g.name || g.email) }}</span>
                   </div>
                   <div class="guest-info">
-                    <span class="guest-name">{{ g.name }}</span>
+                    <span class="guest-name">{{ g.name || g.email }}</span>
                     @if (g.internal_notes) {
                       <span class="guest-notes">{{ g.internal_notes }}</span>
                     }
@@ -341,6 +366,19 @@
         </tbody>
       </table>
     </div>
+
+    <!-- Infinite Scroll: Sentinel löst showMore() aus, Button als Fallback -->
+    @if (hasMoreVisible()) {
+      <div #scrollSentinel class="guest-more">
+        <button type="button" class="guest-more__btn" (click)="showMore()">
+          {{ 'kunden.show_more' | translate: { shown: visibleGuests().length, total: filteredGuests().length } }}
+        </button>
+      </div>
+    } @else if (loadingMore()) {
+      <div class="guest-more guest-more--loading">
+        <span class="spinner spinner--xs"></span> {{ 'kunden.loading_rest' | translate }}
+      </div>
+    }
   }
 
 </div>
@@ -360,10 +398,10 @@
         <!-- Avatar + Name -->
         <div class="sidebar-hero">
           <div class="profile-avatar" [class.profile-avatar--blocked]="editTarget()?.blocked">
-            {{ initials(editTarget()?.name ?? '') }}
+            {{ initials(editTarget()?.name || editTarget()?.email || '') }}
           </div>
           <div class="sidebar-hero__info">
-            <h3 class="profile-name">{{ editTarget()?.name }}</h3>
+            <h3 class="profile-name">{{ editTarget()?.name || editTarget()?.email }}</h3>
             <div class="profile-badges">
               @if (editTarget()?.blocked) {
                 <span class="profile-badge profile-badge--blocked"><mat-icon>block</mat-icon> {{ 'kunden.blocked_label' | translate }}</span>
@@ -1021,4 +1059,8 @@
       </button>
     </div>
   </div>
+}
+
+@if (importOpen()) {
+  <app-kunden-import (closed)="importOpen.set(false)" (imported)="loadGuests()"></app-kunden-import>
 }

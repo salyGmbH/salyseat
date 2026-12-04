@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Api\Controller\Admin;
 
+use App\Api\Security\Attribute\RequiresStaffPermission;
+use App\Module\Staff\Domain\Permission\StaffPermission;
 use App\Module\Tenant\Application\TenantEntitlements;
 use App\Module\Tenant\Domain\Entity\Tenant;
 use App\Module\Tour\Application\TourSceneManager;
@@ -53,6 +55,7 @@ class TourController extends AbstractController
 
     /** Multipart: image (Panorama), preview (Vorschau, im Browser erzeugt), name. */
     #[Route('/venues/{venueId}/scenes', name: 'admin_tour_scenes_create', methods: ['POST'])]
+    #[RequiresStaffPermission(StaffPermission::EINSTELLUNGEN_GAESTE)]
     public function create(string $venueId, Request $request, #[CurrentUser] User $user): JsonResponse
     {
         $venue = $this->venueFor($user, $venueId);
@@ -77,6 +80,7 @@ class TourController extends AbstractController
 
     /** JSON {ids: [...]} in neuer Reihenfolge. */
     #[Route('/venues/{venueId}/order', name: 'admin_tour_scenes_order', methods: ['PUT'])]
+    #[RequiresStaffPermission(StaffPermission::EINSTELLUNGEN_GAESTE)]
     public function reorder(string $venueId, Request $request, #[CurrentUser] User $user): JsonResponse
     {
         $venue = $this->venueFor($user, $venueId);
@@ -94,6 +98,7 @@ class TourController extends AbstractController
 
     /** Teil-Update: name, initialYaw/initialPitch, links, tableMarkers, isStart. */
     #[Route('/scenes/{id}', name: 'admin_tour_scenes_update', methods: ['PATCH'])]
+    #[RequiresStaffPermission(StaffPermission::EINSTELLUNGEN_GAESTE)]
     public function update(string $id, Request $request, #[CurrentUser] User $user): JsonResponse
     {
         $scene = $this->sceneFor($user, $id);
@@ -116,6 +121,7 @@ class TourController extends AbstractController
     }
 
     #[Route('/scenes/{id}', name: 'admin_tour_scenes_delete', methods: ['DELETE'])]
+    #[RequiresStaffPermission(StaffPermission::EINSTELLUNGEN_GAESTE)]
     public function delete(string $id, #[CurrentUser] User $user): JsonResponse
     {
         $scene = $this->sceneFor($user, $id);

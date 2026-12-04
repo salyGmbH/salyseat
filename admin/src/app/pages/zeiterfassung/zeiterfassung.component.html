@@ -61,22 +61,39 @@
     </div>
   }
 
+  <!-- Vergessenes Ausstempeln: vom System beendete Einträge warten auf Prüfung -->
+  @if (canReview() && reviewEntries().length > 0) {
+    <div class="ze-review-banner">
+      <mat-icon>pending_actions</mat-icon>
+      <span>{{ (reviewEntries().length === 1 ? 'zeiterfassung.review_banner_one' : 'zeiterfassung.review_banner_other') | translate:{ n: reviewEntries().length } }}</span>
+      <button type="button" class="ze-review-banner__btn" (click)="reviewOpen.set(true)">{{ 'zeiterfassung.review_open' | translate }}</button>
+    </div>
+  }
+
   <!-- ── Kennzahlen ───────────────────────────────────────────────────── -->
+  <!-- Kompakte Kacheln: Symbol links, Wert + Beschriftung rechts (statt
+       drei großer zentrierter Kästen mit viel Leerraum). -->
   <div class="ze-stats">
-    <div class="ze-stat">
+    <div class="ze-stat ze-stat--live">
       <span class="ze-stat__icon"><mat-icon>groups</mat-icon></span>
-      <span class="ze-stat__value">{{ liveEntries().length }}</span>
-      <span class="ze-stat__label">{{ 'zeiterfassung.stat_live' | translate }}</span>
+      <span class="ze-stat__text">
+        <span class="ze-stat__value">{{ liveEntries().length }}</span>
+        <span class="ze-stat__label">{{ 'zeiterfassung.stat_live' | translate }}</span>
+      </span>
     </div>
-    <div class="ze-stat">
+    <div class="ze-stat ze-stat--total">
       <span class="ze-stat__icon"><mat-icon>schedule</mat-icon></span>
-      <span class="ze-stat__value">{{ formatDuration(totalMinutes()) }}</span>
-      <span class="ze-stat__label">{{ 'zeiterfassung.stat_total' | translate }}</span>
+      <span class="ze-stat__text">
+        <span class="ze-stat__value">{{ formatDuration(totalMinutes()) }}</span>
+        <span class="ze-stat__label">{{ 'zeiterfassung.stat_total' | translate }}</span>
+      </span>
     </div>
-    <div class="ze-stat">
+    <div class="ze-stat ze-stat--avg">
       <span class="ze-stat__icon"><mat-icon>trending_up</mat-icon></span>
-      <span class="ze-stat__value">{{ formatDuration(avgMinutesPerDay()) }}</span>
-      <span class="ze-stat__label">{{ 'zeiterfassung.stat_avg_day' | translate }}</span>
+      <span class="ze-stat__text">
+        <span class="ze-stat__value">{{ formatDuration(avgMinutesPerDay()) }}</span>
+        <span class="ze-stat__label">{{ 'zeiterfassung.stat_avg_day' | translate }}</span>
+      </span>
     </div>
   </div>
 
@@ -136,7 +153,9 @@
         <div class="ze-live-list">
           @for (e of liveEntries(); track e.id) {
             <div class="ze-live-row" [class.ze-live-row--violation]="e.violations.length > 0" [class.ze-live-row--pause]="e.onPause">
-              <span class="ze-live-dot"></span>
+              <span class="ze-avatar" [style.--av-h]="avatarHue(e.employeeName)">
+                {{ initials(e.employeeName) }}<span class="ze-live-dot"></span>
+              </span>
               <span class="ze-live-row__name">{{ e.employeeName }}</span>
               @if (e.onPause) {
                 <span class="ze-live-row__time ze-live-row__time--pause">
@@ -202,6 +221,7 @@
           @for (s of reportSummary(); track s.employeeId) {
             <div class="ze-bar-row">
               <span class="ze-bar-row__label-wrap">
+                <span class="ze-avatar ze-avatar--sm" [style.--av-h]="avatarHue(s.employeeName)">{{ initials(s.employeeName) }}</span>
                 <span class="ze-bar-row__label" [title]="s.employeeName">{{ s.employeeName }}</span>
                 @if (employeeHasViolation(s.employeeId)) {
                   <mat-icon class="ze-violation-icon" [title]="'zeiterfassung.violation_hint' | translate">gavel</mat-icon>
@@ -290,7 +310,7 @@
 
       <div class="ze-shifts-list">
         @for (e of shiftsDetailEntries(); track e.id) {
-          <div class="ze-shift-row" [class.ze-shift-row--active]="!e.clockOutAt">
+          <div class="ze-shift-row" [class.ze-shift-row--active]="!e.clockOutAt" [class.ze-shift-row--deleted]="!!e.deletedAt">
             <span class="ze-shift-row__dot" [class.ze-shift-row__dot--live]="!e.clockOutAt"></span>
             <div class="ze-shift-row__main">
               <div class="ze-shift-row__time">
@@ -308,13 +328,63 @@
                   <mat-icon>pause</mat-icon>{{ 'zeiterfassung.pause_label' | translate }}: {{ formatDuration(e.pauseMinutes) }}
                 </div>
               }
-              @if (e.violations.length > 0) {
+              <!-- Während der Korrektur ausblenden: Hinweise und Dauer beziehen sich auf die alte Zeit -->
+              @if (e.violations.length > 0 && correctingId() !== e.id) {
                 <div class="ze-shift-row__violation" [title]="violationTooltip(e.violations)">
                   <mat-icon>gavel</mat-icon>{{ violationTooltip(e.violations) }}
                 </div>
               }
+              @if (e.autoClosedAt) {
+                <div class="ze-shift-row__auto" [class.ze-shift-row__auto--pending]="e.reviewStatus === 'pending'">
+                  <mat-icon>{{ e.reviewStatus === 'pending' ? 'pending_actions' : 'task_alt' }}</mat-icon>
+                  {{ autoCloseText(e) }} · {{ (e.reviewStatus === 'pending' ? 'zeiterfassung.review_pending' : 'zeiterfassung.review_confirmed') | translate }}
+                </div>
+              }
+              @for (c of e.corrections; track $index) {
+                <div class="ze-shift-row__corr"><mat-icon>history</mat-icon>{{ correctionText(c) }}</div>
+              }
+
+              <!-- Leitung: jede abgeschlossene Stempelung korrigieren oder als Fehlstempelung löschen -->
+              @if (canEditEntry(e)) {
+                @if (correctingId() === e.id) {
+                  <div class="ze-review-item__form">
+                    <app-time-range-input [(start)]="correctIn" [(end)]="correctOut" [suggestions]="correctSuggestions(e)" />
+                    <label class="ze-review-item__reason">{{ 'zeiterfassung.review_reason' | translate }}
+                      <input type="text" maxlength="200" [(ngModel)]="correctReason" [placeholder]="'zeiterfassung.review_reason_ph' | translate">
+                    </label>
+                  </div>
+                } @else if (deletingId() === e.id) {
+                  <div class="ze-review-item__form">
+                    <label class="ze-review-item__reason">{{ 'zeiterfassung.delete_reason' | translate }}
+                      <input type="text" maxlength="200" [(ngModel)]="deleteReason" [placeholder]="'zeiterfassung.delete_reason_ph' | translate">
+                    </label>
+                    <p class="ze-shift-row__delete-hint">{{ 'zeiterfassung.delete_hint' | translate }}</p>
+                  </div>
+                }
+                @if (reviewError()?.id === e.id) {
+                  <p class="ze-msg ze-msg--error">{{ reviewError()!.message }}</p>
+                }
+                <div class="ze-shift-row__edit">
+                  @if (correctingId() === e.id) {
+                    <button class="ze-modal__btn ze-modal__btn--ghost" (click)="correctingId.set(null)">{{ 'common.cancel' | translate }}</button>
+                    <button class="ze-modal__btn ze-modal__btn--save" [disabled]="reviewBusyId() === e.id || !correctIn || !correctOut" (click)="saveCorrect(e)">
+                      <mat-icon>save</mat-icon> {{ 'zeiterfassung.review_save' | translate }}
+                    </button>
+                  } @else if (deletingId() === e.id) {
+                    <button class="ze-modal__btn ze-modal__btn--ghost" (click)="deletingId.set(null)">{{ 'common.cancel' | translate }}</button>
+                    <button class="ze-modal__btn ze-modal__btn--danger" [disabled]="reviewBusyId() === e.id || !deleteReason.trim()" (click)="confirmDelete(e)">
+                      <mat-icon>delete</mat-icon> {{ 'zeiterfassung.delete_confirm' | translate }}
+                    </button>
+                  } @else {
+                    <button class="ze-shift-row__edit-btn" (click)="startCorrect(e)"><mat-icon>edit</mat-icon>{{ 'zeiterfassung.review_correct' | translate }}</button>
+                    <button class="ze-shift-row__edit-btn ze-shift-row__edit-btn--danger" (click)="startDelete(e)"><mat-icon>delete</mat-icon>{{ 'zeiterfassung.delete' | translate }}</button>
+                  }
+                </div>
+              }
             </div>
-            <span class="ze-shift-row__duration">{{ formatDuration(e.durationMinutes) }}</span>
+            @if (correctingId() !== e.id) {
+              <span class="ze-shift-row__duration">{{ formatDuration(e.durationMinutes) }}</span>
+            }
           </div>
         } @empty {
           <div class="state-box">
@@ -322,6 +392,103 @@
             <span>{{ 'zeiterfassung.report_empty' | translate }}</span>
           </div>
         }
+      </div>
+    </div>
+  }
+
+  <!-- ══ Prüfen: automatisch beendete Stempelungen ══ -->
+  @if (reviewOpen()) {
+    <div class="ze-modal-overlay" (click)="reviewOpen.set(false)"></div>
+    <div class="ze-modal ze-modal--wide">
+      <div class="ze-modal__header">
+        <div class="ze-modal__header-info">
+          <span class="ze-modal__avatar"><mat-icon>pending_actions</mat-icon></span>
+          <div>
+            <h3 class="ze-modal__title">{{ 'zeiterfassung.review_title' | translate }}</h3>
+            <p class="ze-modal__sub">{{ 'zeiterfassung.review_sub' | translate }}</p>
+          </div>
+        </div>
+        <button class="ze-modal__close" (click)="reviewOpen.set(false)"><mat-icon>close</mat-icon></button>
+      </div>
+
+      <div class="ze-review-list">
+        @for (e of reviewEntries(); track e.id) {
+          <div class="ze-review-item">
+            <div class="ze-review-item__head">
+              <span class="ze-avatar ze-avatar--sm">{{ initials(e.employeeName) }}</span>
+              <strong>{{ e.employeeName }}</strong>
+              <span class="ze-review-item__date">{{ e.clockInAt | date:'EEE dd.MM.yyyy':'':'de' }}</span>
+            </div>
+            <div class="ze-review-item__times">
+              {{ e.clockInAt | date:'HH:mm' }} <mat-icon>arrow_forward</mat-icon> {{ e.clockOutAt | date:'HH:mm' }}
+              <span class="ze-review-item__dur">({{ formatDuration(e.durationMinutes) }})</span>
+            </div>
+            <div class="ze-review-item__why">{{ autoCloseText(e) }}</div>
+            @if (e.selfReportedClockOutAt) {
+              <div class="ze-review-item__self">
+                <mat-icon>record_voice_over</mat-icon>
+                {{ 'zeiterfassung.review_self' | translate:{ time: (e.selfReportedClockOutAt | date:'dd.MM. HH:mm') } }}
+              </div>
+            }
+
+            @if (correctingId() === e.id) {
+              <div class="ze-review-item__form">
+                <app-time-range-input [(start)]="correctIn" [(end)]="correctOut" [suggestions]="correctSuggestions(e)" />
+                <label class="ze-review-item__reason">{{ 'zeiterfassung.review_reason' | translate }}
+                  <input type="text" maxlength="200" [(ngModel)]="correctReason" [placeholder]="'zeiterfassung.review_reason_ph' | translate">
+                </label>
+              </div>
+            }
+            @if (reviewError()?.id === e.id) {
+              <p class="ze-msg ze-msg--error">{{ reviewError()!.message }}</p>
+            }
+            <div class="ze-review-item__actions">
+              @if (correctingId() === e.id) {
+                <button class="ze-modal__btn ze-modal__btn--ghost" (click)="correctingId.set(null)">{{ 'common.cancel' | translate }}</button>
+                <button class="ze-modal__btn ze-modal__btn--save" [disabled]="reviewBusyId() === e.id || !correctIn || !correctOut" (click)="saveCorrect(e)">
+                  <mat-icon>save</mat-icon> {{ 'zeiterfassung.review_save' | translate }}
+                </button>
+              } @else {
+                <button class="ze-modal__btn ze-modal__btn--ghost" (click)="startCorrect(e)">
+                  <mat-icon>edit</mat-icon> {{ 'zeiterfassung.review_correct' | translate }}
+                </button>
+                <button class="ze-modal__btn ze-modal__btn--save" [disabled]="reviewBusyId() === e.id" (click)="confirmReview(e)">
+                  <mat-icon>check</mat-icon> {{ 'zeiterfassung.review_confirm' | translate }}
+                </button>
+              }
+            </div>
+          </div>
+        }
+      </div>
+    </div>
+  }
+
+  <!-- ══ Rückfrage beim Einstempeln: beim letzten Mal vergessen auszustempeln ══ -->
+  @if (forgotten(); as f) {
+    <div class="ze-modal-overlay"></div>
+    <div class="ze-modal">
+      <h3 class="ze-modal__title">{{ 'zeiterfassung.forgotten_title' | translate:{ name: f.staff.name } }}</h3>
+      <p class="ze-modal__text">
+        {{ 'zeiterfassung.forgotten_text' | translate:{
+             day: (f.entry.clockInAt | date:'EEEE, dd.MM.':'':'de'),
+             in: (f.entry.clockInAt | date:'HH:mm'),
+             out: forgottenOutLabel(f.entry) } }}
+      </p>
+      <label class="ze-modal__field">
+        {{ 'zeiterfassung.forgotten_question' | translate }}
+        <input type="datetime-local" [(ngModel)]="forgottenOut">
+      </label>
+      @if (forgottenError()) { <p class="ze-msg ze-msg--error">{{ forgottenError() }}</p> }
+      <div class="ze-modal__actions">
+        <button class="ze-modal__btn ze-modal__btn--ghost" (click)="skipForgotten()" [disabled]="forgottenBusy()">
+          {{ 'zeiterfassung.forgotten_later' | translate }}
+        </button>
+        <button class="ze-modal__btn ze-modal__btn--ghost" (click)="submitForgotten(true)" [disabled]="forgottenBusy()">
+          {{ 'zeiterfassung.forgotten_keep' | translate }}
+        </button>
+        <button class="ze-modal__btn ze-modal__btn--save" (click)="submitForgotten()" [disabled]="forgottenBusy() || !forgottenOut">
+          <mat-icon>check</mat-icon> {{ 'zeiterfassung.forgotten_save' | translate }}
+        </button>
       </div>
     </div>
   }

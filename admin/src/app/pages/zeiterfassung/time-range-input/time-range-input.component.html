@@ -1,0 +1,36 @@
+<div class="tri">
+  <div class="tri__row">
+    <span class="tri__label">{{ 'zeiterfassung.review_in' | translate }}</span>
+    <div class="tri__day">
+      <button type="button" class="tri__icon-btn" (click)="moveDay(-1)" [attr.aria-label]="'zeiterfassung.tri_prev_day' | translate"><mat-icon>chevron_left</mat-icon></button>
+      <span class="tri__day-label">{{ dayLabel(day) }}</span>
+      <button type="button" class="tri__icon-btn" (click)="moveDay(1)" [attr.aria-label]="'zeiterfassung.tri_next_day' | translate"><mat-icon>chevron_right</mat-icon></button>
+    </div>
+    <input class="tri__input" [class.tri__input--invalid]="!inValid" inputmode="numeric" maxlength="5" placeholder="hh:mm"
+           [ngModel]="inText" (ngModelChange)="onText('in', $event)" (blur)="normalize('in')" (focus)="$any($event.target).select()">
+  </div>
+
+  <div class="tri__row">
+    <span class="tri__label">{{ 'zeiterfassung.review_out' | translate }}</span>
+    <div class="tri__day">
+      <button type="button" class="tri__icon-btn" [disabled]="outOffset === 0" (click)="moveOutDay(-1)" [attr.aria-label]="'zeiterfassung.tri_prev_day' | translate"><mat-icon>chevron_left</mat-icon></button>
+      <span class="tri__day-label">{{ dayLabel(outDay) }}</span>
+      <button type="button" class="tri__icon-btn" (click)="moveOutDay(1)" [attr.aria-label]="'zeiterfassung.tri_next_day' | translate"><mat-icon>chevron_right</mat-icon></button>
+    </div>
+    <input class="tri__input" [class.tri__input--invalid]="!outValid" inputmode="numeric" maxlength="5" placeholder="hh:mm"
+           [ngModel]="outText" (ngModelChange)="onText('out', $event)" (blur)="normalize('out')" (focus)="$any($event.target).select()">
+  </div>
+
+  <div class="tri__foot">
+    @if (spanMinutes === null) {
+      <span class="tri__error">{{ 'zeiterfassung.tri_invalid' | translate }}</span>
+    } @else if (spanInvalid) {
+      <span class="tri__error">{{ 'zeiterfassung.tri_span_invalid' | translate }}</span>
+    } @else {
+      <span>= {{ (spanMinutes - spanMinutes % 60) / 60 }}:{{ spanMinutes % 60 | number:'2.0-0' }} {{ 'zeiterfassung.tri_hours' | translate }}</span>
+    }
+    @for (s of suggestions; track s.value) {
+      <button type="button" class="tri__chip" [class.tri__chip--on]="isPicked(s.value)" (click)="pick(s.value)">{{ s.label }}</button>
+    }
+  </div>
+</div>

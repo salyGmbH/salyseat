@@ -1,0 +1,165 @@
+<div class="imp-backdrop" (click)="close()">
+  <div class="imp" (click)="$event.stopPropagation()" role="dialog" aria-modal="true">
+
+    <div class="imp__head">
+      <div>
+        <h2 class="imp__title"><mat-icon>upload_file</mat-icon> {{ 'kunden_import.title' | translate }}</h2>
+        <p class="imp__sub">{{ 'kunden_import.subtitle' | translate }}</p>
+      </div>
+      <button type="button" class="imp__close" (click)="close()" [disabled]="busy()"><mat-icon>close</mat-icon></button>
+    </div>
+
+    <div class="imp__body">
+
+      <!-- ── Schritt 1: Datei ─────────────────────────────────────────── -->
+      @if (step() === 'upload') {
+        <label class="imp__drop" [class.imp__drop--over]="dragOver()"
+               (dragover)="$event.preventDefault(); dragOver.set(true)"
+               (dragleave)="dragOver.set(false)"
+               (drop)="onDrop($event)">
+          <input type="file" accept=".csv,.txt,text/csv" (change)="onFileInput($event)" hidden>
+          @if (busy()) {
+            <span class="imp__spinner"></span>
+            <span>{{ 'kunden_import.checking' | translate }}</span>
+          } @else {
+            <mat-icon>cloud_upload</mat-icon>
+            <strong>{{ 'kunden_import.drop_title' | translate }}</strong>
+            <span>{{ 'kunden_import.drop_hint' | translate }}</span>
+          }
+        </label>
+
+        <ul class="imp__rules">
+          <li><mat-icon>alternate_email</mat-icon>{{ 'kunden_import.rule_email' | translate }}</li>
+          <li><mat-icon>merge_type</mat-icon>{{ 'kunden_import.rule_existing' | translate }}</li>
+          <li><mat-icon>do_not_disturb_on</mat-icon>{{ 'kunden_import.rule_counters' | translate }}</li>
+        </ul>
+
+        <button type="button" class="imp__link" (click)="downloadTemplate()">
+          <mat-icon>download</mat-icon> {{ 'kunden_import.template' | translate }}
+        </button>
+      }
+
+      <!-- ── Schritt 2: Zuordnung + Vorschau ──────────────────────────── -->
+      @if (step() === 'preview') {
+        <div class="imp__file">
+          <mat-icon>description</mat-icon>
+          <span>{{ file()?.name }}</span>
+          <button type="button" class="imp__link" (click)="restart()" [disabled]="busy()">{{ 'kunden_import.other_file' | translate }}</button>
+        </div>
+
+        <div class="imp__section-title">{{ 'kunden_import.mapping_title' | translate }}</div>
+        <div class="imp__map">
+          @for (h of headers(); track $index) {
+            <div class="imp__map-row" [class.imp__map-row--set]="fieldOf($index)">
+              <span class="imp__map-col" [title]="h">{{ h || ('kunden_import.no_header' | translate) }}</span>
+              <mat-icon class="imp__map-arrow">arrow_forward</mat-icon>
+              <select class="imp__select" [ngModel]="fieldOf($index)" (ngModelChange)="setField($index, $event)" [disabled]="busy()">
+                <option value="">{{ 'kunden_import.skip_column' | translate }}</option>
+                @for (f of fields; track f.value) {
+                  <option [value]="f.value">{{ f.label | translate }}{{ f.value === 'email' ? ' *' : '' }}</option>
+                }
+              </select>
+            </div>
+          }
+        </div>
+
+        @if (!hasEmail()) {
+          <div class="imp__notice imp__notice--warn">
+            <mat-icon>info</mat-icon> {{ 'kunden_import.need_email' | translate }}
+          </div>
+        }
+
+        @if (result(); as r) {
+          <div class="imp__stats" [class.imp__stats--busy]="busy()">
+            <div class="imp__stat imp__stat--new"><strong>{{ r.created }}</strong><span>{{ 'kunden_import.stat_new' | translate }}</span></div>
+            <div class="imp__stat imp__stat--upd"><strong>{{ r.updated }}</strong><span>{{ 'kunden_import.stat_updated' | translate }}</span></div>
+            <div class="imp__stat"><strong>{{ r.unchanged }}</strong><span>{{ 'kunden_import.stat_unchanged' | translate }}</span></div>
+            <div class="imp__stat imp__stat--err"><strong>{{ r.skipped }}</strong><span>{{ 'kunden_import.stat_skipped' | translate }}</span></div>
+          </div>
+
+          @if (r.sample.length) {
+            <div class="imp__section-title">{{ 'kunden_import.sample_title' | translate }}</div>
+            <div class="imp__sample">
+              <div class="imp__sample-row imp__sample-row--head">
+                <span>{{ 'kunden_import.f_email' | translate }}</span>
+                <span>{{ 'kunden_import.f_name' | translate }}</span>
+                <span>{{ 'kunden_import.f_phone' | translate }}</span>
+                <span>{{ 'kunden_import.f_birthday' | translate }}</span>
+              </div>
+              @for (s of r.sample; track s.email) {
+                <div class="imp__sample-row">
+                  <span>{{ s.email }}</span>
+                  <span>{{ s.name ?? '—' }}</span>
+                  <span>{{ s.phone ?? '—' }}</span>
+                  <span>{{ s.birthday ?? '—' }}</span>
+                </div>
+              }
+            </div>
+          }
+
+          @if (messages().length) {
+            <div class="imp__section-title">
+              {{ 'kunden_import.messages_title' | translate: { errors: r.error_count, warnings: r.warning_count } }}
+            </div>
+            <ul class="imp__messages">
+              @for (m of (showAllMessages() ? messages() : messages().slice(0, 6)); track $index) {
+                <li [class.imp__msg--error]="m.kind === 'error'">
+                  <mat-icon>{{ m.kind === 'error' ? 'block' : 'warning_amber' }}</mat-icon>
+                  <span class="imp__msg-row">{{ 'kunden_import.row' | translate }} {{ m.row }}</span>
+                  <span>{{ m.message }}</span>
+                </li>
+              }
+            </ul>
+            @if (messages().length > 6) {
+              <button type="button" class="imp__link" (click)="showAllMessages.set(!showAllMessages())">
+                {{ (showAllMessages() ? 'kunden_import.show_less' : 'kunden_import.show_all') | translate }}
+              </button>
+            }
+          }
+
+          <!-- Werbe-Einwilligung: bewusst Opt-in pro Import (§ 7 UWG) -->
+          <label class="imp__consent">
+            <input type="checkbox" [ngModel]="consent()" (ngModelChange)="setConsent($event)" [disabled]="busy()">
+            <span>
+              <strong>{{ 'kunden_import.consent_label' | translate }}</strong>
+              <small>{{ 'kunden_import.consent_hint' | translate }}</small>
+              @if (consent() && r.created > 0) {
+                <small class="imp__consent-count">{{ 'kunden_import.consent_count' | translate: { n: r.marketing_allowed, total: r.created } }}</small>
+              }
+            </span>
+          </label>
+        }
+      }
+
+      <!-- ── Schritt 3: Fertig ────────────────────────────────────────── -->
+      @if (step() === 'done') {
+        @if (result(); as r) {
+          <div class="imp__done">
+            <mat-icon>check_circle</mat-icon>
+            <strong>{{ 'kunden_import.done_title' | translate }}</strong>
+            <span>{{ 'kunden_import.done_text' | translate: { created: r.created, updated: r.updated, skipped: r.skipped } }}</span>
+          </div>
+        }
+      }
+
+      @if (error()) {
+        <div class="imp__notice imp__notice--error"><mat-icon>error_outline</mat-icon> {{ error() }}</div>
+      }
+    </div>
+
+    <div class="imp__foot">
+      @if (step() === 'done') {
+        <button type="button" class="imp__btn imp__btn--primary" (click)="close()">{{ 'kunden_import.btn_close' | translate }}</button>
+      } @else {
+        <button type="button" class="imp__btn" (click)="close()" [disabled]="busy()">{{ 'kunden_import.btn_cancel' | translate }}</button>
+        @if (step() === 'preview') {
+          <button type="button" class="imp__btn imp__btn--primary" (click)="runImport()" [disabled]="!importable() || busy()">
+            @if (busy()) { <span class="imp__spinner imp__spinner--sm"></span> } @else { <mat-icon>upload</mat-icon> }
+            {{ 'kunden_import.btn_import' | translate: { n: (result()?.created ?? 0) + (result()?.updated ?? 0) } }}
+          </button>
+        }
+      }
+    </div>
+
+  </div>
+</div>

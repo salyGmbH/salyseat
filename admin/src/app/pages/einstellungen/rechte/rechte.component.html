@@ -13,7 +13,7 @@
       } @else {
         <span class="readonly-pill readonly-pill--unlocked">
           <mat-icon>lock_open</mat-icon>
-          Entsperrt als {{ unlockedAs()?.name }}
+          Entsperrt als {{ editor()?.name }}
         </span>
       }
     </div>
@@ -80,6 +80,33 @@
             </label>
           }
         </div>
+      }
+    </div>
+
+    <!-- Einstellungen: eigener Schalter, bewusst außerhalb der Gruppen oben —
+         die werden mit dem Hauptschalter ausgegraut, dieser gilt unabhängig
+         davon (steuert, ob die Rechte-Matrix für Einstellungen greift). -->
+    <div class="staff-id__settings">
+      <div class="staff-id__group-head"><mat-icon>settings</mat-icon> Einstellungen</div>
+      <label class="staff-id__row">
+        <input type="checkbox" class="staff-id__check"
+               [checked]="staffIdSettings()"
+               [disabled]="staffIdSaving()"
+               (click)="$event.preventDefault(); toggleStaffIdSettings()" />
+        <span class="staff-id__row-text">
+          <span class="staff-id__row-label">Beim Öffnen der Einstellungen</span>
+          <span class="staff-id__row-desc">
+            An: Wer die Einstellungen öffnet, gibt seine Mitarbeiter-Nummer ein — was er ändern darf,
+            regelt die Rechte-Matrix unten. Aus: Jeder mit dem Restaurant-Login kann alle Einstellungen
+            ändern. „Mitarbeiter" und das Ändern der Rechte verlangen weiterhin eine Admin-ID.
+          </span>
+        </span>
+      </label>
+      @if (!staffIdSettings()) {
+        <p class="staff-id__settings-warn">
+          <mat-icon>warning_amber</mat-icon>
+          Die Rechte-Matrix gilt dann nicht für Betrieb, Gäste-Kommunikation sowie Konto &amp; Integrationen.
+        </p>
       }
     </div>
 
@@ -165,18 +192,18 @@
             @for (r of roles; track r.key) {
               <div class="cell cell--{{ r.key }}"
                    [class.checked]="isChecked(r.key, p.key)"
-                   [class.locked]="r.key === 'admin'"
+                   [class.locked]="r.key === 'admin' || isFixed(p.key)"
                    [class.disabled]="!isAdmin()"
                    (click)="onToggle(r.key, p.key)"
                    [attr.role]="'checkbox'"
                    [attr.aria-checked]="isChecked(r.key, p.key)"
-                   [attr.aria-disabled]="r.key === 'admin' || !isAdmin()">
+                   [attr.aria-disabled]="r.key === 'admin' || isFixed(p.key) || !isAdmin()">
                 @if (isChecked(r.key, p.key)) {
                   <mat-icon>check</mat-icon>
                 } @else {
                   <mat-icon>close</mat-icon>
                 }
-                @if (r.key === 'admin') {
+                @if (r.key === 'admin' || isFixed(p.key)) {
                   <mat-icon class="cell__lock">lock</mat-icon>
                 }
               </div>

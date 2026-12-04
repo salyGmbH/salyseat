@@ -22,6 +22,18 @@
       <p class="page-subtitle">
         {{ 'shift.subtitle' | translate }}
         <span class="sp__week-label">{{ viewMode() === 'week' ? weekLabel() : selectedDayLabel() }}</span>
+        <!-- Veröffentlichungsstand der angezeigten Woche (Entwurf / veröffentlicht / geändert) -->
+        @if (viewMode() === 'week' && publication(); as pub) {
+          <span class="sp__pub-pill sp__pub-pill--{{ pub.status }}"
+                [title]="pub.publishedBy ? ('shift.pub_by' | translate:{ name: pub.publishedBy }) : ''">
+            <mat-icon>{{ pub.status === 'published' ? 'verified' : pub.status === 'changed' ? 'edit_note' : 'draft' }}</mat-icon>
+            @switch (pub.status) {
+              @case ('draft') { {{ 'shift.pub_draft' | translate }} }
+              @case ('published') { {{ 'shift.pub_published' | translate:{ at: publishedAtLabel(pub.publishedAt) } }} }
+              @case ('changed') { {{ 'shift.pub_changed' | translate:{ n: pub.changedEmployeeIds.length } }} }
+            }
+          </span>
+        }
       </p>
     </div>
     <div class="sp__header-actions">
@@ -31,7 +43,7 @@
         <div class="sp__session" title="Alle Änderungen auf dieser Seite werden unter diesem Mitarbeiter protokolliert">
           <mat-icon>badge</mat-icon>
           <span class="sp__session-text">Bearbeitet als <strong>#{{ who.employeeNumber < 10 ? '0' + who.employeeNumber : who.employeeNumber }} {{ who.name }}</strong></span>
-          <button type="button" class="sp__session-switch" (click)="staffSession.clear()">Wechseln</button>
+          <button type="button" class="sp__session-switch" (click)="switchPerson()">Wechseln</button>
         </div>
       }
       <div class="sp__view-switch">
@@ -42,19 +54,35 @@
           <mat-icon>view_day</mat-icon> {{ 'shift.view_day' | translate }}
         </button>
       </div>
-      <button class="sp__btn sp__btn--ghost" (click)="copyLastWeek()">
-        <mat-icon>content_copy</mat-icon> {{ 'shift.copy_last_week' | translate }}
+      @if (viewMode() === 'week' && publication(); as pub) {
+        <!-- Nur mit Recht "Schichtplan veröffentlichen" (vor der ID-Abfrage sichtbar — die klärt es) -->
+        @if (pub.status !== 'published' && canPublish()) {
+          <button type="button" class="sp__btn sp__btn--publish" (click)="openPublish()">
+            <mat-icon>publish</mat-icon>
+            {{ (pub.status === 'changed' ? 'shift.publish_changes' : 'shift.publish') | translate }}
+          </button>
+        }
+      }
+      <!-- Seltene Aktionen gebündelt in „Werkzeuge“ statt drei großer Knöpfe —
+           die Leiste bleibt einzeilig und der Wochenplan rückt nach oben. -->
+      <button class="sp__btn sp__btn--ghost" [matMenuTriggerFor]="toolsMenu">
+        <mat-icon>handyman</mat-icon> {{ 'shift.tools' | translate }} <mat-icon class="sp__btn-caret">expand_more</mat-icon>
       </button>
-      <button class="sp__btn sp__btn--ghost" (click)="downloadPdf()">
-        <mat-icon>picture_as_pdf</mat-icon> {{ 'shift.print' | translate }}
-      </button>
-      <button class="sp__btn sp__btn--ghost" (click)="openSendPdf()">
-        <mat-icon>forward_to_inbox</mat-icon> {{ 'shift.send_pdf' | translate }}
-      </button>
-      <button class="sp__btn sp__btn--ghost" (click)="sidebarOpen.set(!sidebarOpen())"
-              [title]="(sidebarOpen() ? 'shift.panel_collapse' : 'shift.panel_expand') | translate"
-              [attr.aria-label]="(sidebarOpen() ? 'shift.panel_collapse' : 'shift.panel_expand') | translate">
-        <mat-icon>{{ sidebarOpen() ? 'menu_open' : 'menu' }}</mat-icon>
+      <mat-menu #toolsMenu="matMenu" xPosition="before" class="sp-tools-menu-panel">
+        <button mat-menu-item (click)="copyLastWeek()">
+          <mat-icon>content_copy</mat-icon> {{ 'shift.copy_last_week' | translate }}
+        </button>
+        <button mat-menu-item (click)="downloadPdf()">
+          <mat-icon>picture_as_pdf</mat-icon> {{ 'shift.print' | translate }}
+        </button>
+        <button mat-menu-item (click)="openSendPdf()">
+          <mat-icon>forward_to_inbox</mat-icon> {{ 'shift.send_pdf' | translate }}
+        </button>
+      </mat-menu>
+      <button class="sp__btn sp__btn--ghost" [class.sp__btn--active]="sidebarOpen()" (click)="sidebarOpen.set(!sidebarOpen())"
+              [attr.aria-expanded]="sidebarOpen()">
+        <mat-icon>tune</mat-icon> {{ 'shift.planning_panel' | translate }}
+        @if (pendingSwaps().length > 0) { <span class="sp__btn-badge">{{ pendingSwaps().length }}</span> }
       </button>
       @if (viewMode() === 'week') {
         <div class="sp__week-nav">
@@ -102,6 +130,10 @@
         <button class="sp__sidebar-tab" [class.active]="sidebarTab() === 'settings'"
                 (click)="sidebarTab.set('settings')">
           <mat-icon>tune</mat-icon> {{ 'shift.tab_settings' | translate }}
+        </button>
+        <button class="sp__sidebar-tab" [class.active]="sidebarTab() === 'history'"
+                (click)="sidebarTab.set('history')">
+          <mat-icon>history</mat-icon> {{ 'shift.tab_history' | translate }}
         </button>
         <!-- Einklappen direkt am Bereich — der Knopf oben in der Toolbar allein
              war als Ein-/Ausklapp-Funktion nicht zu erkennen. -->
@@ -416,32 +448,65 @@
             <p class="sp__wage-hint">{{ 'shift.guests_per_staff_hint' | translate }}</p>
           </div>
 
+          <!-- ── Zeiterfassung: vergessenes Ausstempeln ─────────────── -->
+          <div class="sp__settings-section">
+            <div class="sp__section-head">{{ 'shift.auto_close_title' | translate }}</div>
+            <div class="sp__setting-row">
+              <label>{{ 'shift.auto_close_label' | translate }}</label>
+              <input type="number" class="sp__input sp__input--sm" min="0" max="24" step="1"
+                     [ngModel]="(settings().autoCloseAfterMinutes ?? 720) / 60"
+                     (change)="setAutoCloseHours($any($event.target).valueAsNumber)">
+            </div>
+            <p class="sp__wage-hint">{{ 'shift.auto_close_hint' | translate }}</p>
+          </div>
+
+          <!-- ── Minijob-Grenze ───────────────────────────────────── -->
+          <div class="sp__settings-section">
+            <div class="sp__section-head">{{ 'shift.minijob_title' | translate }}</div>
+            <p class="sp__wage-hint">
+              {{ 'shift.minijob_settings_hint' | translate }}
+              @if (minijobLimitCents(); as limit) { {{ 'shift.minijob_limit_now' | translate:{ limit: formatEuro(limit) } }} }
+            </p>
+            @for (emp of activeEmployees(); track emp.id) {
+              <div class="sp__minijob-row">
+                <label class="sp__minijob-check">
+                  <input type="checkbox" [checked]="isMinijob(emp.id)" (change)="toggleMinijob(emp.id)">
+                  <span>{{ emp.name }}</span>
+                </label>
+                @if (isMinijob(emp.id)) {
+                  <input type="number" class="sp__input sp__input--sm sp__minijob-rate" min="0" step="0.01"
+                         [value]="getWage(emp.id) || ''"
+                         [placeholder]="'shift.minijob_rate_placeholder' | translate"
+                         [attr.aria-label]="'shift.minijob_rate' | translate"
+                         (change)="setWage(emp.id, $any($event.target).valueAsNumber)">
+                  <span class="sp__minijob-unit">€/Std.</span>
+                }
+              </div>
+            }
+          </div>
+
+        </div>
+      }
+
+      <!-- ════ TAB: Verlauf (Audit-Trail) — stand früher als große Karte über
+           dem Wochenplan und schob ihn nach unten ════ -->
+      @if (sidebarTab() === 'history') {
+        <div class="sp__sidebar-body sp__history">
+          @let range = activityRange();
+          <app-audit-history entityType="shift_plan" variant="panel"
+                             [heading]="range.heading"
+                             [subjectFrom]="range.from" [subjectTo]="range.to"
+                             [emptyHint]="'Keine protokollierten Änderungen an Schichten in ' + range.scope + '. Gespeichert wird nur bei aktiver Mitarbeiter-ID-Abfrage (Einstellungen → Rechte).'"
+                             [reloadKey]="historyReload()" />
         </div>
       }
 
     </aside>
-  } @else {
-    <!-- Eingeklappt: schmale Leiste mit Pfeil, damit der Bereich auffindbar bleibt -->
-    <button type="button" class="sp__sidebar-expand" (click)="sidebarOpen.set(true)" aria-expanded="false">
-      <mat-icon>expand_more</mat-icon>
-      <span>{{ 'shift.panel_expand' | translate }}</span>
-      @if (pendingSwaps().length > 0) {
-        <span class="sp__sidebar-expand-badge">{{ pendingSwaps().length }} {{ 'shift.open_requests' | translate }}</span>
-      }
-    </button>
   }
+  <!-- Eingeklappt gibt es keine eigene Leiste mehr: geöffnet wird über den
+       Knopf „Planung“ in der Werkzeugleiste (inkl. Zähler offener Anfragen). -->
 
-  <!-- ══════ Aktivität dieser Woche / dieses Tages (Audit-Trail) — ersetzt die frühere Legende ══════
-       Schicht-Typen stehen mit Name + Zeit in jeder Zelle, die Verfügbarkeits-
-       Icons erklären sich per Tooltip — die Legende war doppelte Info. -->
-  <div class="sp__activity">
-    @let range = activityRange();
-    <app-audit-history entityType="shift_plan" variant="panel"
-                       [heading]="range.heading"
-                       [subjectFrom]="range.from" [subjectTo]="range.to"
-                       [emptyHint]="'Keine protokollierten Änderungen an Schichten in ' + range.scope + '. Gespeichert wird nur bei aktiver Mitarbeiter-ID-Abfrage (Einstellungen → Rechte).'"
-                       [reloadKey]="historyReload()" />
-  </div>
+  <!-- Aktivität (Audit-Trail) steht jetzt im Bereich oben als Reiter „Verlauf“. -->
 
   <!-- ══════ Mitarbeiter-Tag-Filter ══════ -->
   @if (mitarbeiterTags().length > 0) {
@@ -462,6 +527,62 @@
         </button>
       }
     </div>
+  }
+
+  <!-- ══════ Planungsleiste (nur Wochenansicht): Schnellplanung · Soll/Ist · Hinweise ══════ -->
+  @if (viewMode() === 'week' && !loading() && employees().length > 0) {
+    <div class="sp__plan-bar">
+      <button type="button" class="sp__plan-btn" [class.sp__plan-btn--active]="!!stampDef()" [matMenuTriggerFor]="stampMenu"
+              [title]="'shift.stamp_hint' | translate">
+        <mat-icon>bolt</mat-icon> {{ 'shift.stamp' | translate }} <mat-icon class="sp__btn-caret">expand_more</mat-icon>
+      </button>
+      <mat-menu #stampMenu="matMenu" class="sp-tools-menu-panel">
+        @for (def of shiftDefs(); track def.key) {
+          <button mat-menu-item (click)="stampType.set(def.key)">
+            <mat-icon [style.color]="def.color">{{ def.icon }}</mat-icon>
+            {{ def.label | translate }}
+            @if (def.defaultStart && def.defaultEnd) { <span class="sp__stamp-menu-time">{{ def.defaultStart }}–{{ def.defaultEnd }}</span> }
+          </button>
+        }
+      </mat-menu>
+
+      <button type="button" class="sp__plan-btn" [class.sp__plan-btn--active]="showAvailability()" (click)="showAvailability.set(!showAvailability())"
+              [title]="'shift.avail_toggle_hint' | translate">
+        <mat-icon>event_available</mat-icon> {{ 'shift.avail_toggle' | translate }}
+      </button>
+
+      <button type="button" class="sp__plan-btn" [class.sp__plan-btn--active]="actualViewer() !== null" (click)="toggleActual()"
+              [title]="'shift.actual_hint' | translate">
+        <mat-icon>fact_check</mat-icon> {{ 'shift.actual_toggle' | translate }}
+      </button>
+      @if (planVsActual()?.scope === 'own') {
+        <span class="sp__plan-note">{{ 'shift.actual_own_only' | translate }}</span>
+      }
+
+      <span class="sp__plan-spacer"></span>
+
+      @if (planHints().count > 0) {
+        <button type="button" class="sp__plan-btn sp__plan-btn--warn" (click)="hintsOpen.set(true)">
+          <mat-icon>gavel</mat-icon>
+          {{ (planHints().count === 1 ? 'shift.hints_one' : 'shift.hints_other') | translate:{ n: planHints().count } }}
+        </button>
+      } @else {
+        <span class="sp__plan-ok"><mat-icon>check_circle</mat-icon> {{ 'shift.hints_none' | translate }}</span>
+      }
+    </div>
+
+    @if (stampDef(); as stamp) {
+      <div class="sp__stamp-bar" [style.--shift-color]="stamp.color">
+        <mat-icon>{{ stamp.icon }}</mat-icon>
+        <span>
+          {{ 'shift.stamp_active' | translate:{ name: (stamp.label | translate) } }}
+          @if (stamp.defaultStart && stamp.defaultEnd) { <strong>{{ stamp.defaultStart }}–{{ stamp.defaultEnd }}</strong> }
+        </span>
+        <button type="button" class="sp__stamp-end" (click)="stampType.set(null)">
+          <mat-icon>close</mat-icon> {{ 'shift.stamp_end' | translate }}
+        </button>
+      </div>
+    }
   }
 
   <!-- ══════ Body: Grid + Sidebar ══════ -->
@@ -486,7 +607,7 @@
         </div>
       } @else {
         <div class="sp__grid-wrap">
-          <div class="sp__grid">
+          <div class="sp__grid" cdkDropListGroup [class.sp__grid--stamp]="!!stampDef()">
 
             <!-- ── Spalten-Header ── -->
             <div class="sp__col-head sp__col-head--employee">{{ 'shift.employee_col' | translate }}</div>
@@ -516,40 +637,70 @@
                   }
                   @if (understaffed) {
                     @let minDeficit = minStaffDeficit(day, i);
-                    <span class="sp__badge sp__badge--warn"
-                          [title]="'shift.min_staff_warn_hint' | translate:{ actual: staffCountForDay(iso), min: getMinStaff(i) }">
+                    <button type="button" class="sp__badge sp__badge--warn" (click)="openDemandDetail(iso)"
+                            [title]="'shift.min_staff_warn_hint' | translate:{ actual: staffCountForDay(iso), min: getMinStaff(i) }">
                       <mat-icon>warning</mat-icon>{{ (minDeficit === 1 ? 'shift.min_staff_warn_one' : 'shift.min_staff_warn_other') | translate:{ n: minDeficit } }}
-                    </span>
-                  } @else if (demandDeficit === 0 && hoursForDay(iso) > 0) {
-                    <span class="sp__badge sp__badge--ok">{{ formatHours(hoursForDay(iso)) }}</span>
+                    </button>
                   }
+                  <!-- Stunden pro Tag stehen jetzt in der Summenzeile unten -->
                 </div>
               </div>
             }
 
             <!-- ── Mitarbeiter-Zeilen ── -->
             @for (emp of visibleEmployees(); track emp.id) {
-              <div class="sp__emp">
+              <!-- Drei ruhige Zeilen: Name · Wochen-Kennzahlen · Rolle + Tags.
+                   Avatar-Farbe pro Person (aus dem Namen), damit die Zeilen
+                   auseinanderzuhalten sind. Überstunden nur an der Stundenzahl. -->
+              <div class="sp__emp" [title]="empTooltip(emp)">
                 <div class="sp__emp-avatar">{{ initials(emp.name) }}</div>
                 <div class="sp__emp-info">
                   <span class="sp__emp-name">{{ emp.name }}</span>
-                  <span class="sp__emp-role">{{ roleLabel(emp.role) }}</span>
-                  @if (emp.tags.length) {
-                    <div class="sp__emp-tags">
-                      @for (key of emp.tags; track key) {
-                        <span class="sp__emp-tag" [style.background]="tagColor(key) + '22'" [style.color]="tagColor(key)">
-                          {{ tagLabel(key) }}
-                        </span>
-                      }
-                    </div>
+                  @let empShifts = shiftCountForEmployee(emp.id);
+                  @let empHours = hoursForEmployee(emp.id);
+                  <span class="sp__emp-meta">
+                    <span class="sp__emp-hours" [class.sp__emp-hours--over]="isOvertime(emp.id)"
+                          [title]="isOvertime(emp.id) ? ('shift.overtime_hint' | translate:{ limit: settings().overtimeLimit }) : ''">
+                      @if (isOvertime(emp.id)) { <mat-icon>warning_amber</mat-icon> }{{ empHours > 0 ? formatHours(empHours) : '0h' }}</span>
+                    <span class="sp__emp-sep">·</span>{{ (empShifts === 1 ? 'shift.shifts_one' : 'shift.shifts_other') | translate:{ n: empShifts } }}
+                  </span>
+                  @if (canSeeActualOf(emp.id)) {
+                    @let actualMin = actualWeekMinutes(emp.id);
+                    <span class="sp__emp-actual" [title]="'shift.actual_week_hint' | translate">
+                      {{ 'shift.actual_short' | translate }} {{ formatHours(actualMin / 60) }}
+                    </span>
                   }
+                  @if (minijobByEmployee().get(emp.id); as mj) {
+                    <span class="sp__emp-minijob" [class.sp__emp-minijob--over]="mj.exceeded"
+                          [title]="(mj.rateIsMinimumWage ? 'shift.minijob_hint_min_wage' : 'shift.minijob_hint') | translate:{ month: minijobMonthLabel(mj.month), planned: formatEuro(mj.plannedCents), limit: formatEuro(mj.limitCents), rate: formatRate(mj.rateCents) }">
+                      @if (mj.exceeded) { <mat-icon>warning_amber</mat-icon> }
+                      {{ 'shift.minijob_short' | translate }} {{ formatEuro(mj.plannedCents) }} / {{ formatEuro(mj.limitCents) }}
+                    </span>
+                  }
+                  <div class="sp__emp-tags">
+                    <span class="sp__emp-role">{{ roleLabel(emp.role) }}</span>
+                    @for (key of emp.tags; track key) {
+                      <span class="sp__emp-tag">{{ tagLabel(key) }}</span>
+                    }
+                  </div>
                 </div>
               </div>
 
               @for (day of weekDays(); track $index; let di = $index) {
                 @let shift = getShift(emp.id, toIso(day));
-                @let avail = getAvailability(emp.id, di);
+                @let avail = showAvailability() ? getAvailability(emp.id, di) : null;
+                @let cellIso = toIso(day);
+                @let violations = cellViolations(emp.id, cellIso);
+                @let vLevel = violationLevel(violations);
+                @let actual = canSeeActualOf(emp.id) ? actualFor(emp.id, cellIso) : null;
+                <!-- Jede Zelle ist Ablageziel (Drag & Drop): nur frei oder die eigene,
+                     s. canDropShift(). Mit Alt/Strg wird kopiert statt verschoben. -->
                 <div class="sp__cell"
+                     cdkDropList
+                     cdkDropListSortingDisabled
+                     [cdkDropListData]="{ employeeId: emp.id, date: cellIso }"
+                     [cdkDropListEnterPredicate]="canDropShift"
+                     (cdkDropListDropped)="onShiftDropped($event)"
                      [class.sp__cell--today]="isToday(day)"
                      [class.sp__cell--past]="isPast(day)"
                      [class.sp__cell--weekend]="di >= 5"
@@ -560,17 +711,44 @@
                      (click)="openCell(emp.id, day)">
                   @if (shift) {
                     @let def = shiftMap()[shift.type];
-                    <div class="sp__shift" [style.--shift-color]="def.color">
-                      <mat-icon class="sp__shift-icon">{{ def.icon }}</mat-icon>
-                      <div class="sp__shift-body">
-                        <span class="sp__shift-label">{{ def.label | translate }}</span>
-                        @if (shift.startTime && shift.endTime) {
-                          <span class="sp__shift-time">{{ shift.startTime }}–{{ shift.endTime }}</span>
-                        }
-                        @if (shift.note) { <span class="sp__shift-note">{{ shift.note }}</span> }
-                      </div>
+                    <!-- Fläche statt Randstreifen: Uhrzeit groß, Schichtart klein mit
+                         Farbpunkt darüber. Abwesenheiten (Frei/Urlaub/Krank) eigene Optik.
+                         Ziehbar; auf Touch erst nach kurzem Halten, damit Wischen weiter scrollt. -->
+                    <div class="sp__shift" [class.sp__shift--absence]="isAbsence(shift.type)" [style.--shift-color]="def.color"
+                         [class.sp__shift--violation]="vLevel === 'error'" [class.sp__shift--hint]="vLevel === 'hint'"
+                         cdkDrag [cdkDragData]="shift" [cdkDragStartDelay]="{ touch: 350, mouse: 0 }"
+                         (cdkDragStarted)="onShiftDragStarted()">
+                      @if (vLevel) {
+                        <mat-icon class="sp__shift-warn" [title]="violationsTitle(violations)">{{ vLevel === 'error' ? 'error' : 'info' }}</mat-icon>
+                      }
+                      <span class="sp__shift-label">
+                        <mat-icon class="sp__shift-icon">{{ def.icon }}</mat-icon>{{ def.label | translate }}
+                      </span>
+                      @if (shift.startTime && shift.endTime) {
+                        <!-- Einzelteile, damit die Zeit in schmalen Spalten (Tablet
+                             hochkant) sauber umbricht statt abgeschnitten zu werden -->
+                        <span class="sp__shift-time sp__shift-time--wrap">
+                          <span>{{ shift.startTime }}</span><span class="sp__shift-dash">–</span><span>{{ shift.endTime }}</span>
+                        </span>
+                      }
+                      @if (shift.note) { <span class="sp__shift-note">{{ shift.note }}</span> }
+                      @if (actual && actual.actualMinutes > 0) {
+                        <span class="sp__shift-actual" [class.sp__shift-actual--open]="actual.open" [title]="'shift.actual_cell_hint' | translate">
+                          <mat-icon>{{ actual.open ? 'timelapse' : 'done' }}</mat-icon>{{ formatHours(actual.actualMinutes / 60) }}
+                        </span>
+                      } @else if (isMissingClock(emp.id, day)) {
+                        <span class="sp__shift-actual sp__shift-actual--missing" [title]="'shift.actual_missing_hint' | translate">
+                          <mat-icon>help_outline</mat-icon>{{ 'shift.actual_missing' | translate }}
+                        </span>
+                      }
                     </div>
                   } @else {
+                    @if (actual && actual.actualMinutes > 0) {
+                      <!-- Gestempelt ohne geplante Schicht -->
+                      <span class="sp__cell-unplanned" [title]="'shift.actual_unplanned_hint' | translate">
+                        <mat-icon>schedule</mat-icon>{{ formatHours(actual.actualMinutes / 60) }}
+                      </span>
+                    }
                     <!-- Verfügbarkeit wie in der Matrix oben: Farbe statt Symbol
                          (Bevorzugt grün, Verfügbar blau, Nicht da rot schraffiert) -->
                     <div class="sp__cell-empty" [class.sp__cell-empty--has-avail]="!!avail">
@@ -586,6 +764,26 @@
 
             }
 
+            <!-- ── Summenzeile (fest am unteren Rand, wie bei Planday) ──
+                 Stunden pro Tag + Anzahl eingeteilter Mitarbeiter; links die
+                 Wochensumme. Ersetzt die Stunden-Pille im Spaltenkopf. -->
+            <div class="sp__foot-label">
+              <span class="sp__foot-title">{{ 'shift.sum_hours' | translate }}</span>
+              <span class="sp__foot-total">{{ formatHours(weekTotalHours()) }}</span>
+            </div>
+            @for (day of weekDays(); track $index; let di = $index) {
+              @let footIso = toIso(day);
+              @let footStaff = staffCountForDay(footIso);
+              <div class="sp__foot-cell" [class.sp__foot-cell--today]="isToday(day)">
+                <span class="sp__foot-hours">{{ formatHours(hoursForDay(footIso)) }}</span>
+                @if (footStaff > 0) {
+                  <span class="sp__foot-staff">{{ 'shift.staff_short' | translate:{ n: footStaff } }}</span>
+                }
+                @if (planVsActual() && (isPast(day) || isToday(day))) {
+                  <span class="sp__foot-actual">{{ 'shift.actual_short' | translate }} {{ formatHours(actualDayMinutes(footIso) / 60) }}</span>
+                }
+              </div>
+            }
 
           </div>
         </div>
@@ -629,16 +827,12 @@
                   <div class="sp__emp-avatar">{{ initials(emp.name) }}</div>
                   <div class="sp__emp-info">
                     <span class="sp__emp-name">{{ emp.name }}</span>
-                    <span class="sp__emp-role">{{ roleLabel(emp.role) }}</span>
-                    @if (emp.tags.length) {
-                      <div class="sp__emp-tags">
-                        @for (key of emp.tags; track key) {
-                          <span class="sp__emp-tag" [style.background]="tagColor(key) + '22'" [style.color]="tagColor(key)">
-                            {{ tagLabel(key) }}
-                          </span>
-                        }
-                      </div>
-                    }
+                    <div class="sp__emp-tags">
+                      <span class="sp__emp-role">{{ roleLabel(emp.role) }}</span>
+                      @for (key of emp.tags; track key) {
+                        <span class="sp__emp-tag">{{ tagLabel(key) }}</span>
+                      }
+                    </div>
                   </div>
                 </div>
 
@@ -649,18 +843,18 @@
                     @let layout = dayShiftLayout(shift);
                     <div class="sp__day-shift sp__shift"
                          [class.sp__day-shift--absence]="isAbsence(shift.type)"
+                         [class.sp__shift--absence]="isAbsence(shift.type)"
                          [style.--shift-color]="def.color"
                          [style.left.px]="layout.left"
                          [style.width.px]="layout.width"
                          (click)="$event.stopPropagation(); openCell(emp.id, selectedDay())">
-                      <mat-icon class="sp__shift-icon">{{ def.icon }}</mat-icon>
-                      <div class="sp__shift-body">
-                        <span class="sp__shift-label">{{ def.label | translate }}</span>
-                        @if (shift.startTime && shift.endTime) {
-                          <span class="sp__shift-time">{{ shift.startTime }}–{{ shift.endTime }}</span>
-                        }
-                        @if (shift.note) { <span class="sp__shift-note">{{ shift.note }}</span> }
-                      </div>
+                      <span class="sp__shift-label">
+                        <mat-icon class="sp__shift-icon">{{ def.icon }}</mat-icon>{{ def.label | translate }}
+                      </span>
+                      @if (shift.startTime && shift.endTime) {
+                        <span class="sp__shift-time">{{ shift.startTime }} – {{ shift.endTime }}</span>
+                      }
+                      @if (shift.note) { <span class="sp__shift-note">{{ shift.note }}</span> }
                     </div>
                   }
                 </div>
@@ -817,6 +1011,9 @@
     } @else {
       <div class="sp-popup__note-wrap">
         <p>{{ 'shift.send_pdf_hint' | translate }}</p>
+        @if (publication() && publication()!.status !== 'published') {
+          <p class="sp-popup__warn"><mat-icon>draft</mat-icon> {{ 'shift.send_pdf_draft_hint' | translate }}</p>
+        }
       </div>
 
       <div class="sp-popup__types">
@@ -868,7 +1065,34 @@
       <button class="sp-popup__close" (click)="closeDemandDetail()"><mat-icon>close</mat-icon></button>
     </div>
 
-    <p class="sp__wage-hint">{{ 'shift.demand_detail_hint' | translate:{ ratio: settings().guestsPerStaffPerHour } }}</p>
+    <!-- Warum ein Hinweis? Beide Regeln mit ihrem Wert — direkt hier änderbar,
+         die Tabelle rechnet sofort neu. -->
+    @let detailIso = demandDetailFor()!;
+    @let wd = demandDetailWeekday();
+    <div class="sp-demand-rules">
+      <div class="sp-demand-rule" [class.sp-demand-rule--warn]="getMinStaff(wd) > 0 && staffCountForDay(detailIso) < getMinStaff(wd)">
+        <div class="sp-demand-rule__text">
+          <strong>{{ 'shift.demand_rule_min_title' | translate }}</strong>
+          <span>{{ 'shift.demand_rule_min_text' | translate:{ actual: staffCountForDay(detailIso), min: getMinStaff(wd), day: weekdayFull[wd] } }}</span>
+        </div>
+        <label class="sp-demand-rule__input">
+          <span>{{ 'shift.demand_rule_min_label' | translate:{ day: weekdayFull[wd] } }}</span>
+          <input type="number" class="sp__input sp__input--sm" min="0" max="20"
+                 [ngModel]="getMinStaff(wd)" (ngModelChange)="setMinStaff(wd, $event)">
+        </label>
+      </div>
+      <div class="sp-demand-rule" [class.sp-demand-rule--warn]="peakDeficitForDay(detailIso) > 0">
+        <div class="sp-demand-rule__text">
+          <strong>{{ 'shift.demand_rule_peak_title' | translate }}</strong>
+          <span>{{ 'shift.demand_detail_hint' | translate:{ ratio: settings().guestsPerStaffPerHour } }}</span>
+        </div>
+        <label class="sp-demand-rule__input">
+          <span>{{ 'shift.guests_per_staff_label' | translate }}</span>
+          <input type="number" class="sp__input sp__input--sm" min="1" max="50"
+                 [ngModel]="settings().guestsPerStaffPerHour" (ngModelChange)="setGuestsPerStaffPerHour($event)">
+        </label>
+      </div>
+    </div>
 
     <div class="sp-demand-table">
       <div class="sp-demand-table__head">
@@ -881,7 +1105,10 @@
         <div class="sp-demand-table__row" [class.sp-demand-table__row--deficit]="row.deficit > 0">
           <span>{{ row.hour }}:00</span>
           <span>{{ row.guests }}</span>
-          <span>{{ row.recommended }}</span>
+          <span>
+            {{ row.recommended }}
+            @if (row.guests > 0) { <small class="sp-demand-table__calc">{{ row.guests }} ÷ {{ settings().guestsPerStaffPerHour }}</small> }
+          </span>
           <span>
             {{ row.actual }}
             @if (row.deficit > 0) {
@@ -894,5 +1121,125 @@
       }
     </div>
 
+  </div>
+}
+
+<!-- ══════ Plan veröffentlichen ══════ -->
+@if (publishDialog(); as dlg) {
+  <div class="sp-popup-overlay" (click)="closePublish()"></div>
+  <div class="sp-popup">
+    <div class="sp-popup__head">
+      <div class="sp-popup__who">
+        <div class="sp-popup__avatar"><mat-icon>publish</mat-icon></div>
+        <div>
+          <div class="sp-popup__name">{{ (dlg.first ? 'shift.publish_title' : 'shift.publish_changes_title') | translate }}</div>
+          <div class="sp-popup__date">{{ weekLabel() }}</div>
+        </div>
+      </div>
+      <button class="sp-popup__close" (click)="closePublish()"><mat-icon>close</mat-icon></button>
+    </div>
+
+    @if (publishResult(); as res) {
+      <div class="sp-popup__note-wrap">
+        <p>{{ 'shift.publish_done' | translate }}</p>
+        @if (res.notified.length) { <p>{{ 'shift.send_pdf_sent' | translate:{ names: res.notified.join(', ') } }}</p> }
+        @if (res.skipped.length) { <p class="sp-popup__warn"><mat-icon>mail_outline</mat-icon> {{ 'shift.send_pdf_skipped' | translate:{ names: res.skipped.join(', ') } }}</p> }
+        @if (res.unchanged) { <p>{{ 'shift.publish_unchanged' | translate }}</p> }
+      </div>
+      <div class="sp-popup__actions">
+        <button class="sp-popup__btn sp-popup__btn--save" (click)="closePublish()">
+          <mat-icon>check</mat-icon> {{ 'common.close' | translate }}
+        </button>
+      </div>
+    } @else {
+      <div class="sp-popup__note-wrap">
+        <p>{{ (dlg.first ? 'shift.publish_text' : 'shift.publish_changes_text') | translate }}</p>
+        @if (planHints().count > 0) {
+          <p class="sp-popup__warn"><mat-icon>gavel</mat-icon> {{ (planHints().count === 1 ? 'shift.publish_has_hints_one' : 'shift.publish_has_hints_other') | translate:{ n: planHints().count } }}</p>
+        }
+      </div>
+      <div class="sp-publish-recipients">
+        @for (emp of dlg.recipients; track emp.id) {
+          <span class="sp-publish-recipient" [class.sp-publish-recipient--no-mail]="!emp.email || !emp.active"
+                [title]="!emp.email ? ('shift.send_pdf_no_email' | translate) : ''">
+            <mat-icon>{{ emp.email && emp.active ? 'mail' : 'mail_outline' }}</mat-icon>{{ emp.name }}
+          </span>
+        } @empty {
+          <span class="sp__empty">{{ 'shift.publish_nobody' | translate }}</span>
+        }
+      </div>
+      <label class="sp-publish-notify">
+        <input type="checkbox" [(ngModel)]="publishNotify">
+        {{ 'shift.publish_notify' | translate }}
+      </label>
+      @if (publishError()) {
+        <p class="sp-popup__warn sp-popup__warn--error"><mat-icon>error</mat-icon> {{ publishError() }}</p>
+      }
+      <div class="sp-popup__actions">
+        <button class="sp-popup__btn sp-popup__btn--ghost" (click)="closePublish()">{{ 'shift.back' | translate }}</button>
+        <button class="sp-popup__btn sp-popup__btn--save" [disabled]="publishSaving()" (click)="confirmPublish()">
+          <mat-icon>{{ publishSaving() ? 'hourglass_empty' : 'publish' }}</mat-icon>
+          {{ 'shift.publish' | translate }}
+        </button>
+      </div>
+    }
+  </div>
+}
+
+<!-- ══════ Hinweise der Woche (Arbeitszeitgesetz, Minijob) ══════ -->
+@if (hintsOpen()) {
+  <div class="sp-popup-overlay" (click)="hintsOpen.set(false)"></div>
+  <div class="sp-popup sp-popup--wide">
+    <div class="sp-popup__head">
+      <div class="sp-popup__who">
+        <div class="sp-popup__avatar"><mat-icon>gavel</mat-icon></div>
+        <div>
+          <div class="sp-popup__name">{{ 'shift.hints_title' | translate }}</div>
+          <div class="sp-popup__date">{{ weekLabel() }}</div>
+        </div>
+      </div>
+      <button class="sp-popup__close" (click)="hintsOpen.set(false)"><mat-icon>close</mat-icon></button>
+    </div>
+    <p class="sp__wage-hint">{{ 'shift.hints_intro' | translate }}</p>
+    <div class="sp-hints">
+      @for (v of planHints().violations; track $index) {
+        <button type="button" class="sp-hint" [class.sp-hint--soft]="v.code === 'rest_period_shortened'" (click)="openHint(v)">
+          <mat-icon>{{ v.code === 'rest_period_shortened' ? 'info' : 'error' }}</mat-icon>
+          <span class="sp-hint__who">{{ hintDateLabel(v.date) }} · {{ employeeName(v.employeeId) }}</span>
+          <span class="sp-hint__text">{{ violationText(v) }}</span>
+        </button>
+      }
+      @for (m of planHints().minijob; track m.employeeId + m.month) {
+        <div class="sp-hint">
+          <mat-icon>euro</mat-icon>
+          <span class="sp-hint__who">{{ 'shift.minijob_short' | translate }} · {{ employeeName(m.employeeId) }}</span>
+          <span class="sp-hint__text">
+            {{ (m.rateIsMinimumWage ? 'shift.minijob_hint_min_wage' : 'shift.minijob_hint') | translate:{ month: minijobMonthLabel(m.month), planned: formatEuro(m.plannedCents), limit: formatEuro(m.limitCents), rate: formatRate(m.rateCents) } }}
+          </span>
+        </div>
+      }
+    </div>
+  </div>
+}
+
+<!-- Mitarbeiter-ID für Soll/Ist (gestempelte Zeiten sind nur nach Identifikation sichtbar) -->
+<app-staff-id-prompt
+  [open]="actualPromptOpen()"
+  [title]="'shift.actual_identify_title' | translate"
+  [message]="'shift.actual_identify_message' | translate"
+  (confirmed)="onActualIdentified($event)"
+  (cancelled)="actualPromptOpen.set(false)" />
+
+<!-- Kurzer Hinweis, wenn eine Aktion abgelehnt wurde (z. B. Zielzelle inzwischen belegt) -->
+@if (planNotice()) {
+  <div class="sp-notice" role="status"><mat-icon>info</mat-icon> {{ planNotice() }}</div>
+}
+
+<!-- Fehlendes Recht (Rechte-Matrix) -->
+@if (deniedMessage(); as msg) {
+  <div class="sp-denied" role="alert">
+    <mat-icon>lock</mat-icon>
+    <span>{{ msg }}</span>
+    <button type="button" (click)="deniedMessage.set(null)"><mat-icon>close</mat-icon></button>
   </div>
 }

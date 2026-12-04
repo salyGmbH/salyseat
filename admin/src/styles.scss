@@ -979,6 +979,41 @@ body {
   }
 }
 
+// ─────────────────────────────────────────────────────────────────────────
+//  Schichtplanung → „Werkzeuge“-Menü (Vorwoche kopieren / PDF / Mail) —
+//  lebt im CDK-Overlay außerhalb der Komponente, daher hier global via
+//  class="sp-tools-menu-panel" gestylt. Gleiche Bildsprache wie die übrigen
+//  App-Menüs oben, Einträge leicht eingerückt mit runden Hover-Flächen.
+// ─────────────────────────────────────────────────────────────────────────
+.sp-tools-menu-panel.mat-mdc-menu-panel,
+.sp-tools-menu-panel .mat-mdc-menu-panel {
+  background: $color-surface;
+  color: $color-text-on-dark;
+  border: 1px solid $color-border;
+  border-radius: 12px;
+  min-width: 230px;
+  margin-top: 6px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.30);
+}
+
+.sp-tools-menu-panel {
+  .mat-mdc-menu-content { padding: 6px; }
+
+  .mat-mdc-menu-item {
+    color: $color-text-on-dark;
+    min-height: 40px;
+    border-radius: 8px;
+    font-size: 13.5px;
+
+    .mat-icon { color: $color-text-muted; margin-right: 12px; font-size: 19px; width: 19px; height: 19px; }
+
+    &:hover:not([disabled]) {
+      background-color: rgba(var(--color-primary-rgb), 0.08);
+      .mat-icon { color: var(--color-primary); }
+    }
+  }
+}
+
 // ═════════════════════════════════════════════════════════════════════════════
 //  SPEICHERN-BUTTON — EINE zentrale Definition für die ganze App
 //
@@ -1055,6 +1090,30 @@ body {
 
 .save-button--loading,
 .save-btn--loading { opacity: 0.6; }
+
+// Ungespeicherte Änderungen (shared/unsaved-changes.ts → DirtyTracker): Button
+// in Bernstein + Punkt, damit sichtbar ist, WELCHE Karte noch gespeichert
+// werden muss. Bewusst nach .saved definiert — direkt nach dem Speichern ist
+// der Zustand ohnehin wieder sauber, beide Klassen treffen nie gleichzeitig zu.
+.save-button.save-button--dirty {
+  border-color: rgba(245, 158, 11, 0.75);
+  background: rgba(245, 158, 11, 0.14);
+  color: #f59e0b;
+  box-shadow: 0 0 10px rgba(245, 158, 11, 0.22);
+
+  &::before {
+    content: '';
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+
+  &:hover:not(:disabled) {
+    border-color: #f59e0b;
+    background: rgba(245, 158, 11, 0.22);
+  }
+}
 
 @keyframes save-button-spin { to { transform: rotate(360deg); } }
 

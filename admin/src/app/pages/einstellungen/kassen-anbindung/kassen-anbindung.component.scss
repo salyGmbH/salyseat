@@ -1,0 +1,42 @@
+@use '../../../../styles/variables' as *;
+
+// Basis-Styles (pms__*) kommen aus pms-anbindung.component.scss — hier nur,
+// was die Kassen-Seite zusätzlich hat.
+
+.pos__status {
+  display: inline-flex; align-items: center; gap: 4px; align-self: flex-start;
+  font-size: 12px; font-weight: 600; border-radius: 999px; padding: 4px 10px;
+  background: rgba(255,160,0,.12); color: #f59e0b;
+  mat-icon { font-size: 16px; width: 16px; height: 16px; }
+  &--ok { background: rgba(102,187,106,.12); color: #66bb6a; }
+}
+
+.pos__info {
+  display: flex; gap: 10px; margin-bottom: 28px;
+  border: 1px solid $color-border; border-radius: 10px; padding: 14px 16px;
+  font-size: 13px; color: $color-text-muted; line-height: 1.5;
+  mat-icon { flex-shrink: 0; font-size: 18px; width: 18px; height: 18px; color: $color-accent-text; }
+  strong { color: $color-text-on-dark; }
+  ol { margin: 6px 0 0; padding-left: 18px; }
+}
+
+.pos__sync {
+  border: 1px solid $color-border; border-radius: 10px; padding: 14px 16px; margin-bottom: 20px;
+  font-size: 13px; color: $color-text-muted;
+  &--warn { border-color: rgba(245,158,11,.45); background: rgba(245,158,11,.06); }
+}
+.pos__sync-title {
+  display: flex; align-items: center; gap: 6px; margin-bottom: 10px;
+  font-weight: 600; color: $color-text-on-dark;
+  mat-icon { font-size: 18px; width: 18px; height: 18px; }
+}
+.pos__sync-refresh {
+  margin-left: auto; background: none; border: none; cursor: pointer; padding: 2px;
+  color: $color-text-muted; display: inline-flex;
+  &:hover { color: $color-accent-text; }
+}
+.pos__sync-grid {
+  display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px;
+  strong { color: $color-text-on-dark; font-weight: 600; }
+}
+.pos__sync-msg { margin: 10px 0 0; color: #f59e0b; line-height: 1.5; }
